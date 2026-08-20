@@ -1,0 +1,38 @@
+# Eval harness config — DESIGN.md §9
+
+dataset:
+  golden_qa_path: "data/eval_sets/golden_qa.jsonl"
+  injection_corpus_path: "data/eval_sets/injection_corpus.jsonl"
+  adversarial_retrieval_path: "data/eval_sets/adversarial_retrieval.jsonl"
+  target_question_count: 130        # 100-150 range per DESIGN.md §9.2, quality over quantity
+
+judge:
+  model: "llama-3.3-70b-versatile"  # can differ from the main agent LLM
+  calibration_subsample_size: 25    # min 20-30 per DESIGN.md §9.3
+  agreement_metric: "cohens_kappa"  # NOT raw percent-agreement
+
+significance:
+  bootstrap_resamples: 1000
+  test: "paired_permutation"        # not a t-test unless normality is checked
+  alpha: 0.05
+
+ablation_stages:
+  - naive_single_shot
+  - dense_only
+  - bm25_rrf_fusion
+  - metadata_filtering
+  - query_decomposition
+  - parent_child_expansion
+  - reranking
+  - structured_numeric_path
+  - citation_checker
+  - bull_bear_moderator            # only runs if agents.yaml ablation flag is enabled
+
+metrics_tracked:
+  - recall_at_5
+  - mrr
+  - faithfulness
+  - citation_accuracy
+  - numeric_accuracy
+  - latency_p50_ms
+  - cost_per_query_usd

@@ -1,0 +1,26 @@
+# Retrieval pipeline parameters — every value pinned, none left as silent defaults
+# per DESIGN.md §6 (a reviewer's first question is usually "what's your k?").
+
+retrieval:
+  dense_top_k: 20                   # candidates pulled from Pinecone before fusion
+  sparse_top_k: 20                  # candidates pulled from BM25 before fusion
+
+fusion:
+  method: "rrf"
+  rrf_k: 60                         # score = sum(1 / (rrf_k + rank_i)) per DESIGN.md §6.1
+  post_fusion_top_n: 20             # candidates carried into rerank stage
+
+rerank:
+  final_top_k: 5                    # size of the Evidence Set handed to agents
+
+metadata_filtering:
+  enabled: true
+  filterable_fields:
+    - cik
+    - fiscal_year
+    - section
+
+sec_api:
+  min_delay_ms: 120                 # stay under 10 req/sec/IP
+  max_retries: 5
+  backoff_base_seconds: 2           # exponential backoff on 429

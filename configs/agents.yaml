@@ -1,0 +1,46 @@
+# Enforced least-privilege tool bindings per DESIGN.md §10.1.
+# This file is the source of truth that agents/tool_bindings.py reads at
+# registration time — an agent's LangGraph tool list is built ONLY from its
+# entry here. A tool not listed for an agent cannot be called by that agent,
+# regardless of what its prompt says.
+
+llm:
+  provider: "groq"
+  model: "llama-3.3-70b-versatile"  # pin explicitly, re-check availability each session
+  temperature: 0.0                  # deterministic where possible, for eval reproducibility
+  max_retries: 3
+  timeout_seconds: 30
+
+agents:
+  supervisor:
+    tools: []                       # orchestration only, no data tools — DESIGN.md §8.2
+
+  entity_resolution:
+    tools: ["resolve_cik"]
+
+  year_resolution:
+    tools: ["match_fiscal_year"]
+
+  query_decomposer:
+    tools: []
+
+  drift_agent:
+    tools: ["get_evidence_pack", "get_prior_year_filing"]
+
+  numeric_verifier:
+    tools: ["get_xbrl_facts", "get_extracted_numbers"]
+
+  citation_checker:
+    tools: ["get_cited_chunk"]
+
+  bull_agent:
+    tools: ["get_evidence_pack"]    # read-only, no mutating/external tools — DESIGN.md §10.1
+
+  bear_agent:
+    tools: ["get_evidence_pack"]
+
+  moderator:
+    tools: ["get_bull_output", "get_bear_output", "get_evidence_pack"]
+
+ablation:
+  bull_bear_moderator_enabled: false  # flip only after Batch 12's ablation test runs

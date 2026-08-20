@@ -1,0 +1,24 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: findocgpt-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-findocgpt}
+      POSTGRES_USER: ${POSTGRES_USER:-findocgpt}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./src/findocgpt/storage/schema.sql:/docker-entrypoint-initdb.d/schema.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-findocgpt}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+# Pinecone and Groq are hosted services — no local container needed, just API keys in .env.
+
+volumes:
+  postgres_data:
