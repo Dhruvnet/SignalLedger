@@ -5,7 +5,7 @@ Live-data tests per BATCH_PLAN.md Batch 2 — hits real SEC endpoints, not mocks
 Requires SEC_USER_AGENT set in .env.
 """
 
-import pytest
+import pytest # pyright: ignore[reportMissingImports]
 from findocgpt.ingestion.cik_resolver import resolve, ResolutionError
 
 

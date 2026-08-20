@@ -6,7 +6,7 @@ Live-data tests. Two required cases per BATCH_PLAN.md Batch 2:
   - a company with a known 10-K/A amendment (fill in below — see note)
 """
 
-import pytest
+import pytest # pyright: ignore[reportMissingImports]
 from findocgpt.ingestion.cik_resolver import resolve
 from findocgpt.ingestion.fiscal_year_matcher import (
     match_fiscal_year,

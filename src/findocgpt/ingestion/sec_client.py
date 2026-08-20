@@ -12,7 +12,7 @@ This file only covers the two JSON endpoints Batch 2 needs.
 import os
 import time
 import requests
-from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
+from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type # pyright: ignore[reportMissingImports]
 
 _MIN_DELAY_SECONDS = 0.12  # ~120ms, stays under 10 req/sec/IP with margin
 _last_request_time = 0.0
