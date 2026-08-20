@@ -1,0 +1,283 @@
+"""
+src/findocgpt/ingestion/html_parser.py
+
+10-K section segmentation.
+
+Known bug #1 (earlier live validation): a naive "first match wins" regex scan
+pulls ~53 candidate Item-header matches out of a real filing when only ~15 are
+genuine — SEC's Table of Contents lists every Item label a second time near the
+top, usually as a dotted-leader / page-number line. Fixed via TOC-shape
+detection + last-occurrence fallback (see _resolve_final_matches).
+
+Known bug #2 (hit live on AAPL during Batch 3 testing): a body-text
+cross-reference like "...as discussed in Item 1C of this report..." can land on
+its own line after HTML flattening and get misread as a real heading, producing
+a near-empty garbage section. Fixed via a header-shape filter (real headers are
+short and title-cased; sentence fragments aren't) plus dropping "1C" from the
+strict confidence floor, since it wasn't a mandatory item before the SEC's
+cybersecurity-disclosure rule took effect for fiscal years ending on/after
+Dec 15, 2023 — its absence in older filings is expected, not a parsing failure.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from typing import Optional
+
+from bs4 import BeautifulSoup
+
+from findocgpt.ingestion.sec_client import get_html
+from findocgpt.ingestion.fiscal_year_matcher import FilingMatch
+
+# Canonical Item ordering for a standard 10-K. Used for confidence scoring only —
+# filings legitimately omit items (many issuers skip 1B/6), so this never gates
+# a hard failure, only the parsing_confidence flag.
+CANONICAL_ITEM_ORDER = [
+    "1",
+    "1A",
+    "1B",
+    "1C",
+    "2",
+    "3",
+    "4",  # Part I
+    "5",
+    "6",
+    "7",
+    "7A",
+    "8",
+    "9",
+    "9A",
+    "9B",
+    "9C",  # Part II
+    "10",
+    "11",
+    "12",
+    "13",
+    "14",  # Part III
+    "15",
+    "16",  # Part IV
+]
+
+# Items the drift agent (Batch 9) reads and that gate confidence. "1C" is
+# deliberately excluded from this strict floor — it's only mandatory for
+# fiscal years ending on/after 2023-12-15, so plenty of legitimate filings
+# (including AAPL FY2023) don't have it. If it IS found, it's still surfaced
+# in `sections`, just not required for a "high" confidence score.
+CORE_ITEMS = {"1A", "3", "7"}
+
+MIN_SECTION_CHARS = (
+    150  # below this, a "found" core section is treated as TOC/noise leakage
+)
+MAX_HEADER_LINE_CHARS = (
+    160  # real headers are short; longer lines are prose, not headings
+)
+MAX_HEADER_TITLE_WORDS = 12  # "Item 7A. Quantitative and Qualitative Disclosures About Market Risk" ~ 9 words
+
+_ITEM_LINE_RE = re.compile(
+    r"^\s*item\s+(\d{1,2})([a-c])?\.?\s*[\-\u2013\u2014:]?\s*(.*?)\s*$",
+    re.IGNORECASE,
+)
+# TOC lines end in a page number, with or without dot leaders:
+# "Item 1A. Risk Factors ......... 14"  or  "Item 1A. Risk Factors 14"
+_TOC_TRAILING_PAGE_RE = re.compile(r"(\.{2,}\s*\d{1,4}|[ \t]{2,}\d{1,4})\s*$")
+
+_LEGITIMATE_SHORT_SECTION_RE = re.compile(
+    r"^(none\.?|not applicable\.?|n/a\.?|refer to|incorporated by reference|see (note|part|item|our))",
+    re.IGNORECASE,
+)
+
+
+def _is_legitimately_short(text: str) -> bool:
+    """Some core items are legitimately one sentence — large filers commonly
+    satisfy Item 3 by incorporating a financial-statement note by reference
+    rather than repeating it (hit live on JPM: 'Refer to Note 30 for a
+    description of the Firm's material legal proceedings.'), and Item 1B/1C
+    are routinely just 'None.' or 'Not applicable.'. MIN_SECTION_CHARS exists
+    to catch TOC leakage, not to penalize genuinely short, legally-complete
+    disclosures — those two cases need to be told apart, not conflated."""
+    return bool(_LEGITIMATE_SHORT_SECTION_RE.match(text.strip()))
+
+
+class ParsingError(Exception):
+    """Raised only for truly unrecoverable input (e.g. empty HTML) — everything
+    else degrades to the paragraph fallback with parsing_confidence: low."""
+
+
+@dataclass(frozen=True)
+class ItemMatch:
+    item_key: str
+    title: str
+    line_no: int
+    is_toc_like: bool
+
+
+@dataclass(frozen=True)
+class ParsedSection:
+    item_key: str
+    title: str
+    text: str
+    start_line: int
+
+
+@dataclass(frozen=True)
+class ParsedFiling:
+    cik: str
+    accession_number: str
+    sections: dict[str, ParsedSection]
+    parsing_confidence: str  # "high" | "low"
+    matches_found: int
+    fallback_used: bool
+
+
+def _normalize_item_key(number: str, letter: Optional[str]) -> str:
+    return f"{number}{(letter or '').upper()}"
+
+
+def _html_to_lines(html: str) -> list[str]:
+    soup = BeautifulSoup(html, "html.parser")
+    for tag in soup(["script", "style", "head"]):
+        tag.decompose()
+
+    text = soup.get_text(separator="\n")
+    lines: list[str] = []
+    for line in text.split("\n"):
+        collapsed = re.sub(r"[ \t\xa0]+", " ", line).strip()
+        if collapsed:
+            lines.append(collapsed)
+    return lines
+
+
+def _looks_like_real_header(raw_line: str, title: str) -> bool:
+    """Filters out sentence-fragment false positives (e.g. an in-prose
+    cross-reference to 'Item 1C') that happen to start a line after HTML
+    flattening. Real headers are short and title-shaped; sentence fragments
+    run long and/or carry many lowercase filler words."""
+    if len(raw_line) > MAX_HEADER_LINE_CHARS:
+        return False
+    if not title:
+        return False
+    if len(title.split()) > MAX_HEADER_TITLE_WORDS:
+        return False
+    return True
+
+
+def _find_item_matches(lines: list[str]) -> list[ItemMatch]:
+    matches: list[ItemMatch] = []
+    for i, line in enumerate(lines):
+        m = _ITEM_LINE_RE.match(line)
+        if not m:
+            continue
+        number, letter, rest = m.group(1), m.group(2), m.group(3)
+        item_key = _normalize_item_key(number, letter)
+        if item_key not in CANONICAL_ITEM_ORDER:
+            continue  # stray "item 47" style false positive from a data table
+
+        is_toc_like = bool(_TOC_TRAILING_PAGE_RE.search(line)) or len(rest) == 0
+        title = _TOC_TRAILING_PAGE_RE.sub("", rest).strip() or rest.strip()
+
+        if not _looks_like_real_header(line, title):
+            continue  # drop prose false positives before they ever compete for the slot
+
+        matches.append(ItemMatch(item_key, title, i, is_toc_like))
+    return matches
+
+
+def _resolve_final_matches(matches: list[ItemMatch]) -> list[ItemMatch]:
+    """Collapse duplicates per item key: prefer a non-TOC-shaped match; if none
+    exists, take the last occurrence — the real heading always follows the TOC."""
+    by_key: dict[str, list[ItemMatch]] = {}
+    for m in matches:
+        by_key.setdefault(m.item_key, []).append(m)
+
+    resolved = []
+    for group in by_key.values():
+        heading_shaped = [g for g in group if not g.is_toc_like]
+        resolved.append(heading_shaped[-1] if heading_shaped else group[-1])
+
+    resolved.sort(key=lambda m: m.line_no)
+    return resolved
+
+
+def _build_sections(
+    lines: list[str], resolved: list[ItemMatch]
+) -> dict[str, ParsedSection]:
+    sections: dict[str, ParsedSection] = {}
+    for idx, m in enumerate(resolved):
+        start = m.line_no
+        end = resolved[idx + 1].line_no if idx + 1 < len(resolved) else len(lines)
+        body = "\n".join(lines[start + 1 : end]).strip()
+        sections[m.item_key] = ParsedSection(m.item_key, m.title, body, start)
+    return sections
+
+
+def _paragraph_fallback(lines: list[str]) -> dict[str, ParsedSection]:
+    return {
+        "full_text": ParsedSection(
+            item_key="full_text",
+            title="Unparsed document",
+            text="\n".join(lines),
+            start_line=0,
+        )
+    }
+
+
+def _score_confidence(sections: dict[str, ParsedSection]) -> str:
+    core_found = CORE_ITEMS & sections.keys()
+    if len(core_found) < len(CORE_ITEMS) - 1:
+        return "low"
+    for key in core_found:
+        text = sections[key].text
+        if len(text) < MIN_SECTION_CHARS and not _is_legitimately_short(text):
+            return "low"
+    return "high"
+
+
+def parse_filing_sections(html: str, cik: str, accession_number: str) -> ParsedFiling:
+    """Segment a 10-K's raw HTML into Item sections with TOC dedup, flagging
+    parsing_confidence per DESIGN.md §7 failure-handling contract."""
+    if not html or not html.strip():
+        raise ParsingError(f"Empty HTML for CIK {cik}, accession {accession_number}.")
+
+    lines = _html_to_lines(html)
+    raw_matches = _find_item_matches(lines)
+
+    if not raw_matches:
+        return ParsedFiling(
+            cik=cik,
+            accession_number=accession_number,
+            sections=_paragraph_fallback(lines),
+            parsing_confidence="low",
+            matches_found=0,
+            fallback_used=True,
+        )
+
+    resolved = _resolve_final_matches(raw_matches)
+    sections = _build_sections(lines, resolved)
+
+    return ParsedFiling(
+        cik=cik,
+        accession_number=accession_number,
+        sections=sections,
+        parsing_confidence=_score_confidence(sections),
+        matches_found=len(raw_matches),
+        fallback_used=False,
+    )
+
+
+def fetch_and_parse(filing: FilingMatch, use_cache: bool = True) -> ParsedFiling:
+    """Convenience glue for Batch 2 -> Batch 3: take a FilingMatch (from
+    fiscal_year_matcher.match_fiscal_year) straight to parsed sections."""
+    html = get_html(
+        cik=filing.cik,
+        accession_number=filing.accession_number,
+        primary_document=filing.primary_document,
+        use_cache=use_cache,
+    )
+    return parse_filing_sections(
+        html, cik=filing.cik, accession_number=filing.accession_number
+    )
+
+
+def get_section(parsed: ParsedFiling, item_key: str) -> Optional[ParsedSection]:
+    return parsed.sections.get(item_key.upper())
