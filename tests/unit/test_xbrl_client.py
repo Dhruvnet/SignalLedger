@@ -9,7 +9,7 @@ figures from memory and you should treat these as "verify then lock in", not
 as a source of truth on their own.
 """
 
-import pytest
+import pytest 
 from findocgpt.ingestion.cik_resolver import resolve
 from findocgpt.ingestion.xbrl_client import get_revenue, get_net_income, XBRLDataError
 

@@ -11,12 +11,12 @@ dependencies = [
     "beautifulsoup4>=4.12",
     "lxml>=5.0",
     "pandas>=2.2",
-    "tenacity>=8.2",           # retry/backoff for SEC 429s
+    "tenacity>=8.2",
 
     # storage
-    "psycopg[binary]>=3.1",
+    "psycopg2-binary>=2.9,<3",
     "sqlalchemy>=2.0",
-    "pinecone-client>=3.2",
+    "pinecone>=3.2",
     "rank-bm25>=0.2.2",
 
     # embeddings / rerank
@@ -29,14 +29,14 @@ dependencies = [
 
     # eval
     "ragas>=0.1",
-    "scipy>=1.12",             # bootstrap CI, permutation test
+    "scipy>=1.12",
 
     # config / misc
     "pyyaml>=6.0",
     "python-dotenv>=1.0",
     "pydantic>=2.6",
 
-    # api (thin, not a focus)
+    # api
     "fastapi>=0.110",
     "uvicorn>=0.29",
 ]
