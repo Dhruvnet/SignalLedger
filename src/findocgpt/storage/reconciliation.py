@@ -44,7 +44,10 @@ def reconcile_filing(
     bm25: BM25Store,
     log_result: bool = True,
 ) -> ReconciliationResult:
-    pg_ids = pg.get_chunk_ids_for_filing(filing_id)
+    # Only child chunks are ever written to Pinecone/BM25 (DESIGN.md §5 —
+    # parent chunks are Postgres-only context, not retrieval units), so the
+    # anchor set diffed against those two stores must be child-only too.
+    pg_ids = pg.get_chunk_ids_for_filing(filing_id, chunk_type="child")
     pc_ids = pc.get_chunk_ids_for_filing(filing_id)
     bm25_ids = bm25.get_chunk_ids_for_filing(filing_id)
 

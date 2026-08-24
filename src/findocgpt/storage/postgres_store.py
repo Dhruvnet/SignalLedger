@@ -166,10 +166,23 @@ class PostgresStore:
             )
         self._conn.commit()
 
-    def get_chunk_ids_for_filing(self, filing_id: int) -> set[str]:
-        """Reconciliation's anchor set — Postgres is the source of truth."""
+    def get_chunk_ids_for_filing(self, filing_id: int, chunk_type: Optional[str] = None) -> set[str]:
+        """Reconciliation's anchor set — Postgres is the source of truth.
+
+        chunk_type filter matters as of Batch 6: only 'child' chunks get
+        embedded/indexed into Pinecone/BM25 (DESIGN.md §5) — parent chunks
+        exist in Postgres only, for context expansion after retrieval.
+        Reconciliation must diff against chunk_type='child' here, or every
+        filing with parent chunks reports a false 'missing_in_pinecone'.
+        """
         with self._cursor() as cur:
-            cur.execute("SELECT chunk_id FROM chunks WHERE filing_id = %s", (filing_id,))
+            if chunk_type:
+                cur.execute(
+                    "SELECT chunk_id FROM chunks WHERE filing_id = %s AND chunk_type = %s",
+                    (filing_id, chunk_type),
+                )
+            else:
+                cur.execute("SELECT chunk_id FROM chunks WHERE filing_id = %s", (filing_id,))
             rows = cur.fetchall()
         return {r["chunk_id"] for r in rows}
 
