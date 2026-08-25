@@ -14,6 +14,8 @@ are faked/stubbed, via parse_fn injection and fetch_xbrl_context=False.
 
 from __future__ import annotations
 
+from datetime import date
+
 import pytest
 
 from findocgpt.ingestion.chunker import ChunkerConfig
@@ -120,7 +122,8 @@ def _dummy_10k_html() -> str:
 def dummy_filing():
     return FilingMatch(
         cik="9999999999", accession_number="0009999999-99-000099",
-        primary_document="dummy-10k.htm", fiscal_year=2023, form="10-K",
+        primary_document="dummy-10k.htm", form="10-K",
+        report_date=date(2023, 12, 30), filing_date=date(2024, 2, 1), is_amendment=False,
     )
 
 
@@ -212,7 +215,8 @@ def test_truly_empty_html_marks_failed(stores):
 
     filing = FilingMatch(
         cik="1111111111", accession_number="0001111111-11-000011",
-        primary_document="blank.htm", fiscal_year=2023, form="10-K",
+        primary_document="blank.htm", form="10-K",
+        report_date=date(2023, 12, 30), filing_date=date(2024, 2, 1), is_amendment=False,
     )
 
     def _parse_fn_empty(f):
@@ -240,7 +244,8 @@ def test_garbage_but_nonempty_html_still_completes_low_confidence(stores):
 
     filing = FilingMatch(
         cik="2222222222", accession_number="0002222222-22-000022",
-        primary_document="garbage.htm", fiscal_year=2023, form="10-K",
+        primary_document="garbage.htm", form="10-K",
+        report_date=date(2023, 12, 30), filing_date=date(2024, 2, 1), is_amendment=False,
     )
 
     def _parse_fn_garbage(f):

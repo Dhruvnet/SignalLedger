@@ -101,10 +101,12 @@ def ingest_filing(
             chunk_count=existing.get("chunk_count", 0),
         )
 
+    fiscal_year = filing.report_date.year
+
     filing_id = pg.upsert_ingested_filing(
         cik=filing.cik,
         accession_number=filing.accession_number,
-        fiscal_year=filing.fiscal_year,
+        fiscal_year=fiscal_year,
         form=filing.form,
         ticker=ticker,
         status="ingesting",
@@ -114,12 +116,12 @@ def ingest_filing(
         parsed = parse_fn(filing)
 
         xbrl_context = (
-            _best_effort_xbrl_context(filing.cik, filing.fiscal_year)
+            _best_effort_xbrl_context(filing.cik, fiscal_year)
             if fetch_xbrl_context
             else {}
         )
 
-        base_metadata = {"ticker": ticker, "fiscal_year": filing.fiscal_year, "form": filing.form}
+        base_metadata = {"ticker": ticker, "fiscal_year": fiscal_year, "form": filing.form}
         chunks = chunk_parsed_filing(parsed, filing_id, base_metadata=base_metadata, config=chunker_config)
 
         if not chunks:
