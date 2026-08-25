@@ -12,6 +12,7 @@ Persisted as a single JSON file mapping chunk_id -> {filing_id, tokens}.
 """
 
 from __future__ import annotations
+from dataclasses import dataclass
 
 import json
 import os
@@ -67,3 +68,20 @@ class BM25Store:
 
     def all_chunk_ids(self) -> set[str]:
         return set(self._data.keys())
+    
+    
+    from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class BM25ChunkRow:
+    chunk_id: str
+    filing_id: int
+    tokens: list[str]
+
+def get_all_chunks(self) -> list["BM25ChunkRow"]:
+    """Return every persisted tokenized chunk, across all filings."""
+    return [
+        BM25ChunkRow(chunk_id=r["chunk_id"], filing_id=r["filing_id"], tokens=r["tokens"])
+        for r in self._rows  # or whatever your internal store is
+    ]

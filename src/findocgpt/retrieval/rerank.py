@@ -1,0 +1,74 @@
+"""
+src/findocgpt/retrieval/rerank.py
+
+Cross-encoder rerank (DESIGN.md §6.3), runs only on pre-fusion top-N.
+Model pinned: BAAI/bge-reranker-base.
+
+CrossEncoderReranker untested live -- no huggingface.co in this sandbox
+(same constraint as Batch 6 embedder). FakeReranker is what tests exercise.
+"""
+
+from __future__ import annotations
+
+import hashlib
+from dataclasses import dataclass
+from typing import Protocol
+
+
+@dataclass(frozen=True)
+class RerankCandidate:
+    chunk_id: str
+    filing_id: int
+    parent_text: str
+
+
+@dataclass(frozen=True)
+class RerankedHit:
+    chunk_id: str
+    filing_id: int
+    parent_text: str
+    rerank_score: float
+
+
+class Reranker(Protocol):
+    def rerank(self, query: str, candidates: list[RerankCandidate], top_k: int) -> list[RerankedHit]: ...
+
+
+class CrossEncoderReranker:
+    MODEL_NAME = "BAAI/bge-reranker-base"
+
+    def __init__(self):
+        self._model = None
+
+    def _ensure_loaded(self):
+        if self._model is None:
+            from sentence_transformers import CrossEncoder
+            self._model = CrossEncoder(self.MODEL_NAME)
+
+    def rerank(self, query: str, candidates: list[RerankCandidate], top_k: int) -> list[RerankedHit]:
+        if not candidates:
+            return []
+        self._ensure_loaded()
+        pairs = [(query, c.parent_text) for c in candidates]
+        scores = self._model.predict(pairs)
+        scored = [
+            RerankedHit(c.chunk_id, c.filing_id, c.parent_text, float(s))
+            for c, s in zip(candidates, scores)
+        ]
+        scored.sort(key=lambda h: h.rerank_score, reverse=True)
+        return scored[:top_k]
+
+
+class FakeReranker:
+    """Token-overlap score, hash tiebreak. Not semantic -- deterministic
+    for offline tests, same role as FakeEmbedder."""
+
+    def rerank(self, query: str, candidates: list[RerankCandidate], top_k: int) -> list[RerankedHit]:
+        query_tokens = set(query.lower().split())
+        scored = []
+        for c in candidates:
+            overlap = len(query_tokens & set(c.parent_text.lower().split()))
+            tiebreak = int(hashlib.sha256(c.chunk_id.encode()).hexdigest(), 16) % 1000 / 1_000_000
+            scored.append(RerankedHit(c.chunk_id, c.filing_id, c.parent_text, overlap + tiebreak))
+        scored.sort(key=lambda h: h.rerank_score, reverse=True)
+        return scored[:top_k]

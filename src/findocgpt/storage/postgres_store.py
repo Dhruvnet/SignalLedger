@@ -218,3 +218,15 @@ class PostgresStore:
                 (filing_id, status, postgres_count, pinecone_count, bm25_count, json.dumps(details)),
             )
         self._conn.commit()
+    
+    
+    
+    def get_chunks_by_ids(self, chunk_ids: list[str]) -> dict[str, "ChunkRecord"]:
+        """Batch lookup by chunk_id, keyed by chunk_id. Needed for parent
+        expansion (child.parent_chunk_id -> parent's full text)."""
+        if not chunk_ids:
+            return {}
+        rows = self._conn.execute(
+            "SELECT * FROM chunks WHERE chunk_id = ANY(%s)", (chunk_ids,)
+        ).fetchall()
+        return {r["chunk_id"]: ChunkRecord(**r) for r in rows}

@@ -90,3 +90,15 @@ class PineconeStore:
         """Reconciliation's repair path — clear a partial filing's vectors
         before re-writing, rather than accumulating stale duplicates."""
         self._index.delete(filter={"filing_id": {"$eq": filing_id}})
+        
+    def query(self, vector: list[float], top_k: int = 20, filter: dict | None = None) -> list[dict]:
+        """Real Pinecone client call. self._index = pinecone Index handle."""
+        result = self._index.query(vector=vector, top_k=top_k, filter=filter, include_metadata=True)
+        return [
+            {
+                "chunk_id": match.id,
+                "score": match.score,
+                "filing_id": match.metadata["filing_id"],
+            }
+            for match in result.matches
+        ]
