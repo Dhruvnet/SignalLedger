@@ -1,0 +1,33 @@
+# Verification layer config (Batch 8). Pinned explicitly, not left as
+# unstated defaults inside numeric_verifier.py / citation_checker.py.
+
+numeric_verifier:
+  # Relative tolerance for Path A (text-extracted) vs Path B (XBRL) agreement.
+  # Filings round to millions in prose ("$391.0 billion") while XBRL reports
+  # exact cents-precision integers, so an exact match is never realistic —
+  # this tolerance covers legitimate rounding, not just a fudge factor.
+  relative_tolerance_pct: 1.0
+
+  # Absolute floor tolerance (USD) for small-dollar concepts where a 1%
+  # relative band would be near-zero and reject sensible rounding.
+  absolute_tolerance_floor_usd: 100000
+
+  # Concept -> XBRL tag fallback chain. "revenue" and "net_income" reuse the
+  # ordered lists already validated in ingestion/xbrl_client.py (Batch 4) —
+  # not redefined here, imported directly, so there is one source of truth.
+  # Concepts with no entry (e.g. ad-hoc litigation-exposure dollar figures
+  # pulled from Item 3 prose) have no Path B and always resolve to
+  # UNVERIFIED or INSUFFICIENT_EVIDENCE — that is the correct, honest
+  # classification per DESIGN.md §7.1, not a bug to work around.
+  supported_concepts: ["revenue", "net_income"]
+
+citation_checker:
+  # LLM-judge entailment checker reuses the same pinned model as agents.yaml
+  # (single source of truth for "which model" — not redefined here).
+  judge_provider: "groq"
+  judge_model: "llama-3.3-70b-versatile"
+  judge_temperature: 0.0
+
+  # Only "entail" passes. Anything else (neutral OR contradict) is flagged
+  # in the report per DESIGN.md §7.2 — never silently dropped.
+  passing_labels: ["entail"]
