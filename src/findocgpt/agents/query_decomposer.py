@@ -1,0 +1,78 @@
+﻿"""Query Decomposer node. Classifies query_type, breaks multi-hop queries
+into sub-queries, extracts candidate fiscal years from free text.
+DESIGN.md section 4 -- runs parallel to entity/year resolution, no data tools.
+"""
+from __future__ import annotations
+
+import re
+
+from findocgpt.agents.state import FinDocState, log_trace
+
+_YEAR_RE = re.compile(r"\b(?:19|20)\d{2}\b")
+
+# exact-phrase fast path
+_DRIFT_KEYWORDS = (
+    "drift", "new risk", "new language", "compare risk", "risk factor",
+    "cybersecurity disclosure", "going concern", "year over year", "yoy",
+)
+_NUMERIC_KEYWORDS = (
+    "revenue", "net income", "eps", "how much", "figure", "dollar amount",
+    "expense", "cash flow",
+)
+
+# combination heuristic -- catches phrasing like "risk language change",
+# "cybersecurity risk ... between 2022 and 2023" that don't hit an exact
+# phrase above. Needs a risk-topic term AND a comparison/change term,
+# together, to avoid classifying every mention of "risk" as drift.
+_RISK_TOPIC_TERMS = ("risk", "cybersecurity", "disclosure", "legal language")
+_CHANGE_TERMS = ("chang", "differ", "compare", "drift", "removed", "added", "since")
+
+
+def _classify(query: str) -> str:
+    q = query.lower()
+    if any(k in q for k in _DRIFT_KEYWORDS):
+        return "drift"
+    if any(rt in q for rt in _RISK_TOPIC_TERMS) and any(ct in q for ct in _CHANGE_TERMS):
+        return "drift"
+    if any(k in q for k in _NUMERIC_KEYWORDS):
+        return "numeric"
+    return "general"
+
+
+def _extract_years(query: str) -> list[int]:
+    return sorted({int(m) for m in _YEAR_RE.findall(query)})
+
+
+def _decompose_drift(query: str, years: list[int]) -> list[str]:
+    if len(years) >= 2:
+        y1, y2 = years[0], years[1]
+        return [
+            f"retrieve risk-factor evidence for fiscal year {y1}",
+            f"retrieve risk-factor evidence for fiscal year {y2}",
+            f"diff risk-factor language between {y1} and {y2}",
+        ]
+    return [
+        "resolve most recent two fiscal years with filed 10-K",
+        "retrieve risk-factor evidence for each",
+        "diff risk-factor language between the two years",
+    ]
+
+
+def query_decomposer_node(state: FinDocState) -> FinDocState:
+    query = state["query"]
+    query_type = _classify(query)
+    years = _extract_years(query)
+
+    if query_type == "drift":
+        sub_queries = _decompose_drift(query, years)
+    else:
+        sub_queries = [query]
+
+    state["query_type"] = query_type  # type: ignore[typeddict-item]
+    state["sub_queries"] = sub_queries
+    if years:
+        state["resolved_years"] = years
+
+    log_trace(state, "query_decomposer", "query_decomposer", query,
+              f"type={query_type} sub_queries={len(sub_queries)} years={years}")
+    return state

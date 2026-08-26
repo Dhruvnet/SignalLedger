@@ -1,0 +1,132 @@
+"""Fully mocked. Fake LLM for drift extraction, FakeEntailmentChecker (real
+class from citation_checker.py, not a re-fake) for the check step. Patches
+tool_bindings config so DriftAgent() construction doesn't need a real
+configs/agents.yaml on disk during tests."""
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from findocgpt.agents import tool_bindings
+from findocgpt.agents.drift_agent import DriftAgent
+from findocgpt.agents.state import new_state
+from findocgpt.verification.citation_checker import FakeEntailmentChecker
+
+
+@pytest.fixture(autouse=True)
+def _patch_tool_binding_table(monkeypatch):
+    """Bypass the real configs/agents.yaml file — test tool_bindings.py's
+    own config-loading separately (test_tool_bindings.py); here we just need
+    a stable table so DriftAgent() construction succeeds."""
+    monkeypatch.setattr(
+        tool_bindings, "_load_binding_table",
+        lambda: {"drift_agent": ["get_evidence_pack", "get_prior_year_filing"], "supervisor": []},
+    )
+
+
+def _chunk(chunk_id: str, text: str, fiscal_year: int) -> dict:
+    return {"chunk_id": chunk_id, "text": text, "fiscal_year": fiscal_year}
+
+
+def _base_state(current_year=2023, prior_year=2022):
+    state = new_state("how did cybersecurity risk language change")
+    state["resolved_cik"] = "0000320193"
+    state["resolved_years"] = [prior_year, current_year]
+    state["evidence_pack"] = {
+        "chunks": [
+            _chunk("c-prior-1", "We have not experienced a material cybersecurity incident.", prior_year),
+            _chunk("c-cur-1", "In fiscal 2023 we added new supply-chain cybersecurity risk disclosures.", current_year),
+        ]
+    }
+    return state
+
+
+def test_happy_path_grounded_finding_passes():
+    fake_llm_output = json.dumps([
+        {
+            "category": "new",
+            "section": "1C",
+            "claim": "The company added new supply-chain cybersecurity risk disclosures in fiscal 2023.",
+            "cited_chunk_id": "c-cur-1",
+        }
+    ])
+    agent = DriftAgent(call_llm=lambda sys, usr: fake_llm_output, entailment_checker=FakeEntailmentChecker())
+    state = _base_state()
+
+    result = agent.run(state)
+
+    assert result["report"]["citation_accuracy"] == 1.0
+    assert len(result["report"]["findings_passed"]) == 1
+    assert len(result["report"]["findings_flagged"]) == 0
+
+
+def test_invented_chunk_id_fails_closed():
+    fake_llm_output = json.dumps([
+        {
+            "category": "new",
+            "section": "1C",
+            "claim": "The company added an entirely new AI-safety risk factor.",
+            "cited_chunk_id": "c-does-not-exist",
+        }
+    ])
+    agent = DriftAgent(call_llm=lambda sys, usr: fake_llm_output, entailment_checker=FakeEntailmentChecker())
+    state = _base_state()
+
+    result = agent.run(state)
+
+    assert result["report"]["citation_accuracy"] == 0.0
+    assert len(result["report"]["findings_flagged"]) == 1
+    assert result["report"]["findings_flagged"][0]["citation_label"] == "contradict"
+
+
+def test_contradicted_claim_is_flagged_not_dropped():
+    # premise says "have not experienced" -- claim says the opposite
+    fake_llm_output = json.dumps([
+        {
+            "category": "changed",
+            "section": "1C",
+            "claim": "The company experienced a material cybersecurity incident.",
+            "cited_chunk_id": "c-prior-1",
+        }
+    ])
+    agent = DriftAgent(call_llm=lambda sys, usr: fake_llm_output, entailment_checker=FakeEntailmentChecker())
+    state = _base_state()
+
+    result = agent.run(state)
+
+    assert len(result["report"]["findings_flagged"]) == 1
+    assert result["report"]["findings_flagged"][0]["citation_passed"] is False
+
+
+def test_bad_json_sets_partial_result_not_crash():
+    agent = DriftAgent(call_llm=lambda sys, usr: "not json at all", entailment_checker=FakeEntailmentChecker())
+    state = _base_state()
+
+    result = agent.run(state)
+
+    assert result["partial_result"] is True
+    assert "JSON" in result["partial_result_reason"]
+    assert result.get("report") is None
+
+
+def test_fewer_than_two_years_skips_gracefully():
+    agent = DriftAgent(call_llm=lambda sys, usr: "[]", entailment_checker=FakeEntailmentChecker())
+    state = _base_state()
+    state["resolved_years"] = [2023]
+
+    result = agent.run(state)
+
+    assert result["partial_result"] is True
+    assert "2 resolved fiscal years" in result["partial_result_reason"]
+
+
+def test_missing_evidence_one_side_skips_gracefully():
+    agent = DriftAgent(call_llm=lambda sys, usr: "[]", entailment_checker=FakeEntailmentChecker())
+    state = _base_state()
+    state["evidence_pack"] = {"chunks": [_chunk("c-cur-1", "text", 2023)]}  # no 2022 chunks
+
+    result = agent.run(state)
+
+    assert result["partial_result"] is True
+    assert "missing evidence" in result["partial_result_reason"]

@@ -1,0 +1,72 @@
+"""Shared LangGraph state. Single object passed node-to-node.
+DESIGN.md §8.1: query, resolved_cik, resolved_years, evidence_pack,
+numeric_verifications, citation_checks, drift_findings, agent_trace.
+"""
+from __future__ import annotations
+
+import datetime
+from typing import Any, Literal, TypedDict
+
+
+class TraceEvent(TypedDict):
+    step: str
+    agent: str
+    input_summary: str
+    output_summary: str
+    timestamp: str
+
+
+class FinDocState(TypedDict, total=False):
+    query: str
+
+    company_query: str
+    resolved_cik: str | None
+    resolved_years: list[int]
+    resolution_error: str | None
+
+    query_type: Literal["drift", "numeric", "general"]
+    sub_queries: list[str]
+
+    evidence_pack: dict[str, Any] | None
+    numeric_verifications: list[dict[str, Any]]
+    citation_checks: list[dict[str, Any]]
+
+    drift_findings: list[dict[str, Any]]
+    report: dict[str, Any] | None
+
+    agent_trace: list[TraceEvent]
+
+    partial_result: bool
+    partial_result_reason: str | None
+
+
+def new_state(query: str) -> FinDocState:
+    return FinDocState(
+        query=query,
+        company_query="",
+        resolved_cik=None,
+        resolved_years=[],
+        resolution_error=None,
+        query_type="general",
+        sub_queries=[],
+        evidence_pack=None,
+        numeric_verifications=[],
+        citation_checks=[],
+        drift_findings=[],
+        report=None,
+        agent_trace=[],
+        partial_result=False,
+        partial_result_reason=None,
+    )
+
+
+def log_trace(state: FinDocState, step: str, agent: str, in_summary: str, out_summary: str) -> None:
+    state.setdefault("agent_trace", []).append(
+        TraceEvent(
+            step=step,
+            agent=agent,
+            input_summary=in_summary[:300],
+            output_summary=out_summary[:300],
+            timestamp=datetime.datetime.utcnow().isoformat(),
+        )
+    )
