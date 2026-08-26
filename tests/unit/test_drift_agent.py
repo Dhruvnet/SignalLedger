@@ -130,3 +130,11 @@ def test_missing_evidence_one_side_skips_gracefully():
 
     assert result["partial_result"] is True
     assert "missing evidence" in result["partial_result_reason"]
+    
+    
+def test_system_prompt_contains_hierarchy_note_verbatim():
+    """Guards against the two copies drifting apart again (Batch 10 fix)."""
+    from findocgpt.agents.drift_agent import _DRIFT_SYSTEM_PROMPT
+    from findocgpt.security.provenance_wrapper import SYSTEM_PROMPT_INSTRUCTION_HIERARCHY_NOTE
+
+    assert SYSTEM_PROMPT_INSTRUCTION_HIERARCHY_NOTE in _DRIFT_SYSTEM_PROMPT

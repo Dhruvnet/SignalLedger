@@ -21,9 +21,17 @@ from findocgpt.retrieval.dense import RetrievalHit
 from findocgpt.storage.bm25_store import BM25Store
 
 
+import re
+
+_TOKEN_RE = re.compile(r"[a-z0-9]+")
+
+
 def _tokenize(text: str) -> list[str]:
-    """Must match whatever tokenizer BM25Store used at index time."""
-    return text.lower().split()
+    """Must match BM25Store's tokenizer exactly (storage/bm25_store.py) --
+    was text.lower().split(), diverged from indexer's regex tokenizer,
+    silently broke matching on any punctuation-adjacent term. Fixed to
+    reuse the same regex."""
+    return _TOKEN_RE.findall(text.lower())
 
 
 class BM25Index:

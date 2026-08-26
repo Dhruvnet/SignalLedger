@@ -23,8 +23,11 @@ postgres_data/
 
 # OS
 .DS_Store
-
-
-*.md
-
 venv/
+
+
+
+
+# removed at end 
+*.md
+*.txt
