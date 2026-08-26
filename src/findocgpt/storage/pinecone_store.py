@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 from pinecone import Pinecone
+from pinecone.errors.exceptions import NotFoundError
 
 from findocgpt.storage.chunk_record import ChunkRecord
 
@@ -87,9 +88,17 @@ class PineconeStore:
         return {match["id"] for match in result.get("matches", [])}
 
     def delete_filing(self, filing_id: int) -> None:
-        """Reconciliation's repair path — clear a partial filing's vectors
-        before re-writing, rather than accumulating stale duplicates."""
-        self._index.delete(filter={"filing_id": {"$eq": filing_id}})
+        """Clear all Pinecone vectors for a filing before re-writing.
+
+        A missing namespace means there are no vectors to delete, so treat
+        Pinecone's 404 response as an already-clean state.
+        """
+        try:
+            self._index.delete(
+                filter={"filing_id": {"$eq": filing_id}}
+            )
+        except NotFoundError:
+            pass
         
     def query(self, vector: list[float], top_k: int = 20, filter: dict | None = None) -> list[dict]:
         """Real Pinecone client call. self._index = pinecone Index handle."""

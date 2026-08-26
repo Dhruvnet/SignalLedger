@@ -1,20 +1,29 @@
 """
 src/findocgpt/ingestion/ingestion_pipeline.py
 
-Full orchestration (DESIGN.md §4/§5): check ingested_filings -> skip or
-ingest -> parse -> chunk -> embed children -> write all 3 stores ->
-reconciliation -> mark complete. "Ingestion happens once per filing, ever"
-(DESIGN.md §3) is enforced here via the skip-if-complete check up front.
+Full orchestration (DESIGN.md §4/§5):
+
+    check ingested_filings
+        -> skip if already complete
+        -> parse
+        -> chunk
+        -> embed child chunks
+        -> write Postgres
+        -> clear/rebuild derived stores
+        -> wait for Pinecone visibility
+        -> reconcile
+        -> mark complete or partial
+
+Postgres is the source of truth. Pinecone and BM25 are derived stores.
 
 parse_fn is injected (defaults to html_parser.fetch_and_parse) specifically
-so this module is testable without a live SEC connection — this dev sandbox
-has no network route to sec.gov, so all pipeline tests here run against a
-fake parse_fn that returns a pre-built ParsedFiling.
+so this module is testable without a live SEC connection.
 """
 
 from __future__ import annotations
 
 import logging
+import time
 from dataclasses import dataclass, field
 from typing import Callable, Optional
 
@@ -22,11 +31,18 @@ from findocgpt.ingestion.chunker import ChunkerConfig, chunk_parsed_filing
 from findocgpt.ingestion.embedder import Embedder
 from findocgpt.ingestion.fiscal_year_matcher import FilingMatch
 from findocgpt.ingestion.html_parser import ParsedFiling, fetch_and_parse
-from findocgpt.ingestion.xbrl_client import XBRLDataError, get_net_income, get_revenue
+from findocgpt.ingestion.xbrl_client import (
+    XBRLDataError,
+    get_net_income,
+    get_revenue,
+)
 from findocgpt.storage.bm25_store import BM25Store
 from findocgpt.storage.pinecone_store import PineconeStore
 from findocgpt.storage.postgres_store import PostgresStore
-from findocgpt.storage.reconciliation import ReconciliationResult, reconcile_filing
+from findocgpt.storage.reconciliation import (
+    ReconciliationResult,
+    reconcile_filing,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -49,33 +65,109 @@ class IngestionResult:
 
 
 def _best_effort_xbrl_context(cik: str, fiscal_year: int) -> dict:
-    """Cross-referenced XBRL facts attached as filing-level metadata — used
-    by the numeric verifier (Batch 8) as one of its two independent paths.
-    Best-effort: a company legitimately not reporting a concept (e.g. a
-    non-calendar-FY mismatch, or a tag this filer never used) must not fail
-    the whole ingestion — DESIGN.md §11's failure table treats missing
-    structured data as a verifier-time UNVERIFIED/INSUFFICIENT_EVIDENCE case,
-    not an ingestion-time hard failure."""
+    """Fetch selected XBRL facts as filing-level context.
+
+    Missing structured data must not fail ingestion. These facts are used
+    later by the numeric verifier as an independent evidence source.
+    """
     context: dict = {}
+
     try:
         revenue = get_revenue(cik, fiscal_year)
         context["revenue"] = {
-            "value": revenue.value, "tag": revenue.tag, "unit": revenue.unit,
-            "form": revenue.form, "accession_number": revenue.accession_number,
+            "value": revenue.value,
+            "tag": revenue.tag,
+            "unit": revenue.unit,
+            "form": revenue.form,
+            "accession_number": revenue.accession_number,
         }
     except XBRLDataError as exc:
-        logger.warning("XBRL revenue lookup failed for CIK %s FY%s: %s", cik, fiscal_year, exc)
+        logger.warning(
+            "XBRL revenue lookup failed for CIK %s FY%s: %s",
+            cik,
+            fiscal_year,
+            exc,
+        )
 
     try:
         net_income = get_net_income(cik, fiscal_year)
         context["net_income"] = {
-            "value": net_income.value, "tag": net_income.tag, "unit": net_income.unit,
-            "form": net_income.form, "accession_number": net_income.accession_number,
+            "value": net_income.value,
+            "tag": net_income.tag,
+            "unit": net_income.unit,
+            "form": net_income.form,
+            "accession_number": net_income.accession_number,
         }
     except XBRLDataError as exc:
-        logger.warning("XBRL net_income lookup failed for CIK %s FY%s: %s", cik, fiscal_year, exc)
+        logger.warning(
+            "XBRL net_income lookup failed for CIK %s FY%s: %s",
+            cik,
+            fiscal_year,
+            exc,
+        )
 
     return context
+
+
+def _wait_for_pinecone(
+    filing_id: int,
+    expected_chunk_ids: set[str],
+    pc: PineconeStore,
+    timeout_seconds: float = 30.0,
+    poll_interval: float = 1.0,
+) -> None:
+    """Wait until all expected vectors are query-visible in Pinecone.
+
+    Pinecone writes may not be immediately visible to subsequent queries.
+    Reconciliation must therefore wait until the expected vectors can be
+    observed, rather than incorrectly marking a successfully ingested filing
+    as partial.
+
+    Raises:
+        IngestionError:
+            If all expected vectors are not visible before timeout.
+    """
+
+    if not expected_chunk_ids:
+        return
+
+    deadline = time.monotonic() + timeout_seconds
+    attempt = 0
+
+    while time.monotonic() < deadline:
+        attempt += 1
+
+        actual_ids = pc.get_chunk_ids_for_filing(filing_id)
+
+        missing_ids = expected_chunk_ids - actual_ids
+
+        if not missing_ids:
+            logger.info(
+                "Pinecone vectors for filing_id=%s are fully visible "
+                "after %s attempt(s).",
+                filing_id,
+                attempt,
+            )
+            return
+
+        logger.info(
+            "Waiting for Pinecone visibility for filing_id=%s: "
+            "%s/%s vectors visible.",
+            filing_id,
+            len(expected_chunk_ids) - len(missing_ids),
+            len(expected_chunk_ids),
+        )
+
+        time.sleep(poll_interval)
+
+    actual_ids = pc.get_chunk_ids_for_filing(filing_id)
+    missing_ids = expected_chunk_ids - actual_ids
+
+    raise IngestionError(
+        f"Pinecone vectors for filing_id={filing_id} were not fully visible "
+        f"within {timeout_seconds}s. "
+        f"Missing {len(missing_ids)} of {len(expected_chunk_ids)} vectors."
+    )
 
 
 def ingest_filing(
@@ -89,11 +181,20 @@ def ingest_filing(
     chunker_config: Optional[ChunkerConfig] = None,
     fetch_xbrl_context: bool = True,
 ) -> IngestionResult:
-    """Run the full ingestion pipeline for one filing. Idempotent: re-running
-    against a filing already at status='complete' skips straight through
-    without touching SEC, the parser, or the embedder again."""
+    """Run the full ingestion pipeline for one filing.
 
-    existing = pg.get_filing_status(filing.cik, filing.accession_number)
+    A filing already marked ``complete`` is skipped.
+
+    A filing marked ``partial`` or ``failed`` is rebuilt. Postgres remains
+    the source of truth while Pinecone and BM25 are treated as derived,
+    rebuildable stores.
+    """
+
+    existing = pg.get_filing_status(
+        filing.cik,
+        filing.accession_number,
+    )
+
     if existing is not None and existing.get("status") == "complete":
         return IngestionResult(
             filing_id=existing["id"],
@@ -113,38 +214,153 @@ def ingest_filing(
     )
 
     try:
+        # --------------------------------------------------------------
+        # Parse filing
+        # --------------------------------------------------------------
+
         parsed = parse_fn(filing)
 
         xbrl_context = (
-            _best_effort_xbrl_context(filing.cik, fiscal_year)
+            _best_effort_xbrl_context(
+                filing.cik,
+                fiscal_year,
+            )
             if fetch_xbrl_context
             else {}
         )
 
-        base_metadata = {"ticker": ticker, "fiscal_year": fiscal_year, "form": filing.form}
-        chunks = chunk_parsed_filing(parsed, filing_id, base_metadata=base_metadata, config=chunker_config)
+        # --------------------------------------------------------------
+        # Chunk filing
+        # --------------------------------------------------------------
+
+        base_metadata = {
+            "ticker": ticker,
+            "fiscal_year": fiscal_year,
+            "form": filing.form,
+        }
+
+        chunks = chunk_parsed_filing(
+            parsed,
+            filing_id,
+            base_metadata=base_metadata,
+            config=chunker_config,
+        )
 
         if not chunks:
             raise IngestionError(
-                f"CIK {filing.cik} accession {filing.accession_number}: parser produced "
-                f"zero chunkable sections — parsing_confidence was '{parsed.parsing_confidence}'."
+                f"CIK {filing.cik} accession "
+                f"{filing.accession_number}: parser produced "
+                f"zero chunkable sections — parsing_confidence "
+                f"was '{parsed.parsing_confidence}'."
             )
 
-        child_chunks = [c for c in chunks if c.chunk_type == "child"]
-        embeddings = embedder.embed_documents([c.content for c in child_chunks])
+        child_chunks = [
+            chunk
+            for chunk in chunks
+            if chunk.chunk_type == "child"
+        ]
 
-        # Write order matters for the parent_chunk_id FK: `chunks` (Postgres)
-        # is already parent-before-child per chunker.py's guarantee.
+        if not child_chunks:
+            raise IngestionError(
+                f"CIK {filing.cik} accession "
+                f"{filing.accession_number}: parser produced chunks "
+                f"but zero child retrieval chunks."
+            )
+
+        # --------------------------------------------------------------
+        # Embed child chunks
+        # --------------------------------------------------------------
+
+        embeddings = embedder.embed_documents(
+            [chunk.content for chunk in child_chunks]
+        )
+
+        if len(embeddings) != len(child_chunks):
+            raise IngestionError(
+                f"Embedder returned {len(embeddings)} embeddings "
+                f"for {len(child_chunks)} child chunks."
+            )
+
+        # --------------------------------------------------------------
+        # Write source-of-truth store
+        #
+        # Parent chunks must exist before children because child chunks
+        # reference parent_chunk_id.
+        # --------------------------------------------------------------
+
         pg.write_chunks(chunks)
-        pc.write_chunks(child_chunks, embeddings)
+
+        # --------------------------------------------------------------
+        # Rebuild derived stores
+        #
+        # A partial/failed prior ingestion may have left stale vectors or
+        # BM25 records behind. Clear this filing's derived data first.
+        # --------------------------------------------------------------
+
+        logger.info(
+            "Clearing existing derived data for filing_id=%s.",
+            filing_id,
+        )
+
+        pc.delete_filing(filing_id)
+        bm25.delete_filing(filing_id)
+
+        logger.info(
+            "Writing %s child chunks to Pinecone and BM25 for filing_id=%s.",
+            len(child_chunks),
+            filing_id,
+        )
+
+        pc.write_chunks(
+            child_chunks,
+            embeddings,
+        )
+
         bm25.write_chunks(child_chunks)
 
-        pg.update_filing_status(filing_id, status="complete", chunk_count=len(chunks))
+        # --------------------------------------------------------------
+        # Wait for Pinecone visibility
+        #
+        # Pinecone may accept an upsert before the vectors are immediately
+        # query-visible. Do not reconcile until the expected IDs appear.
+        # --------------------------------------------------------------
 
-        reconciliation = reconcile_filing(filing_id, pg, pc, bm25)
-        # reconcile_filing already downgrades status to 'partial' internally
-        # on mismatch — read it back rather than re-deriving the status here.
-        final_status = "complete" if reconciliation.status == "clean" else "partial"
+        expected_pinecone_ids = {
+            chunk.chunk_id
+            for chunk in child_chunks
+        }
+
+        _wait_for_pinecone(
+            filing_id=filing_id,
+            expected_chunk_ids=expected_pinecone_ids,
+            pc=pc,
+        )
+
+        # --------------------------------------------------------------
+        # Reconcile all stores
+        #
+        # Postgres child chunks are the anchor.
+        # --------------------------------------------------------------
+
+        reconciliation = reconcile_filing(
+            filing_id,
+            pg,
+            pc,
+            bm25,
+        )
+
+        final_status = (
+            "complete"
+            if reconciliation.status == "clean"
+            else "partial"
+        )
+
+        # Only mark complete AFTER reconciliation succeeds.
+        pg.update_filing_status(
+            filing_id,
+            status=final_status,
+            chunk_count=len(chunks),
+        )
 
         return IngestionResult(
             filing_id=filing_id,
@@ -156,10 +372,17 @@ def ingest_filing(
         )
 
     except Exception as exc:
-        pg.update_filing_status(filing_id, status="failed")
-        logger.exception(
-            "Ingestion failed for CIK %s accession %s", filing.cik, filing.accession_number
+        pg.update_filing_status(
+            filing_id,
+            status="failed",
         )
+
+        logger.exception(
+            "Ingestion failed for CIK %s accession %s",
+            filing.cik,
+            filing.accession_number,
+        )
+
         return IngestionResult(
             filing_id=filing_id,
             status="failed",

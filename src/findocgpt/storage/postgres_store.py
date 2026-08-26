@@ -1,7 +1,7 @@
-"""
+﻿"""
 src/findocgpt/storage/postgres_store.py
 
-Postgres is the source of truth (DESIGN_v5.md §3): raw chunk text + all
+Postgres is the source of truth (DESIGN.md section 3): raw chunk text + all
 metadata + ingestion status. reconciliation.py treats this store's chunk_id
 set as the anchor that Pinecone/BM25 are checked against.
 """
@@ -33,7 +33,7 @@ class PostgresConfig:
         dsn = os.environ.get("POSTGRES_DSN") or os.environ.get("DATABASE_URL")
         if not dsn:
             raise PostgresStoreError(
-                "POSTGRES_DSN (or DATABASE_URL) not set in .env — needed to connect "
+                "POSTGRES_DSN (or DATABASE_URL) not set in .env -- needed to connect "
                 "to the local docker-compose Postgres instance."
             )
         return cls(dsn=dsn)
@@ -66,9 +66,7 @@ class PostgresStore:
         finally:
             cur.close()
 
-    def apply_schema(
-        self, schema_path: str = "src/findocgpt/storage/schema.sql"
-    ) -> None:
+    def apply_schema(self, schema_path: str = "src/findocgpt/storage/schema.sql") -> None:
         with open(schema_path, "r", encoding="utf-8") as f:
             sql = f.read()
         with self._cursor() as cur:
@@ -79,16 +77,9 @@ class PostgresStore:
     # ingested_filings
     # ------------------------------------------------------------------ #
     def upsert_ingested_filing(
-        self,
-        cik: str,
-        accession_number: str,
-        fiscal_year: int,
-        form: str,
-        ticker: Optional[str] = None,
-        status: str = "pending",
+        self, cik: str, accession_number: str, fiscal_year: int, form: str,
+        ticker: Optional[str] = None, status: str = "pending",
     ) -> int:
-        """Idempotent on (cik, accession_number) — re-running ingestion for a
-        filing already present updates it in place instead of duplicating."""
         with self._cursor() as cur:
             cur.execute(
                 """
@@ -104,9 +95,7 @@ class PostgresStore:
         self._conn.commit()
         return row["id"]
 
-    def update_filing_status(
-        self, filing_id: int, status: str, chunk_count: Optional[int] = None
-    ) -> None:
+    def update_filing_status(self, filing_id: int, status: str, chunk_count: Optional[int] = None) -> None:
         with self._cursor() as cur:
             if chunk_count is not None:
                 cur.execute(
@@ -121,7 +110,6 @@ class PostgresStore:
         self._conn.commit()
 
     def get_filing_status(self, cik: str, accession_number: str) -> Optional[dict]:
-        """Used by the ingestion orchestrator (Batch 6) to decide skip-vs-ingest."""
         with self._cursor() as cur:
             cur.execute(
                 "SELECT * FROM ingested_filings WHERE cik = %s AND accession_number = %s",
@@ -133,10 +121,7 @@ class PostgresStore:
     def list_filings(self, status: Optional[str] = None) -> list[dict]:
         with self._cursor() as cur:
             if status:
-                cur.execute(
-                    "SELECT * FROM ingested_filings WHERE status = %s ORDER BY id",
-                    (status,),
-                )
+                cur.execute("SELECT * FROM ingested_filings WHERE status = %s ORDER BY id", (status,))
             else:
                 cur.execute("SELECT * FROM ingested_filings ORDER BY id")
             rows = cur.fetchall()
@@ -146,8 +131,6 @@ class PostgresStore:
     # chunks
     # ------------------------------------------------------------------ #
     def write_chunks(self, chunks: list[ChunkRecord]) -> None:
-        """Bulk-insert, idempotent per chunk_id via ON CONFLICT DO UPDATE —
-        safe to re-run without creating duplicates."""
         if not chunks:
             return
         with self._cursor() as cur:
@@ -164,14 +147,8 @@ class PostgresStore:
                 """,
                 [
                     (
-                        c.chunk_id,
-                        c.filing_id,
-                        c.parent_chunk_id,
-                        c.chunk_type,
-                        c.item_key,
-                        c.section_title,
-                        c.content,
-                        c.token_count,
+                        c.chunk_id, c.filing_id, c.parent_chunk_id, c.chunk_type,
+                        c.item_key, c.section_title, c.content, c.token_count,
                         json.dumps(c.metadata),
                     )
                     for c in chunks
@@ -179,17 +156,7 @@ class PostgresStore:
             )
         self._conn.commit()
 
-    def get_chunk_ids_for_filing(
-        self, filing_id: int, chunk_type: Optional[str] = None
-    ) -> set[str]:
-        """Reconciliation's anchor set — Postgres is the source of truth.
-
-        chunk_type filter matters as of Batch 6: only 'child' chunks get
-        embedded/indexed into Pinecone/BM25 (DESIGN.md §5) — parent chunks
-        exist in Postgres only, for context expansion after retrieval.
-        Reconciliation must diff against chunk_type='child' here, or every
-        filing with parent chunks reports a false 'missing_in_pinecone'.
-        """
+    def get_chunk_ids_for_filing(self, filing_id: int, chunk_type: Optional[str] = None) -> set[str]:
         with self._cursor() as cur:
             if chunk_type:
                 cur.execute(
@@ -197,9 +164,7 @@ class PostgresStore:
                     (filing_id, chunk_type),
                 )
             else:
-                cur.execute(
-                    "SELECT chunk_id FROM chunks WHERE filing_id = %s", (filing_id,)
-                )
+                cur.execute("SELECT chunk_id FROM chunks WHERE filing_id = %s", (filing_id,))
             rows = cur.fetchall()
         return {r["chunk_id"] for r in rows}
 
@@ -209,30 +174,43 @@ class PostgresStore:
             rows = cur.fetchall()
         return [
             ChunkRecord(
-                chunk_id=r["chunk_id"],
-                filing_id=r["filing_id"],
-                chunk_type=r["chunk_type"],
-                content=r["content"],
-                item_key=r["item_key"],
-                section_title=r["section_title"],
-                parent_chunk_id=r["parent_chunk_id"],
-                token_count=r["token_count"],
+                chunk_id=r["chunk_id"], filing_id=r["filing_id"], chunk_type=r["chunk_type"],
+                content=r["content"], item_key=r["item_key"], section_title=r["section_title"],
+                parent_chunk_id=r["parent_chunk_id"], token_count=r["token_count"],
                 metadata=r["metadata"] or {},
             )
             for r in rows
         ]
 
+    def get_chunks_by_ids(self, chunk_ids: list[str]) -> dict[str, ChunkRecord]:
+        """Batch lookup by chunk_id. Needed for parent expansion in
+        retriever.py and citation_checker.py's cited-chunk lookup.
+
+        FIX: this method was previously defined outside the class body
+        (module-level function, never attached to PostgresStore -- calling
+        pg.get_chunks_by_ids() raised AttributeError). Moved inside the
+        class where it belongs; logic itself was already correct."""
+        if not chunk_ids:
+            return {}
+        with self._cursor() as cur:
+            cur.execute("SELECT * FROM chunks WHERE chunk_id = ANY(%s)", (chunk_ids,))
+            rows = cur.fetchall()
+        return {
+            r["chunk_id"]: ChunkRecord(
+                chunk_id=r["chunk_id"], filing_id=r["filing_id"], chunk_type=r["chunk_type"],
+                content=r["content"], item_key=r["item_key"], section_title=r["section_title"],
+                parent_chunk_id=r["parent_chunk_id"], token_count=r["token_count"],
+                metadata=r["metadata"] or {},
+            )
+            for r in rows
+        }
+
     # ------------------------------------------------------------------ #
     # reconciliation logging
     # ------------------------------------------------------------------ #
     def log_reconciliation(
-        self,
-        filing_id: int,
-        status: str,
-        postgres_count: int,
-        pinecone_count: int,
-        bm25_count: int,
-        details: dict,
+        self, filing_id: int, status: str, postgres_count: int,
+        pinecone_count: int, bm25_count: int, details: dict,
     ) -> None:
         with self._cursor() as cur:
             cur.execute(
@@ -241,44 +219,6 @@ class PostgresStore:
                     (filing_id, status, postgres_count, pinecone_count, bm25_count, details)
                 VALUES (%s, %s, %s, %s, %s, %s)
                 """,
-                (
-                    filing_id,
-                    status,
-                    postgres_count,
-                    pinecone_count,
-                    bm25_count,
-                    json.dumps(details),
-                ),
+                (filing_id, status, postgres_count, pinecone_count, bm25_count, json.dumps(details)),
             )
         self._conn.commit()
-
-
-def get_chunks_by_ids(self, chunk_ids: list[str]) -> dict[str, "ChunkRecord"]:
-    """Batch lookup by chunk_id, keyed by chunk_id. Needed for parent
-    expansion (child.parent_chunk_id -> parent's full text) in retriever.py,
-    and for citation_checker.py to fetch a claim's cited chunk text.
-
-    Fixed in Batch 8: was calling .execute()/.fetchall() directly on the
-    connection object instead of a cursor — psycopg2 Connection has neither
-    method. Also now builds ChunkRecord field-by-field, matching
-    get_chunks_for_filing, instead of an untested ChunkRecord(**r) spread.
-    """
-    if not chunk_ids:
-        return {}
-    with self._cursor() as cur:
-        cur.execute("SELECT * FROM chunks WHERE chunk_id = ANY(%s)", (chunk_ids,))
-        rows = cur.fetchall()
-    return {
-        r["chunk_id"]: ChunkRecord(
-            chunk_id=r["chunk_id"],
-            filing_id=r["filing_id"],
-            chunk_type=r["chunk_type"],
-            content=r["content"],
-            item_key=r["item_key"],
-            section_title=r["section_title"],
-            parent_chunk_id=r["parent_chunk_id"],
-            token_count=r["token_count"],
-            metadata=r["metadata"] or {},
-        )
-        for r in rows
-    }
