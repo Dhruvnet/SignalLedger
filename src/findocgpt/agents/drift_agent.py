@@ -121,6 +121,8 @@ class DriftAgent:
         )
         raw = self._call_llm(_DRIFT_SYSTEM_PROMPT, user_prompt)
 
+        state["_debug_raw_llm_output"] = raw
+
         try:
             raw_findings = json.loads(raw)
         except json.JSONDecodeError:
