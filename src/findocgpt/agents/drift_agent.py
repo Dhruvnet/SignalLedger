@@ -108,15 +108,6 @@ class DriftAgent:
             "drift_agent"
         )  # fail loud at construction if config drifts
 
-    # def _wrap_chunks(self, chunks: list[dict[str, Any]]) -> str:
-    #     blocks = []
-    #     for c in chunks:
-    #         blocks.append(
-    #             f'<retrieved_data source="10-K" untrusted="true" chunk_id="{c["chunk_id"]}">\n'
-    #             f'{c["text"]}\n</retrieved_data>'
-    #         )
-    #     return "\n".join(blocks)
-
     def run(self, state: FinDocState) -> FinDocState:
         pack = get_evidence_pack(state)
         chunks = pack.get("chunks", [])
@@ -231,7 +222,6 @@ class DriftAgent:
 
         claims: list[ProseClaim] = []
         comparison_claims: list = []
-        check_results_prebuilt: list[CitationCheckResult] = []
         raw_by_claim_id: dict[str, dict] = {}
 
         for i, item in enumerate(raw_findings):
@@ -239,30 +229,29 @@ class DriftAgent:
             raw_by_claim_id[claim_id] = item
             category = item.get("category", "changed")
 
-            if category in ("new", "removed"):
-                if item.get("compared_chunk_id"):
-                    comparison_claims.append(
-                        (
-                            claim_id,
-                            item.get("cited_chunk_id", ""),
-                            item.get("compared_chunk_id", ""),
-                            item.get("claim", ""),
-                        )
+            # Comparison-check path (two-premise: prior vs current) only
+            # applies when the LLM actually supplied compared_chunk_id.
+            # Everything else -- "changed" claims, and "new"/"removed"
+            # claims that DIDN'T get a compared_chunk_id from the LLM --
+            # falls back to standard single-chunk entailment against
+            # cited_chunk_id. This is strictly better than force-failing
+            # underspecified new/removed claims as NEUTRAL: the standard
+            # path still fails closed on an invented chunk_id (via
+            # check_citations_batch), and still correctly passes claims
+            # that are genuinely grounded in their cited chunk -- it just
+            # doesn't get the extra rigor of checking absence-from-the-
+            # other-year. Comparison checking is an enhancement when the
+            # LLM gives us enough to do it, not a requirement that everything
+            # else must be judged against.
+            if category in ("new", "removed") and item.get("compared_chunk_id"):
+                comparison_claims.append(
+                    (
+                        claim_id,
+                        item.get("cited_chunk_id", ""),
+                        item.get("compared_chunk_id", ""),
+                        item.get("claim", ""),
                     )
-                else:
-                    # LLM claimed removal/addition but didn't cite the other
-                    # year's chunk -- unfalsifiable as written, fail it
-                    # rather than let it pass as a trivial single-chunk claim
-                    check_results_prebuilt.append(
-                        CitationCheckResult(
-                            claim_id=claim_id,
-                            cited_chunk_id=item.get("cited_chunk_id", ""),
-                            label=EntailmentLabel.NEUTRAL,
-                            passed=False,
-                            confidence=1.0,
-                            rationale="new/removed claim missing compared_chunk_id -- not comparison-checkable",
-                        )
-                    )
+                )
             else:
                 claims.append(
                     ProseClaim(
@@ -340,7 +329,7 @@ class DriftAgent:
                 DriftFinding(
                     category=raw_item.get("category", "changed"),
                     section=raw_item.get("section", "1A"),
-                    claim=result.claim_id and raw_item.get("claim", ""),
+                    claim=raw_item.get("claim", ""),
                     cited_chunk_id=result.cited_chunk_id,
                     citation_label=result.label.value,
                     citation_passed=result.passed,

@@ -90,6 +90,9 @@ class FakePineconeStore:
 
     def get_chunk_ids_for_filing(self, filing_id):
         return set(self.chunks_by_filing.get(filing_id, set()))
+    
+    def delete_filing(self, filing_id: int) -> None:
+        self.chunks_by_filing.pop(filing_id, None)
 
 
 class FakeBM25Store:
@@ -102,6 +105,9 @@ class FakeBM25Store:
 
     def get_chunk_ids_for_filing(self, filing_id):
         return set(self.chunks_by_filing.get(filing_id, set()))
+
+    def delete_filing(self, filing_id: int) -> None:
+        self.chunks_by_filing.pop(filing_id, None)
 
 
 def _dummy_10k_html() -> str:

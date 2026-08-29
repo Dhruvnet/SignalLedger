@@ -116,16 +116,13 @@ def _wait_for_pinecone(
     timeout_seconds: float = 30.0,
     poll_interval: float = 1.0,
 ) -> None:
-    """Wait until all expected vectors are query-visible in Pinecone.
-
-    Pinecone writes may not be immediately visible to subsequent queries.
-    Reconciliation must therefore wait until the expected vectors can be
-    observed, rather than incorrectly marking a successfully ingested filing
-    as partial.
-
-    Raises:
-        IngestionError:
-            If all expected vectors are not visible before timeout.
+    """Wait until all expected vectors are query-visible in Pinecone, or
+    until timeout. Does NOT raise on timeout -- a permanently-missing
+    vector (real partial write) and a still-propagating one (eventual
+    consistency lag) look identical from here. reconcile_filing is the
+    actual source of truth for complete-vs-partial; this function's only
+    job is to give real propagation lag a chance to resolve before that
+    check runs, not to gate it.
     """
 
     if not expected_chunk_ids:
@@ -162,11 +159,12 @@ def _wait_for_pinecone(
 
     actual_ids = pc.get_chunk_ids_for_filing(filing_id)
     missing_ids = expected_chunk_ids - actual_ids
-
-    raise IngestionError(
-        f"Pinecone vectors for filing_id={filing_id} were not fully visible "
-        f"within {timeout_seconds}s. "
-        f"Missing {len(missing_ids)} of {len(expected_chunk_ids)} vectors."
+    
+    logger.warning(
+        "Pinecone vectors for filing_id=%s not fully visible after %ss "
+        "(%s of %s still missing) -- proceeding to reconciliation, which "
+        "will correctly classify this as partial.",
+        filing_id, timeout_seconds, len(missing_ids), len(expected_chunk_ids),
     )
 
 
