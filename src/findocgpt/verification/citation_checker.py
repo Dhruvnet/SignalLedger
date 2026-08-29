@@ -34,7 +34,10 @@ import re
 from dataclasses import dataclass
 from enum import Enum
 from typing import Callable, Optional, Protocol
+import os
+from dotenv import load_dotenv
 
+load_dotenv()
 
 class EntailmentLabel(str, Enum):
     ENTAIL = "entail"
@@ -144,7 +147,7 @@ class LLMJudgeEntailmentChecker:
     def __init__(
         self,
         call_llm: Callable[[str, str], str],
-        model: str = "openai/gpt-oss-120b",
+        model: str = os.getenv("JUDGE_MODEL"),
         temperature: float = 0.0,
     ):
         """`call_llm(system_prompt, user_prompt) -> raw_response_text`. Caller

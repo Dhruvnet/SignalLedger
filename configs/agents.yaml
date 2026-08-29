@@ -6,10 +6,44 @@
 
 llm:
   provider: "groq"
-  model: "openai/gpt-oss-120b"  # pin explicitly, re-check availability each session
-  temperature: 0.0                  # deterministic where possible, for eval reproducibility
+  model: "openai/gpt-oss-120b"  # default model, used by any role below that
+                                 # doesn't specify its own -- pin explicitly,
+                                 # re-check availability each session
+  temperature: 0.0              # deterministic where possible, for eval reproducibility
   max_retries: 3
   timeout_seconds: 30
+  fallback_models: []           # empty by default: no silent model swap on
+                                 # daily-quota exhaustion unless a role opts in
+
+  # Per-role overrides. Added after a real incident: a single shared
+  # call_llm meant drift extraction AND entailment judging both hit the
+  # SAME model's daily quota, and both silently fell back to the same
+  # weaker model together when it ran out -- including the entailment
+  # judge, whose output judge_calibration.py's Cohen's kappa is measured
+  # against. A degraded judge silently invalidates that calibration number
+  # without anyone noticing. Split so each role's model choice is a
+  # deliberate, visible decision here, not an accident of whichever closure
+  # got built first in a script.
+  roles:
+    drift_extraction:
+      # Structured JSON extraction over provided text -- doesn't need the
+      # entailment judge's calibrated identity, so it's free to run on a
+      # separate model with its own separate daily quota bucket, taking
+      # load off the model the judge depends on.
+      model: "qwen/qwen3.8-27b"
+      fallback_models: []       # if this model's own quota runs out, stop
+                                 # and say so -- don't cascade to a third
+                                 # model with unknown JSON-schema compliance
+
+    entailment_judge:
+      # THIS is the model judge_calibration.py's Cohen's kappa was computed
+      # against (kappa=0.563, n=7, preliminary). Do not change this value
+      # without rerunning capture_judge_pairs.py + label_judge_pairs.py +
+      # run_judge_calibration.py against the new model -- an old kappa
+      # number describes nothing about a different model's judgments.
+      model: "openai/gpt-oss-120b"
+      fallback_models: []       # fail fast on quota exhaustion rather than
+                                 # silently degrading the calibrated judge
 
 agents:
   supervisor:

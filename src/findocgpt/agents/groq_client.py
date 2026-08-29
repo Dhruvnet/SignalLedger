@@ -13,20 +13,35 @@ question is "what model", and defaults drift silently across SDK versions.
 Rate-limit handling (added -- DESIGN.md §11 promises "backoff + circuit
 breaker, hard retry cap" for Groq rate-limits; the original version of this
 file surfaced 429s as an immediate GroqClientError, which is a real gap
-between the doc and the code, not a documented tradeoff. A single citation
-accuracy run fires one call per drift-extraction PLUS one call per prose
-claim through the entailment checker (uncoordinated, no batching) -- crossing
-Groq's 8000 TPM cap mid-run is expected under real usage, not an edge case.
+between the doc and the code, not a documented tradeoff.
 
-This wrapper now retries ONLY on RateLimitError, with a capped retry count
-and a wait time read from the API's own error payload when available
-("Please try again in 6.39s") rather than a blind guess -- falls back to
-exponential backoff if that's not parseable. Every other exception type
+TWO DISTINCT rate-limit failure modes, handled differently (real bug fixed
+here -- the first version of this retry logic treated them the same and hit
+a live incident because of it):
+
+  TPM (tokens per minute) -- transient, resets in seconds. Worth a short
+  sleep-and-retry on the SAME model. Message shape: "...on tokens per
+  minute (TPM): ... Please try again in 6.39s."
+
+  TPD (tokens per day) -- the account's daily budget is fully spent.
+  Retrying on the same model after any short sleep is pointless; Groq's own
+  suggested wait can be tens of minutes and won't have actually reset
+  anything meaningful. Message shape: "...on tokens per day (TPD): ...
+  Please try again in 38m36.816s." Hit live: the old code slept
+  2317 seconds before being manually interrupted -- a TPD 429 was being
+  treated exactly like a TPM one.
+
+  Fix: on a detected TPD limit, instead of sleeping, fall over to the next
+  model in `fallback_models` (if any) and retry immediately on that model
+  instead -- Groq tracks TPM/TPD quota PER MODEL PER ORG, so exhausting
+  openai/gpt-oss-120b's daily budget does not touch openai/gpt-oss-20b's
+  separate bucket. If no fallback model is left, fail fast with a clear
+  "daily quota exhausted" error rather than sleeping blindly.
+
+This wrapper retries ONLY on RateLimitError. Every other exception type
 (auth failure, malformed request, connection error) still fails immediately,
-unchanged from before -- retrying those would hide a real outage as if it
-were routine backpressure, which is exactly what the original inline comment
-here was right to avoid for THOSE cases. Only 429/rate-limit specifically
-gets retried.
+unchanged -- retrying those would hide a real outage as if it were routine
+backpressure.
 """
 
 from __future__ import annotations
@@ -47,12 +62,22 @@ class GroqClientError(Exception):
 
 DEFAULT_MODEL = "openai/gpt-oss-120b"  # matches LLMJudgeEntailmentChecker's default
 
+# Fallback chain tried in order when the CURRENT model hits a TPD (daily)
+# limit specifically. gpt-oss-20b is a real, smaller Groq-hosted model with
+# its own separate per-day quota bucket -- a reasonable emergency fallback
+# for structured extraction/entailment tasks (pattern-matching against
+# provided text, not open-ended reasoning), but a real capability step
+# down, not a free swap. Not used as a default choice, only as a
+# last-resort when the primary model's daily budget is genuinely spent.
+DEFAULT_FALLBACK_MODELS: tuple[str, ...] = ("openai/gpt-oss-20b",)
+
 MAX_RATE_LIMIT_RETRIES = 5
 DEFAULT_BACKOFF_SECONDS = 2.0  # used only if the API didn't tell us a wait time
 BACKOFF_MULTIPLIER = 2.0
 MAX_BACKOFF_SECONDS = 30.0
 
 _RETRY_AFTER_SECONDS_RE = re.compile(r"try again in\s+([\d.]+)s", re.IGNORECASE)
+_LIMIT_TYPE_RE = re.compile(r"tokens per (minute|day)\s*\(TP([MD])\)", re.IGNORECASE)
 
 
 def _extract_retry_after_seconds(exc: RateLimitError) -> float | None:
@@ -80,6 +105,17 @@ def _extract_retry_after_seconds(exc: RateLimitError) -> float | None:
     return None
 
 
+def _extract_limit_type(exc: RateLimitError) -> str | None:
+    """Returns 'TPM', 'TPD', or None if the message doesn't state which.
+    Verified live against both real error strings this project has hit:
+    a TPM 8000/min message and a TPD 200000/day message -- regex correctly
+    distinguishes both."""
+    match = _LIMIT_TYPE_RE.search(str(exc))
+    if not match:
+        return None
+    return f"TP{match.group(2).upper()}"
+
+
 def build_groq_call_llm(
     model: str = DEFAULT_MODEL,
     temperature: float = 0.0,
@@ -88,6 +124,7 @@ def build_groq_call_llm(
     api_key: str | None = None,
     max_rate_limit_retries: int = MAX_RATE_LIMIT_RETRIES,
     reasoning_effort: str = "low",
+    fallback_models: tuple[str, ...] = DEFAULT_FALLBACK_MODELS,
 ):
     """Returns a call_llm(system_prompt, user_prompt) -> str closure. Client
     constructed once, reused across calls -- callers (DriftAgent,
@@ -104,24 +141,35 @@ def build_groq_call_llm(
     Structured drift-extraction and entailment-judging are pattern-matching
     against provided text, not open-ended reasoning tasks, so capping effort
     low leaves more of the EXISTING budget for real output instead of
-    raising max_tokens, which would risk the account's separate TPM
-    rate-limit cap on a free/on-demand tier ("low"/"medium"/"high" are the
+    raising max_tokens, which would risk the account's separate TPM/TPD
+    rate-limit caps on a free/on-demand tier ("low"/"medium"/"high" are the
     values gpt-oss-120b accepts via Groq -- "none" is not supported).
+
+    fallback_models: tried in order, ONLY when the current model hits a
+    TPD-specifically-typed rate limit (see module docstring). A TPM limit
+    on the current model still retries on the SAME model with backoff --
+    switching models on a transient per-minute blip would be premature and
+    would mean every agent silently downgrades quality far more often than
+    necessary.
     """
     key = api_key or os.environ.get("GROQ_API_KEY")
     if not key:
         raise GroqClientError("GROQ_API_KEY not set in .env -- needed for real LLM calls.")
 
     client = Groq(api_key=key)
+    model_chain = [model, *fallback_models]
 
     def call_llm(system_prompt: str, user_prompt: str) -> str:
         backoff = DEFAULT_BACKOFF_SECONDS
         last_exc: Exception | None = None
+        model_index = 0
+        attempt = 0
 
-        for attempt in range(max_rate_limit_retries + 1):
+        while attempt <= max_rate_limit_retries:
+            current_model = model_chain[model_index]
             try:
                 response = client.chat.completions.create(
-                    model=model,
+                    model=current_model,
                     temperature=temperature,
                     max_tokens=max_tokens,
                     seed=seed,
@@ -133,13 +181,37 @@ def build_groq_call_llm(
                 )
             except RateLimitError as exc:
                 last_exc = exc
-                if attempt >= max_rate_limit_retries:
+                limit_type = _extract_limit_type(exc)
+
+                if limit_type == "TPD" and model_index + 1 < len(model_chain):
+                    # Daily budget exhausted for this model specifically --
+                    # sleeping does not help (Groq's own suggested wait can
+                    # be tens of minutes and doesn't meaningfully change
+                    # anything). Switch to the next model's SEPARATE daily
+                    # quota bucket instead, retry immediately, don't count
+                    # this against max_rate_limit_retries since it's not a
+                    # backoff attempt.
+                    next_model = model_chain[model_index + 1]
+                    logger.warning(
+                        "Groq TPD (daily) limit hit on model=%s -- switching "
+                        "to fallback model=%s (separate daily quota).",
+                        current_model,
+                        next_model,
+                    )
+                    model_index += 1
+                    continue
+
+                attempt += 1
+                if attempt > max_rate_limit_retries:
                     break  # hard retry cap reached -- fall through to raise below
 
                 wait_seconds = _extract_retry_after_seconds(exc) or backoff
                 logger.warning(
-                    "Groq rate limit hit (attempt %s/%s) -- waiting %.2fs before retry.",
-                    attempt + 1,
+                    "Groq rate limit hit (%s, model=%s, attempt %s/%s) -- "
+                    "waiting %.2fs before retry.",
+                    limit_type or "unknown type",
+                    current_model,
+                    attempt,
                     max_rate_limit_retries,
                     wait_seconds,
                 )
@@ -166,7 +238,7 @@ def build_groq_call_llm(
                 if content is None:
                     raise GroqClientError(
                         f"Groq returned an empty message content "
-                        f"(finish_reason={finish_reason!r})."
+                        f"(model={current_model}, finish_reason={finish_reason!r})."
                     )
 
                 # content == "" specifically: log it so the cause
@@ -176,15 +248,17 @@ def build_groq_call_llm(
                 # calling call_llm, and that contract shouldn't change here.
                 logger.warning(
                     "Groq returned content='' (empty string, not None) -- "
-                    "finish_reason=%r. Passing through unchanged; caller's "
-                    "own empty-response handling applies.",
+                    "model=%s finish_reason=%r. Passing through unchanged; "
+                    "caller's own empty-response handling applies.",
+                    current_model,
                     finish_reason,
                 )
             return content
 
+        exhausted_models = model_chain[: model_index + 1]
         raise GroqClientError(
             f"Groq API call failed after {max_rate_limit_retries} rate-limit "
-            f"retries: {last_exc}"
+            f"retries across model(s) {exhausted_models}: {last_exc}"
         ) from last_exc
 
     return call_llm
