@@ -6,7 +6,7 @@
 
 llm:
   provider: "groq"
-  model: "llama-3.3-70b-versatile"  # pin explicitly, re-check availability each session
+  model: "openai/gpt-oss-120b"  # pin explicitly, re-check availability each session
   temperature: 0.0                  # deterministic where possible, for eval reproducibility
   max_retries: 3
   timeout_seconds: 30

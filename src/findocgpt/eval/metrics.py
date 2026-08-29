@@ -1,0 +1,233 @@
+"""
+DESIGN.md §9.1/§7.1/§7.2 — custom judge metrics library-off-the-shelf metrics
+don't cover: numeric-verifier 4-way precision/recall, citation accuracy,
+drift-detection precision against labeled ground truth.
+
+Retrieval metrics are deterministic and operate on labeled golden chunk IDs.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Sequence
+
+
+NUMERIC_VERIFIER_LABELS = (
+    "VERIFIED",
+    "CONFLICTING_EVIDENCE",
+    "UNVERIFIED",
+    "INSUFFICIENT_EVIDENCE",
+)
+
+
+@dataclass(frozen=True)
+class ClassPRF:
+    label: str
+    precision: float
+    recall: float
+    f1: float
+    support: int
+
+
+@dataclass(frozen=True)
+class PRFReport:
+    per_class: list[ClassPRF]
+    macro_precision: float
+    macro_recall: float
+    macro_f1: float
+
+
+def numeric_verifier_prf(
+    predicted: Sequence[str],
+    gold: Sequence[str],
+) -> PRFReport:
+    if len(predicted) != len(gold):
+        raise ValueError("numeric_verifier_prf: length mismatch")
+
+    labels = sorted(set(gold) | set(predicted))
+    per_class: list[ClassPRF] = []
+
+    for label in labels:
+        tp = sum(
+            1
+            for predicted_label, gold_label in zip(predicted, gold)
+            if predicted_label == label and gold_label == label
+        )
+        fp = sum(
+            1
+            for predicted_label, gold_label in zip(predicted, gold)
+            if predicted_label == label and gold_label != label
+        )
+        fn = sum(
+            1
+            for predicted_label, gold_label in zip(predicted, gold)
+            if predicted_label != label and gold_label == label
+        )
+
+        support = sum(1 for gold_label in gold if gold_label == label)
+
+        precision = tp / (tp + fp) if (tp + fp) else 0.0
+        recall = tp / (tp + fn) if (tp + fn) else 0.0
+        f1 = (
+            2 * precision * recall / (precision + recall)
+            if (precision + recall)
+            else 0.0
+        )
+
+        per_class.append(
+            ClassPRF(
+                label=label,
+                precision=precision,
+                recall=recall,
+                f1=f1,
+                support=support,
+            )
+        )
+
+    n = len(per_class) or 1
+
+    return PRFReport(
+        per_class=per_class,
+        macro_precision=sum(item.precision for item in per_class) / n,
+        macro_recall=sum(item.recall for item in per_class) / n,
+        macro_f1=sum(item.f1 for item in per_class) / n,
+    )
+
+
+@dataclass(frozen=True)
+class CitationAccuracyReport:
+    total_claims: int
+    entail: int
+    contradict: int
+    neutral: int
+    citation_accuracy: float
+
+
+def citation_accuracy(verdicts: Sequence[str]) -> CitationAccuracyReport:
+    total = len(verdicts)
+
+    entail = sum(1 for verdict in verdicts if verdict == "entail")
+    contradict = sum(1 for verdict in verdicts if verdict == "contradict")
+    neutral = sum(1 for verdict in verdicts if verdict == "neutral")
+
+    return CitationAccuracyReport(
+        total_claims=total,
+        entail=entail,
+        contradict=contradict,
+        neutral=neutral,
+        citation_accuracy=(entail / total) if total else 0.0,
+    )
+
+
+@dataclass(frozen=True)
+class DriftDetectionReport:
+    true_positives: int
+    false_positives: int
+    false_negatives: int
+    precision: float
+    recall: float
+    f1: float
+
+
+def drift_detection_precision(
+    predicted_finding_ids: Sequence[str],
+    gold_finding_ids: Sequence[str],
+) -> DriftDetectionReport:
+    pred_set = set(predicted_finding_ids)
+    gold_set = set(gold_finding_ids)
+
+    tp = len(pred_set & gold_set)
+    fp = len(pred_set - gold_set)
+    fn = len(gold_set - pred_set)
+
+    precision = tp / (tp + fp) if (tp + fp) else 0.0
+    recall = tp / (tp + fn) if (tp + fn) else 0.0
+
+    f1 = (
+        2 * precision * recall / (precision + recall)
+        if (precision + recall)
+        else 0.0
+    )
+
+    return DriftDetectionReport(
+        true_positives=tp,
+        false_positives=fp,
+        false_negatives=fn,
+        precision=precision,
+        recall=recall,
+        f1=f1,
+    )
+
+
+def precision_at_k(
+    retrieved_chunk_ids: Sequence[str],
+    gold_chunk_ids: Sequence[str],
+    k: int,
+) -> float:
+    """
+    Precision@K. Uses min(K, len(retrieved)) so a retriever returning fewer
+    than K results isn't artificially penalized.
+    """
+    if k <= 0:
+        raise ValueError("k must be > 0")
+
+    top_k = list(retrieved_chunk_ids[:k])
+
+    if not top_k:
+        return 0.0
+
+    gold_set = set(gold_chunk_ids)
+    relevant = sum(1 for chunk_id in top_k if chunk_id in gold_set)
+
+    return relevant / len(top_k)
+
+
+def recall_at_k(
+    retrieved_chunk_ids: Sequence[str],
+    gold_chunk_ids: Sequence[str],
+    k: int,
+) -> float:
+    """Fraction of gold chunks recovered somewhere in top-K."""
+    if k <= 0:
+        raise ValueError("k must be > 0")
+
+    if not gold_chunk_ids:
+        return 0.0
+
+    top_k = set(retrieved_chunk_ids[:k])
+    gold_set = set(gold_chunk_ids)
+
+    return len(top_k & gold_set) / len(gold_set)
+
+
+def mrr(
+    retrieved_chunk_ids: Sequence[str],
+    gold_chunk_ids: Sequence[str],
+) -> float:
+    """Reciprocal rank of the first relevant chunk."""
+    gold_set = set(gold_chunk_ids)
+
+    for rank, chunk_id in enumerate(retrieved_chunk_ids, start=1):
+        if chunk_id in gold_set:
+            return 1.0 / rank
+
+    return 0.0
+
+
+@dataclass(frozen=True)
+class RetrievalMetricReport:
+    precision_at_5: float
+    recall_at_5: float
+    mrr: float
+
+
+def retrieval_metrics(
+    retrieved_chunk_ids: Sequence[str],
+    gold_chunk_ids: Sequence[str],
+    k: int = 5,
+) -> RetrievalMetricReport:
+    return RetrievalMetricReport(
+        precision_at_5=precision_at_k(retrieved_chunk_ids, gold_chunk_ids, k),
+        recall_at_5=recall_at_k(retrieved_chunk_ids, gold_chunk_ids, k),
+        mrr=mrr(retrieved_chunk_ids, gold_chunk_ids),
+    )

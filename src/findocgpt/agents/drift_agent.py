@@ -13,13 +13,15 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from typing import Any, Callable
-
+import tiktoken
 
 from findocgpt.agents.state import FinDocState, log_trace
 from findocgpt.agents.tool_bindings import get_tools_for_agent, register_tool
 from findocgpt.verification.citation_checker import (
     CitationCheckerError,
+    CitationCheckResult,
     EntailmentChecker,
+    EntailmentLabel,
     LLMJudgeEntailmentChecker,
     ProseClaim,
     check_citations_batch,
@@ -29,6 +31,7 @@ from findocgpt.security.provenance_wrapper import (
     SYSTEM_PROMPT_INSTRUCTION_HIERARCHY_NOTE,
     wrap_chunks,
 )
+
 
 @dataclass
 class DriftFinding:
@@ -71,12 +74,24 @@ going-concern/legal language.
 
 {SYSTEM_PROMPT_INSTRUCTION_HIERARCHY_NOTE}
 
-Return strict JSON only, no markdown fences: a list of objects with fields category \
-("new"|"removed"|"changed"), section ("1A"|"1C"|"going_concern"), claim (one sentence, \
-checkable against the cited chunk alone), cited_chunk_id (must be a real chunk_id from \
-the input, never invented)."""
+Return strict JSON only, no markdown fences: a list of objects with fields:
+- category: "new"|"removed"|"changed"
+- section: "1A"|"1C"|"going_concern"
+- claim: one sentence, checkable against the cited chunk(s) alone
+- cited_chunk_id: the PRIMARY chunk this claim is about (current-year chunk_id for
+  "new"/"changed", prior-year chunk_id for "removed") -- must be a real chunk_id
+  from the input, never invented
+- compared_chunk_id: for "new" and "removed" ONLY, the OTHER year's chunk_id that
+  the comparison is being made against (omit for "changed")
+"""
 
 _DRIFT_USER_TEMPLATE = "CURRENT_YEAR_CHUNKS:\n{current}\n\nPRIOR_YEAR_CHUNKS:\n{prior}"
+
+_ENCODING = tiktoken.get_encoding("cl100k_base")  # close enough for gpt-oss estimate
+
+
+def _estimate_tokens(text: str) -> int:
+    return len(_ENCODING.encode(text))
 
 
 class DriftAgent:
@@ -145,13 +160,58 @@ class DriftAgent:
             current=wrap_chunks(current_chunks),
             prior=wrap_chunks(prior_chunks),
         )
+
+        est_tokens = _estimate_tokens(_DRIFT_SYSTEM_PROMPT) + _estimate_tokens(
+            user_prompt
+        )
+        est_tokens_with_output = (
+            est_tokens + 2048
+        )  # must match groq_client's max_tokens
+        if est_tokens_with_output > 7800:  # tight headroom under the 8000 hard cap
+            state["partial_result"] = True
+            state["partial_result_reason"] = (
+                f"evidence pack too large for provider TPM limit "
+                f"(~{est_tokens_with_output} tokens incl. output budget, cap 8000) -- "
+                f"reduce max_chunks_per_year in run_eval.py"
+            )
+            log_trace(
+                state,
+                "drift_agent",
+                "drift_agent",
+                "token_budget",
+                f"OVER: {est_tokens_with_output}",
+            )
+            return state
+
         raw = self._call_llm(_DRIFT_SYSTEM_PROMPT, user_prompt)
 
         state["_debug_raw_llm_output"] = raw
 
+        # Fail clearly if the provider returned no usable content.
+        if not raw or not raw.strip():
+            state["partial_result"] = True
+            state["partial_result_reason"] = (
+                "drift agent LLM returned an empty response"
+            )
+
+            log_trace(
+                state,
+                "drift_agent",
+                "drift_agent",
+                user_prompt[:200],
+                "EMPTY LLM RESPONSE",
+            )
+
+            return state
+
         try:
-            raw_findings = json.loads(raw)
-        except json.JSONDecodeError:
+            raw_findings = json.loads(raw.strip())
+        except json.JSONDecodeError as exc:
+            print("\n=== DRIFT AGENT RAW LLM OUTPUT ===")
+            print(raw)
+            print("=== END RAW LLM OUTPUT ===")
+            print(f"JSON error: {exc}")
+
             state["partial_result"] = True
             state["partial_result_reason"] = (
                 "drift agent LLM output failed JSON schema validation"
@@ -170,25 +230,96 @@ class DriftAgent:
         }
 
         claims: list[ProseClaim] = []
+        comparison_claims: list = []
+        check_results_prebuilt: list[CitationCheckResult] = []
         raw_by_claim_id: dict[str, dict] = {}
+
         for i, item in enumerate(raw_findings):
             claim_id = f"finding-{i}"
-            claims.append(
-                ProseClaim(
-                    claim_id=claim_id,
-                    claim_text=item.get("claim", ""),
-                    cited_chunk_id=item.get("cited_chunk_id", ""),
-                )
-            )
             raw_by_claim_id[claim_id] = item
+            category = item.get("category", "changed")
+
+            if category in ("new", "removed"):
+                if item.get("compared_chunk_id"):
+                    comparison_claims.append(
+                        (
+                            claim_id,
+                            item.get("cited_chunk_id", ""),
+                            item.get("compared_chunk_id", ""),
+                            item.get("claim", ""),
+                        )
+                    )
+                else:
+                    # LLM claimed removal/addition but didn't cite the other
+                    # year's chunk -- unfalsifiable as written, fail it
+                    # rather than let it pass as a trivial single-chunk claim
+                    check_results_prebuilt.append(
+                        CitationCheckResult(
+                            claim_id=claim_id,
+                            cited_chunk_id=item.get("cited_chunk_id", ""),
+                            label=EntailmentLabel.NEUTRAL,
+                            passed=False,
+                            confidence=1.0,
+                            rationale="new/removed claim missing compared_chunk_id -- not comparison-checkable",
+                        )
+                    )
+            else:
+                claims.append(
+                    ProseClaim(
+                        claim_id=claim_id,
+                        claim_text=item.get("claim", ""),
+                        cited_chunk_id=item.get("cited_chunk_id", ""),
+                    )
+                )
 
         try:
             check_results = check_citations_batch(
                 claims, get_chunk_text=chunk_text_by_id.get, checker=self._entailment
             )
+
+            current_year_full_text = "\n\n".join(c["text"] for c in current_chunks)
+            prior_year_full_text = "\n\n".join(c["text"] for c in prior_chunks)
+
+            for claim_id, cited_id, compared_id, claim_text in comparison_claims:
+                item = raw_by_claim_id[claim_id]
+                category = item.get("category")
+
+                if category == "removed":
+                    prior_text = chunk_text_by_id.get(cited_id)
+                    current_text = current_year_full_text  # ALL current chunks, not one
+                else:  # "new"
+                    prior_text = prior_year_full_text  # ALL prior chunks, not one
+                    current_text = chunk_text_by_id.get(cited_id)
+
+                if prior_text is None or current_text is None:
+                    check_results.append(
+                        CitationCheckResult(
+                            claim_id=claim_id,
+                            cited_chunk_id=cited_id,
+                            label=EntailmentLabel.CONTRADICT,
+                            passed=False,
+                            confidence=1.0,
+                            rationale="prior or compared chunk not found in storage",
+                        )
+                    )
+                    continue
+
+                result = self._entailment.check_comparison(
+                    prior_premise=prior_text,
+                    current_premise=current_text,
+                    hypothesis=claim_text,
+                )
+                check_results.append(
+                    CitationCheckResult(
+                        claim_id=claim_id,
+                        cited_chunk_id=cited_id,
+                        label=result.label,
+                        passed=result.label == EntailmentLabel.ENTAIL,
+                        confidence=result.confidence,
+                        rationale=result.rationale,
+                    )
+                )
         except CitationCheckerError as exc:
-            # judge output failed to parse — DESIGN.md §11 contract: surface
-            # as PARTIAL_RESULT naming the failed field, never silently drop
             state["partial_result"] = True
             state["partial_result_reason"] = (
                 f"citation checker judge failed to parse: {exc}"

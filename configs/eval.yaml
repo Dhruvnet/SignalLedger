@@ -7,7 +7,7 @@ dataset:
   target_question_count: 130        # 100-150 range per DESIGN.md §9.2, quality over quantity
 
 judge:
-  model: "llama-3.3-70b-versatile"  # can differ from the main agent LLM
+  model: "openai/gpt-oss-120b"  # can differ from the main agent LLM
   calibration_subsample_size: 25    # min 20-30 per DESIGN.md §9.3
   agreement_metric: "cohens_kappa"  # NOT raw percent-agreement
 

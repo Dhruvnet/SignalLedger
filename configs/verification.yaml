@@ -25,7 +25,7 @@ citation_checker:
   # LLM-judge entailment checker reuses the same pinned model as agents.yaml
   # (single source of truth for "which model" — not redefined here).
   judge_provider: "groq"
-  judge_model: "llama-3.3-70b-versatile"
+  judge_model: "openai/gpt-oss-120b"
   judge_temperature: 0.0
 
   # Only "entail" passes. Anything else (neutral OR contradict) is flagged

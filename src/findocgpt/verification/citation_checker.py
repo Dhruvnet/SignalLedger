@@ -49,15 +49,15 @@ class CitationCheckerError(Exception):
 @dataclass(frozen=True)
 class EntailmentResult:
     label: EntailmentLabel
-    confidence: float          # 0.0-1.0, judge/model self-reported or heuristic
+    confidence: float  # 0.0-1.0, judge/model self-reported or heuristic
     rationale: str
 
 
 @dataclass(frozen=True)
 class ProseClaim:
     claim_id: str
-    claim_text: str            # the hypothesis
-    cited_chunk_id: str        # which Evidence Set chunk this claim is grounded in
+    claim_text: str  # the hypothesis
+    cited_chunk_id: str  # which Evidence Set chunk this claim is grounded in
 
 
 @dataclass(frozen=True)
@@ -65,13 +65,23 @@ class CitationCheckResult:
     claim_id: str
     cited_chunk_id: str
     label: EntailmentLabel
-    passed: bool                # True only if label == ENTAIL
+    passed: bool  # True only if label == ENTAIL
     confidence: float
     rationale: str
 
 
 class EntailmentChecker(Protocol):
     def check(self, premise: str, hypothesis: str) -> EntailmentResult: ...
+    def check_comparison(
+        self, prior_premise: str, current_premise: str, hypothesis: str
+    ) -> EntailmentResult: ...
+
+
+@dataclass
+class CitationFinding:
+    claim: str
+    prior_chunk_id: str | None
+    current_chunk_id: str | None
 
 
 _JUDGE_SYSTEM_PROMPT = """You are a strict entailment judge. You will be given
@@ -96,6 +106,34 @@ Rules:
 """
 
 
+_COMPARISON_JUDGE_SYSTEM_PROMPT = """You are a strict entailment judge comparing two
+fiscal years of the same disclosure. You will be given PRIOR_PREMISE (last year's
+excerpt), CURRENT_PREMISE (this year's excerpt), and a HYPOTHESIS claiming something
+changed, was added, or was removed between them.
+
+Respond with ONLY a JSON object:
+{"label": "entail" | "neutral" | "contradict", "confidence": <0.0-1.0>, "rationale": "<one sentence>"}
+
+Rules:
+- "entail": both premises together support the HYPOTHESIS's specific claim about
+  what changed (e.g. "removed" is entailed only if the concept truly appears in
+  PRIOR_PREMISE and has no equivalent anywhere in CURRENT_PREMISE).
+- "contradict": CURRENT_PREMISE still contains an equivalent statement, contradicting
+  a "removed" claim (or vice versa for "added").
+- "neutral": either premise is insufficient to judge (e.g. topic not present in
+  PRIOR_PREMISE at all, so nothing to compare).
+- Do not use outside knowledge. When uncertain, choose neutral.
+"""
+
+
+@dataclass(frozen=True)
+class ComparisonClaim:
+    claim_id: str
+    claim_text: str
+    prior_chunk_id: str
+    current_chunk_id: str
+
+
 class LLMJudgeEntailmentChecker:
     """Real entailment path via the pinned LLM judge. `call_llm` is injected
     (not hardcoded to a specific SDK client) so this class stays testable
@@ -106,7 +144,7 @@ class LLMJudgeEntailmentChecker:
     def __init__(
         self,
         call_llm: Callable[[str, str], str],
-        model: str = "llama-3.3-70b-versatile",
+        model: str = "openai/gpt-oss-120b",
         temperature: float = 0.0,
     ):
         """`call_llm(system_prompt, user_prompt) -> raw_response_text`. Caller
@@ -123,7 +161,9 @@ class LLMJudgeEntailmentChecker:
 
     @staticmethod
     def _parse(raw: str) -> EntailmentResult:
-        cleaned = re.sub(r"^```(json)?|```$", "", raw.strip(), flags=re.MULTILINE).strip()
+        cleaned = re.sub(
+            r"^```(json)?|```$", "", raw.strip(), flags=re.MULTILINE
+        ).strip()
         try:
             data = json.loads(cleaned)
             label = EntailmentLabel(data["label"].lower().strip())
@@ -138,6 +178,17 @@ class LLMJudgeEntailmentChecker:
                 f"Judge response failed to parse as expected schema: {raw!r}"
             ) from exc
         return EntailmentResult(label=label, confidence=confidence, rationale=rationale)
+
+    def check_comparison(
+        self, prior_premise: str, current_premise: str, hypothesis: str
+    ) -> EntailmentResult:
+        user_prompt = (
+            f'PRIOR_PREMISE:\n"""{prior_premise}"""\n\n'
+            f'CURRENT_PREMISE:\n"""{current_premise}"""\n\n'
+            f'HYPOTHESIS:\n"""{hypothesis}"""'
+        )
+        raw = self._call_llm(_COMPARISON_JUDGE_SYSTEM_PROMPT, user_prompt)
+        return self._parse(raw)
 
 
 # Negation/contrast cues used by the fake checker's contradiction heuristic.
@@ -177,22 +228,29 @@ class FakeEntailmentChecker:
         # catches both "hyp: added X" vs "premise: no X" AND "hyp:
         # experienced X" vs "premise: have not experienced X".)
         premise_negation_cues = {cue for cue in _NEGATION_CUES if cue in premise_lower}
-        hypothesis_has_matching_negation = any(cue in hypothesis_lower for cue in premise_negation_cues)
-        has_asymmetric_negation = bool(premise_negation_cues) and not hypothesis_has_matching_negation
+        hypothesis_has_matching_negation = any(
+            cue in hypothesis_lower for cue in premise_negation_cues
+        )
+        has_asymmetric_negation = (
+            bool(premise_negation_cues) and not hypothesis_has_matching_negation
+        )
 
         if has_asymmetric_negation and overlap >= self.overlap_threshold:
             return EntailmentResult(
-                EntailmentLabel.CONTRADICT, 0.6,
+                EntailmentLabel.CONTRADICT,
+                0.6,
                 "premise contains a negation/removal cue near overlapping terms; "
                 "hypothesis claims an addition",
             )
         if overlap >= self.overlap_threshold:
             return EntailmentResult(
-                EntailmentLabel.ENTAIL, min(1.0, overlap),
+                EntailmentLabel.ENTAIL,
+                min(1.0, overlap),
                 f"token overlap {overlap:.2f} >= threshold",
             )
         return EntailmentResult(
-            EntailmentLabel.NEUTRAL, 1.0 - overlap,
+            EntailmentLabel.NEUTRAL,
+            1.0 - overlap,
             f"token overlap {overlap:.2f} < threshold",
         )
 
@@ -220,6 +278,12 @@ def check_citation(
             confidence=1.0,
             rationale="cited_chunk_id not found in storage",
         )
+
+    print("\n=== CITATION DEBUG ===")
+    print(f"Chunk ID: {claim.cited_chunk_id}")
+    print(f"Claim: {claim.claim_text}")
+    print(f"Premise: {premise}")
+    print("======================\n")
 
     result = checker.check(premise=premise, hypothesis=claim.claim_text)
     return CitationCheckResult(

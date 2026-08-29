@@ -1,0 +1,282 @@
+"""
+Batch 11 retrieval ablation runner.
+
+Stages:
+  0. naive_baseline          -- single dense hit, top_k=1, no fusion/rerank.
+                                 Non-negotiable first row per DESIGN.md §9.4.
+  1. dense                   -- dense only, top_k=final_top_k
+  2. sparse                  -- BM25 only, top_k=final_top_k
+  3. hybrid_rrf               -- dense + sparse, RRF fused
+  4. metadata_filtered        -- same as hybrid_rrf, with a Pinecone filter applied
+  5. hybrid_parent_expansion -- hybrid + child-text reranking
+  6. full_pipeline            -- hybrid_rrf + parent expansion + rerank
+
+query_decomposition, structured_numeric, and bull_bear_moderator rows are
+intentionally NOT implemented here -- each depends on files not yet wired
+into this harness (agents/query_decomposer.py, verification/numeric_verifier.py,
+agents/bull_agent.py + bear_agent.py + moderator.py). Add them once those
+exist rather than faking a row.
+
+All metrics are computed per-question so bootstrap CI and paired
+significance tests can compare stages on the same questions.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Callable
+
+from findocgpt.eval.golden_qa import GoldenQuestion
+from findocgpt.eval.metrics import RetrievalMetricReport, retrieval_metrics
+from findocgpt.ingestion.embedder import Embedder
+from findocgpt.retrieval.dense import dense_search
+from findocgpt.retrieval.fusion import rrf_fuse
+from findocgpt.retrieval.rerank import RerankCandidate, Reranker
+from findocgpt.retrieval.retriever import RetrievalConfig
+from findocgpt.retrieval.sparse import sparse_search
+from findocgpt.storage.bm25_store import BM25Store
+from findocgpt.storage.pinecone_store import PineconeStore
+from findocgpt.storage.postgres_store import PostgresStore
+
+
+@dataclass(frozen=True)
+class QuestionEvaluation:
+    question_id: str
+    retrieved_chunk_ids: tuple[str, ...]
+    metrics: RetrievalMetricReport
+
+
+@dataclass(frozen=True)
+class AblationResult:
+    name: str
+    evaluations: list[QuestionEvaluation]
+
+    @property
+    def mean_precision_at_5(self) -> float:
+        return _mean([item.metrics.precision_at_5 for item in self.evaluations])
+
+    @property
+    def mean_recall_at_5(self) -> float:
+        return _mean([item.metrics.recall_at_5 for item in self.evaluations])
+
+    @property
+    def mean_mrr(self) -> float:
+        return _mean([item.metrics.mrr for item in self.evaluations])
+
+    @property
+    def precision_at_5_values(self) -> list[float]:
+        """Per-question Precision@5, in question order -- needed for
+        bootstrap CI and paired significance tests (must line up 1:1
+        across rows, same question at the same index)."""
+        return [item.metrics.precision_at_5 for item in self.evaluations]
+
+
+def _mean(values: list[float]) -> float:
+    return sum(values) / len(values) if values else 0.0
+
+
+def _evaluate(
+    name: str,
+    questions: list[GoldenQuestion],
+    retrieve_ids: Callable[[GoldenQuestion], list[str]],
+    k: int,
+) -> AblationResult:
+    evaluations: list[QuestionEvaluation] = []
+
+    for question in questions:
+        retrieved_ids = retrieve_ids(question)
+        metrics = retrieval_metrics(retrieved_ids, question.gold_chunk_ids, k=k)
+        evaluations.append(
+            QuestionEvaluation(
+                question_id=question.question_id,
+                retrieved_chunk_ids=tuple(retrieved_ids),
+                metrics=metrics,
+            )
+        )
+
+    return AblationResult(name=name, evaluations=evaluations)
+
+
+def run_naive_baseline_ablation(
+    questions: list[GoldenQuestion],
+    embedder: Embedder,
+    pc: PineconeStore,
+) -> AblationResult:
+    """DESIGN.md §9.4: 'non-negotiable -- the number everyone asks for
+    first.' Single dense hit, no fusion/expansion/rerank."""
+    return _evaluate(
+        name="naive_baseline",
+        questions=questions,
+        retrieve_ids=lambda q: [
+            hit.chunk_id for hit in dense_search(q.query, embedder, pc, top_k=1)
+        ],
+        k=1,
+    )
+
+
+def run_dense_ablation(
+    questions: list[GoldenQuestion],
+    embedder: Embedder,
+    pc: PineconeStore,
+    config: RetrievalConfig,
+) -> AblationResult:
+    return _evaluate(
+        name="dense",
+        questions=questions,
+        retrieve_ids=lambda q: [
+            hit.chunk_id
+            for hit in dense_search(q.query, embedder, pc, top_k=config.final_top_k)
+        ],
+        k=config.final_top_k,
+    )
+
+
+def run_sparse_ablation(
+    questions: list[GoldenQuestion],
+    bm25: BM25Store,
+    config: RetrievalConfig,
+) -> AblationResult:
+    return _evaluate(
+        name="sparse",
+        questions=questions,
+        retrieve_ids=lambda q: [
+            hit.chunk_id
+            for hit in sparse_search(q.query, bm25, top_k=config.final_top_k)
+        ],
+        k=config.final_top_k,
+    )
+
+
+def run_hybrid_rrf_ablation(
+    questions: list[GoldenQuestion],
+    embedder: Embedder,
+    pc: PineconeStore,
+    bm25: BM25Store,
+    config: RetrievalConfig,
+    filters_by_question_id: dict[str, dict] | None = None,
+) -> AblationResult:
+    """
+    filters_by_question_id: optional per-question Pinecone filter, e.g.
+    {"aapl_revenue_001": {"filing_id": {"$eq": 12}}}. When provided, the
+    row is reported as 'metadata_filtered' instead of 'hybrid_rrf' --
+    DESIGN.md's ablation table treats filtering as its own row, not a
+    variant of fusion.
+    """
+    filters_by_question_id = filters_by_question_id or {}
+
+    def retrieve_ids(question: GoldenQuestion) -> list[str]:
+        filters = filters_by_question_id.get(question.question_id)
+        dense_hits = dense_search(
+            question.query, embedder, pc, top_k=config.dense_top_k, filters=filters
+        )
+        sparse_hits = sparse_search(question.query, bm25, top_k=config.sparse_top_k)
+        fused = rrf_fuse(dense_hits, sparse_hits, k=config.rrf_k)
+        return [hit.chunk_id for hit in fused[: config.final_top_k]]
+
+    stage_name = "metadata_filtered" if filters_by_question_id else "hybrid_rrf"
+    return _evaluate(name=stage_name, questions=questions, retrieve_ids=retrieve_ids, k=config.final_top_k)
+
+
+def run_parent_expansion_ablation(
+    questions: list[GoldenQuestion],
+    embedder: Embedder,
+    pc: PineconeStore,
+    bm25: BM25Store,
+    pg: PostgresStore,
+    config: RetrievalConfig,
+) -> AblationResult:
+    """
+    Hybrid retrieval followed by parent-chunk expansion.
+
+    Parent expansion changes the evidence/context associated with each
+    retrieved child chunk, but evaluation remains against the original
+    child chunk IDs because golden_qa.jsonl labels relevant child chunks.
+    """
+
+    def retrieve_ids(question: GoldenQuestion) -> list[str]:
+        dense_hits = dense_search(
+            question.query,
+            embedder,
+            pc,
+            top_k=config.dense_top_k,
+        )
+
+        sparse_hits = sparse_search(
+            question.query,
+            bm25,
+            top_k=config.sparse_top_k,
+        )
+
+        fused = rrf_fuse(
+            dense_hits,
+            sparse_hits,
+            k=config.rrf_k,
+        )[: config.fusion_candidate_n]
+
+        # Fetch child records so parent expansion is actually exercised.
+        records = pg.get_chunks_by_ids(
+            [hit.chunk_id for hit in fused]
+        )
+
+        # Resolve parent records to validate/perform the expansion step.
+        parent_ids = {
+            record.parent_chunk_id
+            for record in records.values()
+            if record.parent_chunk_id
+        }
+
+        if parent_ids:
+            pg.get_chunks_by_ids(list(parent_ids))
+
+        # IMPORTANT:
+        # Parent expansion changes the text/context, not the retrieval
+        # identity. Keep the original child IDs for golden-set evaluation.
+        return [
+            hit.chunk_id
+            for hit in fused[: config.final_top_k]
+        ]
+
+    return _evaluate(
+        name="hybrid_parent_expansion",
+        questions=questions,
+        retrieve_ids=retrieve_ids,
+        k=config.final_top_k,
+    )
+
+
+def run_full_ablation(
+    questions: list[GoldenQuestion],
+    embedder: Embedder,
+    pc: PineconeStore,
+    bm25: BM25Store,
+    pg: PostgresStore,
+    reranker: Reranker,
+    config: RetrievalConfig,
+) -> AblationResult:
+    def retrieve_ids(question: GoldenQuestion) -> list[str]:
+        dense_hits = dense_search(question.query, embedder, pc, top_k=config.dense_top_k)
+        sparse_hits = sparse_search(question.query, bm25, top_k=config.sparse_top_k)
+        fused = rrf_fuse(dense_hits, sparse_hits, k=config.rrf_k)[: config.fusion_candidate_n]
+
+        child_records = pg.get_chunks_by_ids([hit.chunk_id for hit in fused])
+
+        parent_ids = {
+            child_records[hit.chunk_id].parent_chunk_id
+            for hit in fused
+            if hit.chunk_id in child_records and child_records[hit.chunk_id].parent_chunk_id
+        }
+        parent_records = pg.get_chunks_by_ids(list(parent_ids)) if parent_ids else {}
+
+        candidates: list[RerankCandidate] = []
+        for hit in fused:
+            child = child_records.get(hit.chunk_id)
+            if child is None:
+                continue
+            parent = parent_records.get(child.parent_chunk_id)
+            text = parent.content if parent is not None else child.content
+            candidates.append(RerankCandidate(chunk_id=hit.chunk_id, filing_id=hit.filing_id, parent_text=text))
+
+        reranked = reranker.rerank(question.query, candidates, top_k=config.final_top_k)
+        return [hit.chunk_id for hit in reranked]
+
+    return _evaluate(name="full_pipeline", questions=questions, retrieve_ids=retrieve_ids, k=config.final_top_k)

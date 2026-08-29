@@ -17,6 +17,18 @@ short and title-cased; sentence fragments aren't) plus dropping "1C" from the
 strict confidence floor, since it wasn't a mandatory item before the SEC's
 cybersecurity-disclosure rule took effect for fiscal years ending on/after
 Dec 15, 2023 — its absence in older filings is expected, not a parsing failure.
+
+Known bug #3 (hit live on MSFT FY2023 -- section_titles coming out as "RIS",
+"B", "FINANCIAL STATE", "EXECUTI"): BeautifulSoup's get_text(separator="\n")
+inserts a newline at EVERY tag boundary, inline or block. SEC filing headers
+are frequently styled with nested inline tags for letter-spacing/kerning --
+e.g. "Item 1A. RIS<span style='...'>K FACTORS</span>" -- which get_text was
+splitting into two separate text lines ("Item 1A. RIS" / "K FACTORS"). The
+regex then matched only the first fragment as the header, truncating the
+title mid-word, and the second fragment became an orphaned body line. Fixed
+by only inserting line breaks at block-level tag boundaries (p, div, tr, td,
+li, h1-h6, br, table) and letting inline tags merge back into their parent
+line -- see _html_to_lines and _BLOCK_TAGS.
 """
 
 from __future__ import annotations
@@ -73,6 +85,18 @@ MAX_HEADER_LINE_CHARS = (
     160  # real headers are short; longer lines are prose, not headings
 )
 MAX_HEADER_TITLE_WORDS = 12  # "Item 7A. Quantitative and Qualitative Disclosures About Market Risk" ~ 9 words
+
+# Block-level tags that represent real visual line breaks in a rendered
+# filing. Only these get an explicit \n inserted before/after them.
+# Everything else (span, b, i, font, a, sup, sub, ...) is treated as inline
+# and left to merge into whatever block line contains it -- this is what
+# keeps a kerning-styled header like "RIS<span>K FACTORS</span>" as one
+# logical line instead of fragmenting at the span boundary.
+_BLOCK_TAGS = (
+    "p", "div", "tr", "td", "th", "li",
+    "h1", "h2", "h3", "h4", "h5", "h6",
+    "br", "table", "section", "article",
+)
 
 _ITEM_LINE_RE = re.compile(
     r"^\s*item\s+(\d{1,2})([a-c])?\.?\s*[\-\u2013\u2014:]?\s*(.*?)\s*$",
@@ -139,7 +163,20 @@ def _html_to_lines(html: str) -> list[str]:
     for tag in soup(["script", "style", "head"]):
         tag.decompose()
 
-    text = soup.get_text(separator="\n")
+    # Insert explicit line breaks ONLY at block-level boundaries. Inline
+    # tags (span, b, i, font, a, sup, sub, ...) get no separator inserted,
+    # so a header split across nested inline elements for styling -- e.g.
+    # "Item 1A. RIS<span>K FACTORS</span>" -- merges back into one line
+    # instead of fragmenting into "RIS" / "K FACTORS" as two lines.
+    # get_text(separator="\n") did this splitting unconditionally at every
+    # tag boundary (inline included), which is what produced garbled
+    # section_titles like "RIS", "B", "FINANCIAL STATE", "EXECUTI" (Batch 3
+    # bug #3, hit live on MSFT FY2023).
+    for tag in soup.find_all(_BLOCK_TAGS):
+        tag.insert_before("\n")
+        tag.insert_after("\n")
+
+    text = soup.get_text(separator="")
     lines: list[str] = []
     for line in text.split("\n"):
         collapsed = re.sub(r"[ \t\xa0]+", " ", line).strip()

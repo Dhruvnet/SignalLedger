@@ -26,6 +26,17 @@ inside risk-factor / litigation prose (DESIGN.md's "litigation exposure
 amounts" example) have no XBRL counterpart and will always resolve to
 UNVERIFIED or INSUFFICIENT_EVIDENCE — that's the correct classification, not
 a gap to silently paper over.
+
+Fixed bug (real, hit live on AAPL FY2023 gqa_011): a filing line often states
+multiple dollar figures together, e.g. "total net sales were $383.3 billion
+and net income was $97.0 billion during 2023." The keyword "net income"
+matches this line, but the OLD version of extract_number_near_keywords()
+returned the FIRST qualifying dollar figure anywhere in the line -- $383.3B
+(net sales), not the one actually next to "net income". Path A was silently
+extracting the wrong fact whenever a line mentioned more than one figure.
+Fixed by picking the dollar-figure match with the smallest character
+distance to the nearest keyword occurrence in the line, not the first match
+overall -- see extract_number_near_keywords.
 """
 
 from __future__ import annotations
@@ -122,42 +133,76 @@ def _requires_dollar_sign_or_scale(m: re.Match) -> bool:
     return "$" in full or bool(m.group("scale"))
 
 
+def _find_keyword_positions(line_lower: str, lowered_keywords: list[str]) -> list[int]:
+    """All start-index occurrences of any keyword in this (lowercased) line.
+    A line can legitimately mention a keyword more than once, or match more
+    than one keyword variant -- collect every occurrence so distance-scoring
+    below always measures against the closest one, not just the first."""
+    positions: list[int] = []
+    for kw in lowered_keywords:
+        start = 0
+        while True:
+            idx = line_lower.find(kw, start)
+            if idx == -1:
+                break
+            positions.append(idx)
+            start = idx + 1
+    return positions
+
+
 def extract_number_near_keywords(
     text: str, keywords: list[str], window_chars: int = 200
 ) -> Optional[ExtractedNumber]:
     """Path A. Scans line-by-line (filings are line-broken by the html_parser
     into one logical line per paragraph fragment) for a line containing one
-    of `keywords`, then looks for the first qualifying dollar figure within
-    that line. Returns the first match found — callers wanting all candidates
-    should call this repeatedly against pre-split lines instead.
+    of `keywords`, then picks the qualifying dollar figure in that line
+    CLOSEST (by character distance) to the nearest keyword occurrence --
+    not simply the first one in reading order. A single line frequently
+    states more than one dollar figure ("net sales were $X and net income
+    was $Y"); taking the first match regardless of position silently grabs
+    the wrong fact whenever the matched keyword isn't attached to the first
+    number in the sentence. Returns the first line's best match — callers
+    wanting all candidates should call this repeatedly against pre-split
+    lines instead.
     """
     lines = text.split("\n")
     lowered_keywords = [k.lower() for k in keywords]
 
     for line in lines:
         line_lower = line.lower()
-        if not any(kw in line_lower for kw in lowered_keywords):
+        keyword_positions = _find_keyword_positions(line_lower, lowered_keywords)
+        if not keyword_positions:
             continue
 
+        candidates: list[tuple[int, re.Match]] = []
         for m in _DOLLAR_RE.finditer(line):
             if not _requires_dollar_sign_or_scale(m):
                 continue
-            number_str = m.group("number").replace(",", "")
-            try:
-                number = float(number_str)
-            except ValueError:
-                continue
-            scale = (m.group("scale") or "").lower()
-            multiplier = _SCALE_WORDS.get(scale, 1)
-            value = number * multiplier
+            distance = min(abs(m.start() - kp) for kp in keyword_positions)
+            candidates.append((distance, m))
 
-            start = max(0, m.start() - window_chars // 2)
-            end = min(len(line), m.end() + window_chars // 2)
-            return ExtractedNumber(
-                value=value,
-                raw_text=m.group(0).strip(),
-                context_snippet=line[start:end].strip(),
-            )
+        if not candidates:
+            continue
+
+        candidates.sort(key=lambda pair: pair[0])
+        _, best_match = candidates[0]
+
+        number_str = best_match.group("number").replace(",", "")
+        try:
+            number = float(number_str)
+        except ValueError:
+            continue
+        scale = (best_match.group("scale") or "").lower()
+        multiplier = _SCALE_WORDS.get(scale, 1)
+        value = number * multiplier
+
+        start = max(0, best_match.start() - window_chars // 2)
+        end = min(len(line), best_match.end() + window_chars // 2)
+        return ExtractedNumber(
+            value=value,
+            raw_text=best_match.group(0).strip(),
+            context_snippet=line[start:end].strip(),
+        )
 
     return None
 

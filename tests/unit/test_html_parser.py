@@ -75,6 +75,33 @@ def test_toc_dedup_no_duplicate_sections_in_live_filing():
     assert len(parsed.sections) == len(set(parsed.sections.keys()))
 
 
+def test_inline_span_header_not_fragmented():
+    """Regression test for Batch 3 bug #3 (hit live on MSFT FY2023): a header
+    styled with a nested inline tag for kerning/letter-spacing --
+    'Item 1A. RIS<span>K FACTORS</span>' -- must not fragment into two lines
+    at the span boundary. get_text(separator="\\n") did this unconditionally
+    at every tag boundary; _html_to_lines now only breaks at block-level tags."""
+    html = """
+    <html><body>
+    <p>Item 1A. RIS<span style="letter-spacing:1px">K FACTORS</span></p>
+    <p>""" + ("Real risk factor content. " * 20) + """</p>
+    <p>Item 1B. Unresolved Staff Comments</p>
+    <p>None.</p>
+    <p>Item 3. Legal Proceedings</p>
+    <p>""" + ("Real legal proceedings content. " * 20) + """</p>
+    <p>Item 7. Management Discussion</p>
+    <p>""" + ("Real MD&A content. " * 20) + """</p>
+    </body></html>
+    """
+    parsed = parse_filing_sections(html, cik="0000000000", accession_number="test")
+    assert "1A" in parsed.sections
+    assert parsed.sections["1A"].title == "RISK FACTORS", (
+        f"header fragmented at inline tag boundary, got {parsed.sections['1A'].title!r}"
+    )
+    assert "Real risk factor content" in parsed.sections["1A"].text
+    
+    
+
 def test_messy_filing_flags_low_confidence():
     garbage_html = "<html><body><p>Not a real 10-K, no Item headers here.</p></body></html>"
     parsed = parse_filing_sections(garbage_html, cik="0000000000", accession_number="test")
