@@ -38,7 +38,9 @@ class FakePostgresStore:
         fid = self._by_key.get((cik, accession_number))
         return dict(self._filings[fid]) if fid is not None else None
 
-    def upsert_ingested_filing(self, cik, accession_number, fiscal_year, form, ticker=None, status="pending"):
+    def upsert_ingested_filing(
+        self, cik, accession_number, fiscal_year, form, ticker=None, status="pending"
+    ):
         key = (cik, accession_number)
         if key in self._by_key:
             fid = self._by_key[key]
@@ -48,9 +50,14 @@ class FakePostgresStore:
         self._next_id += 1
         self._by_key[key] = fid
         self._filings[fid] = {
-            "id": fid, "cik": cik, "accession_number": accession_number,
-            "fiscal_year": fiscal_year, "form": form, "ticker": ticker,
-            "status": status, "chunk_count": 0,
+            "id": fid,
+            "cik": cik,
+            "accession_number": accession_number,
+            "fiscal_year": fiscal_year,
+            "form": form,
+            "ticker": ticker,
+            "status": status,
+            "chunk_count": 0,
         }
         return fid
 
@@ -69,7 +76,9 @@ class FakePostgresStore:
             return {c.chunk_id for c in records}
         return {c.chunk_id for c in records if c.chunk_type == chunk_type}
 
-    def log_reconciliation(self, filing_id, status, postgres_count, pinecone_count, bm25_count, details):
+    def log_reconciliation(
+        self, filing_id, status, postgres_count, pinecone_count, bm25_count, details
+    ):
         self.reconciliation_log.append({"filing_id": filing_id, "status": status})
 
     def list_filings(self, status=None):
@@ -90,7 +99,7 @@ class FakePineconeStore:
 
     def get_chunk_ids_for_filing(self, filing_id):
         return set(self.chunks_by_filing.get(filing_id, set()))
-    
+
     def delete_filing(self, filing_id: int) -> None:
         self.chunks_by_filing.pop(filing_id, None)
 
@@ -127,9 +136,13 @@ def _dummy_10k_html() -> str:
 @pytest.fixture
 def dummy_filing():
     return FilingMatch(
-        cik="9999999999", accession_number="0009999999-99-000099",
-        primary_document="dummy-10k.htm", form="10-K",
-        report_date=date(2023, 12, 30), filing_date=date(2024, 2, 1), is_amendment=False,
+        cik="9999999999",
+        accession_number="0009999999-99-000099",
+        primary_document="dummy-10k.htm",
+        form="10-K",
+        report_date=date(2023, 12, 30),
+        filing_date=date(2024, 2, 1),
+        is_amendment=False,
     )
 
 
@@ -138,7 +151,9 @@ def fake_parse_fn():
     html = _dummy_10k_html()
 
     def _parse(filing: FilingMatch):
-        return parse_filing_sections(html, cik=filing.cik, accession_number=filing.accession_number)
+        return parse_filing_sections(
+            html, cik=filing.cik, accession_number=filing.accession_number
+        )
 
     return _parse
 
@@ -153,8 +168,14 @@ def test_full_ingestion_end_to_end(dummy_filing, fake_parse_fn, stores):
     embedder = FakeEmbedder()
 
     result = ingest_filing(
-        dummy_filing, pg, pc, bm25, embedder,
-        ticker="DUMMY", parse_fn=fake_parse_fn, fetch_xbrl_context=False,
+        dummy_filing,
+        pg,
+        pc,
+        bm25,
+        embedder,
+        ticker="DUMMY",
+        parse_fn=fake_parse_fn,
+        fetch_xbrl_context=False,
     )
 
     assert result.status == "complete"
@@ -188,19 +209,32 @@ def test_rerun_skips_already_ingested(dummy_filing, fake_parse_fn, stores):
     embedder = FakeEmbedder()
 
     first = ingest_filing(
-        dummy_filing, pg, pc, bm25, embedder,
-        ticker="DUMMY", parse_fn=fake_parse_fn, fetch_xbrl_context=False,
+        dummy_filing,
+        pg,
+        pc,
+        bm25,
+        embedder,
+        ticker="DUMMY",
+        parse_fn=fake_parse_fn,
+        fetch_xbrl_context=False,
     )
     assert first.status == "complete"
 
     calls = {"n": 0}
+
     def _parse_fn_that_should_not_be_called(filing):
         calls["n"] += 1
         raise AssertionError("parse_fn must not be called on a skip path")
 
     second = ingest_filing(
-        dummy_filing, pg, pc, bm25, embedder,
-        ticker="DUMMY", parse_fn=_parse_fn_that_should_not_be_called, fetch_xbrl_context=False,
+        dummy_filing,
+        pg,
+        pc,
+        bm25,
+        embedder,
+        ticker="DUMMY",
+        parse_fn=_parse_fn_that_should_not_be_called,
+        fetch_xbrl_context=False,
     )
 
     assert second.status == "skipped"
@@ -220,17 +254,26 @@ def test_truly_empty_html_marks_failed(stores):
     embedder = FakeEmbedder()
 
     filing = FilingMatch(
-        cik="1111111111", accession_number="0001111111-11-000011",
-        primary_document="blank.htm", form="10-K",
-        report_date=date(2023, 12, 30), filing_date=date(2024, 2, 1), is_amendment=False,
+        cik="1111111111",
+        accession_number="0001111111-11-000011",
+        primary_document="blank.htm",
+        form="10-K",
+        report_date=date(2023, 12, 30),
+        filing_date=date(2024, 2, 1),
+        is_amendment=False,
     )
 
     def _parse_fn_empty(f):
         return parse_filing_sections("", cik=f.cik, accession_number=f.accession_number)
 
     result = ingest_filing(
-        filing, pg, pc, bm25, embedder,
-        parse_fn=_parse_fn_empty, fetch_xbrl_context=False,
+        filing,
+        pg,
+        pc,
+        bm25,
+        embedder,
+        parse_fn=_parse_fn_empty,
+        fetch_xbrl_context=False,
     )
 
     assert result.status == "failed"
@@ -249,20 +292,30 @@ def test_garbage_but_nonempty_html_still_completes_low_confidence(stores):
     embedder = FakeEmbedder()
 
     filing = FilingMatch(
-        cik="2222222222", accession_number="0002222222-22-000022",
-        primary_document="garbage.htm", form="10-K",
-        report_date=date(2023, 12, 30), filing_date=date(2024, 2, 1), is_amendment=False,
+        cik="2222222222",
+        accession_number="0002222222-22-000022",
+        primary_document="garbage.htm",
+        form="10-K",
+        report_date=date(2023, 12, 30),
+        filing_date=date(2024, 2, 1),
+        is_amendment=False,
     )
 
     def _parse_fn_garbage(f):
         return parse_filing_sections(
             "<html><body><p>nothing useful here, no Item headers at all</p></body></html>",
-            cik=f.cik, accession_number=f.accession_number,
+            cik=f.cik,
+            accession_number=f.accession_number,
         )
 
     result = ingest_filing(
-        filing, pg, pc, bm25, embedder,
-        parse_fn=_parse_fn_garbage, fetch_xbrl_context=False,
+        filing,
+        pg,
+        pc,
+        bm25,
+        embedder,
+        parse_fn=_parse_fn_garbage,
+        fetch_xbrl_context=False,
     )
 
     assert result.status == "complete"
@@ -277,14 +330,21 @@ def test_partial_write_surfaces_as_partial_status(dummy_filing, fake_parse_fn, s
     embedder = FakeEmbedder()
 
     original_write = pc.write_chunks
+
     def _flaky_write(chunks, embeddings):
         original_write(chunks[:-1], embeddings[:-1])  # drop the last child
 
     pc.write_chunks = _flaky_write
 
     result = ingest_filing(
-        dummy_filing, pg, pc, bm25, embedder,
-        ticker="DUMMY", parse_fn=fake_parse_fn, fetch_xbrl_context=False,
+        dummy_filing,
+        pg,
+        pc,
+        bm25,
+        embedder,
+        ticker="DUMMY",
+        parse_fn=fake_parse_fn,
+        fetch_xbrl_context=False,
     )
 
     assert result.status == "partial"

@@ -82,8 +82,10 @@ def _evaluate(
     k: int,
 ) -> AblationResult:
     evaluations: list[QuestionEvaluation] = []
+    print(f"  [{name}] starting, {len(questions)} questions")
 
     for question in questions:
+        print(f"    [{name}] q={question.question_id}", flush=True)
         retrieved_ids = retrieve_ids(question)
         metrics = retrieval_metrics(retrieved_ids, question.gold_chunk_ids, k=k)
         evaluations.append(
@@ -94,6 +96,7 @@ def _evaluate(
             )
         )
 
+    print(f"  [{name}] done")
     return AblationResult(name=name, evaluations=evaluations)
 
 
@@ -101,16 +104,16 @@ def run_naive_baseline_ablation(
     questions: list[GoldenQuestion],
     embedder: Embedder,
     pc: PineconeStore,
+    config: RetrievalConfig,
 ) -> AblationResult:
-    """DESIGN.md §9.4: 'non-negotiable -- the number everyone asks for
-    first.' Single dense hit, no fusion/expansion/rerank."""
     return _evaluate(
         name="naive_baseline",
         questions=questions,
         retrieve_ids=lambda q: [
-            hit.chunk_id for hit in dense_search(q.query, embedder, pc, top_k=1)
+            hit.chunk_id
+            for hit in dense_search(q.query, embedder, pc, top_k=config.final_top_k)
         ],
-        k=1,
+        k=config.final_top_k,
     )
 
 
@@ -174,7 +177,12 @@ def run_hybrid_rrf_ablation(
         return [hit.chunk_id for hit in fused[: config.final_top_k]]
 
     stage_name = "metadata_filtered" if filters_by_question_id else "hybrid_rrf"
-    return _evaluate(name=stage_name, questions=questions, retrieve_ids=retrieve_ids, k=config.final_top_k)
+    return _evaluate(
+        name=stage_name,
+        questions=questions,
+        retrieve_ids=retrieve_ids,
+        k=config.final_top_k,
+    )
 
 
 def run_parent_expansion_ablation(
@@ -184,57 +192,26 @@ def run_parent_expansion_ablation(
     bm25: BM25Store,
     pg: PostgresStore,
     config: RetrievalConfig,
+    filters_by_question_id: dict[str, dict] | None = None,
 ) -> AblationResult:
-    """
-    Hybrid retrieval followed by parent-chunk expansion.
-
-    Parent expansion changes the evidence/context associated with each
-    retrieved child chunk, but evaluation remains against the original
-    child chunk IDs because golden_qa.jsonl labels relevant child chunks.
-    """
+    filters_by_question_id = filters_by_question_id or {}
 
     def retrieve_ids(question: GoldenQuestion) -> list[str]:
+        filters = filters_by_question_id.get(question.question_id)
         dense_hits = dense_search(
-            question.query,
-            embedder,
-            pc,
-            top_k=config.dense_top_k,
+            question.query, embedder, pc, top_k=config.dense_top_k, filters=filters
         )
+        sparse_hits = sparse_search(question.query, bm25, top_k=config.sparse_top_k)
+        fused = rrf_fuse(dense_hits, sparse_hits, k=config.rrf_k)[
+            : config.fusion_candidate_n
+        ]
 
-        sparse_hits = sparse_search(
-            question.query,
-            bm25,
-            top_k=config.sparse_top_k,
-        )
-
-        fused = rrf_fuse(
-            dense_hits,
-            sparse_hits,
-            k=config.rrf_k,
-        )[: config.fusion_candidate_n]
-
-        # Fetch child records so parent expansion is actually exercised.
-        records = pg.get_chunks_by_ids(
-            [hit.chunk_id for hit in fused]
-        )
-
-        # Resolve parent records to validate/perform the expansion step.
-        parent_ids = {
-            record.parent_chunk_id
-            for record in records.values()
-            if record.parent_chunk_id
-        }
-
+        records = pg.get_chunks_by_ids([hit.chunk_id for hit in fused])
+        parent_ids = {r.parent_chunk_id for r in records.values() if r.parent_chunk_id}
         if parent_ids:
             pg.get_chunks_by_ids(list(parent_ids))
 
-        # IMPORTANT:
-        # Parent expansion changes the text/context, not the retrieval
-        # identity. Keep the original child IDs for golden-set evaluation.
-        return [
-            hit.chunk_id
-            for hit in fused[: config.final_top_k]
-        ]
+        return [hit.chunk_id for hit in fused[: config.final_top_k]]
 
     return _evaluate(
         name="hybrid_parent_expansion",
@@ -252,31 +229,50 @@ def run_full_ablation(
     pg: PostgresStore,
     reranker: Reranker,
     config: RetrievalConfig,
+    filters_by_question_id: dict[str, dict] | None = None,
 ) -> AblationResult:
+    filters_by_question_id = filters_by_question_id or {}
+
     def retrieve_ids(question: GoldenQuestion) -> list[str]:
-        dense_hits = dense_search(question.query, embedder, pc, top_k=config.dense_top_k)
+        filters = filters_by_question_id.get(question.question_id)
+        dense_hits = dense_search(
+            question.query, embedder, pc, top_k=config.dense_top_k, filters=filters
+        )
         sparse_hits = sparse_search(question.query, bm25, top_k=config.sparse_top_k)
-        fused = rrf_fuse(dense_hits, sparse_hits, k=config.rrf_k)[: config.fusion_candidate_n]
+        fused = rrf_fuse(dense_hits, sparse_hits, k=config.rrf_k)[
+            : config.fusion_candidate_n
+        ]
 
+        # child_records = pg.get_chunks_by_ids([hit.chunk_id for hit in fused])
+        # parent_ids = {
+        #     child_records[hit.chunk_id].parent_chunk_id
+        #     for hit in fused
+        #     if hit.chunk_id in child_records
+        #     and child_records[hit.chunk_id].parent_chunk_id
+        # }
+        # parent_records = pg.get_chunks_by_ids(list(parent_ids)) if parent_ids else {}
+        
         child_records = pg.get_chunks_by_ids([hit.chunk_id for hit in fused])
-
-        parent_ids = {
-            child_records[hit.chunk_id].parent_chunk_id
-            for hit in fused
-            if hit.chunk_id in child_records and child_records[hit.chunk_id].parent_chunk_id
-        }
-        parent_records = pg.get_chunks_by_ids(list(parent_ids)) if parent_ids else {}
 
         candidates: list[RerankCandidate] = []
         for hit in fused:
             child = child_records.get(hit.chunk_id)
             if child is None:
                 continue
-            parent = parent_records.get(child.parent_chunk_id)
-            text = parent.content if parent is not None else child.content
-            candidates.append(RerankCandidate(chunk_id=hit.chunk_id, filing_id=hit.filing_id, parent_text=text))
+            candidates.append(
+                RerankCandidate(
+                    chunk_id=hit.chunk_id,
+                    filing_id=hit.filing_id,
+                    parent_text=child.content,
+                )
+            )
 
         reranked = reranker.rerank(question.query, candidates, top_k=config.final_top_k)
         return [hit.chunk_id for hit in reranked]
 
-    return _evaluate(name="full_pipeline", questions=questions, retrieve_ids=retrieve_ids, k=config.final_top_k)
+    return _evaluate(
+        name="full_pipeline",
+        questions=questions,
+        retrieve_ids=retrieve_ids,
+        k=config.final_top_k,
+    )

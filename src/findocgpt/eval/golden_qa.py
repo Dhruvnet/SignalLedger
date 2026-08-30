@@ -81,28 +81,41 @@ def _parse_record(raw: dict, line_number: int) -> GoldenQuestion:
     gold_numeric_tolerance_pct = raw.get("gold_numeric_tolerance_pct")
 
     if not isinstance(question_id, str) or not question_id.strip():
-        raise GoldenQAError(f"golden_qa.jsonl line {line_number}: question_id must be a non-empty string")
+        raise GoldenQAError(
+            f"golden_qa.jsonl line {line_number}: question_id must be a non-empty string"
+        )
 
     if not isinstance(query, str) or not query.strip():
-        raise GoldenQAError(f"golden_qa.jsonl line {line_number}: query must be a non-empty string")
+        raise GoldenQAError(
+            f"golden_qa.jsonl line {line_number}: query must be a non-empty string"
+        )
+
+    is_unanswerable = category.strip() == "unanswerable"
 
     if (
         not isinstance(gold_chunk_ids, list)
-        or not gold_chunk_ids
+        or (not gold_chunk_ids and not is_unanswerable)
         or not all(isinstance(cid, str) and cid.strip() for cid in gold_chunk_ids)
     ):
         raise GoldenQAError(
-            f"golden_qa.jsonl line {line_number}: gold_chunk_ids must be a non-empty list of strings"
+            f"golden_qa.jsonl line {line_number}: gold_chunk_ids must be a list of strings "
+            f"(non-empty unless category='unanswerable')"
         )
 
     if not isinstance(category, str) or not category.strip():
-        raise GoldenQAError(f"golden_qa.jsonl line {line_number}: category must be a non-empty string")
+        raise GoldenQAError(
+            f"golden_qa.jsonl line {line_number}: category must be a non-empty string"
+        )
 
     if ticker is not None and (not isinstance(ticker, str) or not ticker.strip()):
-        raise GoldenQAError(f"golden_qa.jsonl line {line_number}: ticker must be null or a non-empty string")
+        raise GoldenQAError(
+            f"golden_qa.jsonl line {line_number}: ticker must be null or a non-empty string"
+        )
 
     if concept is not None and (not isinstance(concept, str) or not concept.strip()):
-        raise GoldenQAError(f"golden_qa.jsonl line {line_number}: concept must be null or a non-empty string")
+        raise GoldenQAError(
+            f"golden_qa.jsonl line {line_number}: concept must be null or a non-empty string"
+        )
 
     if gold_status is not None and gold_status not in _VALID_GOLD_STATUSES:
         raise GoldenQAError(
@@ -125,10 +138,16 @@ def _parse_record(raw: dict, line_number: int) -> GoldenQuestion:
             f"run_eval.py no longer guesses this from query text"
         )
 
-    if gold_numeric_value is not None and not isinstance(gold_numeric_value, (int, float)):
-        raise GoldenQAError(f"golden_qa.jsonl line {line_number}: gold_numeric_value must be null or a number")
+    if gold_numeric_value is not None and not isinstance(
+        gold_numeric_value, (int, float)
+    ):
+        raise GoldenQAError(
+            f"golden_qa.jsonl line {line_number}: gold_numeric_value must be null or a number"
+        )
 
-    if gold_numeric_tolerance_pct is not None and not isinstance(gold_numeric_tolerance_pct, (int, float)):
+    if gold_numeric_tolerance_pct is not None and not isinstance(
+        gold_numeric_tolerance_pct, (int, float)
+    ):
         raise GoldenQAError(
             f"golden_qa.jsonl line {line_number}: gold_numeric_tolerance_pct must be null or a number"
         )
@@ -145,7 +164,9 @@ def _parse_record(raw: dict, line_number: int) -> GoldenQuestion:
             float(gold_numeric_value) if gold_numeric_value is not None else None
         ),
         gold_numeric_tolerance_pct=(
-            float(gold_numeric_tolerance_pct) if gold_numeric_tolerance_pct is not None else None
+            float(gold_numeric_tolerance_pct)
+            if gold_numeric_tolerance_pct is not None
+            else None
         ),
     )
 
@@ -168,10 +189,14 @@ def load_golden_qa(path: str | Path) -> list[GoldenQuestion]:
             try:
                 raw = json.loads(stripped)
             except json.JSONDecodeError as exc:
-                raise GoldenQAError(f"Invalid JSON on line {line_number}: {exc}") from exc
+                raise GoldenQAError(
+                    f"Invalid JSON on line {line_number}: {exc}"
+                ) from exc
 
             if not isinstance(raw, dict):
-                raise GoldenQAError(f"golden_qa.jsonl line {line_number}: each line must be a JSON object")
+                raise GoldenQAError(
+                    f"golden_qa.jsonl line {line_number}: each line must be a JSON object"
+                )
 
             question = _parse_record(raw, line_number)
 

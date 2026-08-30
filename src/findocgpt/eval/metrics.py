@@ -164,14 +164,14 @@ def precision_at_k(
     gold_chunk_ids: Sequence[str],
     k: int,
 ) -> float:
-    """
-    Precision@K. Uses min(K, len(retrieved)) so a retriever returning fewer
-    than K results isn't artificially penalized.
-    """
     if k <= 0:
         raise ValueError("k must be > 0")
 
     top_k = list(retrieved_chunk_ids[:k])
+
+    if not gold_chunk_ids:
+        # Unanswerable question: correct behavior is to retrieve nothing.
+        return 1.0 if not top_k else 0.0
 
     if not top_k:
         return 0.0
@@ -187,12 +187,13 @@ def recall_at_k(
     gold_chunk_ids: Sequence[str],
     k: int,
 ) -> float:
-    """Fraction of gold chunks recovered somewhere in top-K."""
     if k <= 0:
         raise ValueError("k must be > 0")
 
     if not gold_chunk_ids:
-        return 0.0
+        # No gold to recover -> trivially satisfied (abstention case).
+        top_k = list(retrieved_chunk_ids[:k])
+        return 1.0 if not top_k else 0.0
 
     top_k = set(retrieved_chunk_ids[:k])
     gold_set = set(gold_chunk_ids)

@@ -33,9 +33,16 @@ from findocgpt.eval.ablation_runner import (
     run_parent_expansion_ablation,
     run_sparse_ablation,
 )
-from findocgpt.eval.golden_qa import GoldenQAError, load_golden_qa, validate_gold_chunk_ids
+from findocgpt.eval.golden_qa import (
+    GoldenQAError,
+    load_golden_qa,
+    validate_gold_chunk_ids,
+)
 from findocgpt.eval.report_generator import generate_ablation_report
-from findocgpt.eval.significance import bootstrap_confidence_interval, paired_permutation_test
+from findocgpt.eval.significance import (
+    bootstrap_confidence_interval,
+    paired_permutation_test,
+)
 from findocgpt.ingestion.embedder import SentenceTransformerEmbedder
 from findocgpt.retrieval.rerank import CrossEncoderReranker
 from findocgpt.retrieval.retriever import load_retrieval_config
@@ -63,6 +70,8 @@ def _filters_by_question_id(pg: PostgresStore, questions) -> dict[str, dict]:
 
     filters: dict[str, dict] = {}
     for q in questions:
+        if not q.gold_chunk_ids:
+            continue
         first_id = q.gold_chunk_ids[0]
         record = records.get(first_id)
         if record is not None:
@@ -96,13 +105,13 @@ def main(golden_qa_path: str, out_path: str) -> int:
         print(f"Running ablation over {len(questions)} questions...")
 
         results: list[AblationResult] = [
-            run_naive_baseline_ablation(questions, embedder, pc),
+            run_naive_baseline_ablation(questions, embedder, pc, config),
             run_dense_ablation(questions, embedder, pc, config),
             run_sparse_ablation(questions, bm25, config),
             run_hybrid_rrf_ablation(questions, embedder, pc, bm25, config),
             run_hybrid_rrf_ablation(questions, embedder, pc, bm25, config, filters_by_qid),
-            run_parent_expansion_ablation(questions, embedder, pc, bm25, pg, config),
-            run_full_ablation(questions, embedder, pc, bm25, pg, reranker, config),
+            run_parent_expansion_ablation(questions, embedder, pc, bm25, pg, config, filters_by_qid),
+            run_full_ablation(questions, embedder, pc, bm25, pg, reranker, config, filters_by_qid),
         ]
 
         for r in results:
@@ -121,7 +130,9 @@ def main(golden_qa_path: str, out_path: str) -> int:
             prev.precision_at_5_values, curr.precision_at_5_values
         )
 
-    report_path = generate_ablation_report(results, precision_cis, comparisons, out_path)
+    report_path = generate_ablation_report(
+        results, precision_cis, comparisons, out_path
+    )
     print(f"\nReport written: {report_path}")
     return 0
 
