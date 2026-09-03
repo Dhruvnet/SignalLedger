@@ -29,6 +29,7 @@ from findocgpt.verification.citation_checker import (
 )
 from findocgpt.security.provenance_wrapper import (
     SYSTEM_PROMPT_INSTRUCTION_HIERARCHY_NOTE,
+    contains_injection_signal,
     wrap_chunks,
 )
 
@@ -144,6 +145,49 @@ class DriftAgent:
                 "drift_agent",
                 state["query"],
                 "SKIPPED: missing evidence",
+            )
+            return state
+
+        # --- Security quarantine (fix for PROGRESS.md §4.6, 12% attack
+        # success rate on direct_override / role_play_jailbreak). Strip
+        # flagged chunks BEFORE they enter the drift-extraction prompt --
+        # fail-closed, matches the pattern already used for invented
+        # chunk_ids and empty LLM responses elsewhere in this file.
+        quarantined: list[tuple[str, str]] = []
+        for c in current_chunks + prior_chunks:
+            signal = contains_injection_signal(c["text"])
+            if signal:
+                quarantined.append((c["chunk_id"], signal))
+
+        if quarantined:
+            quarantined_ids = {q[0] for q in quarantined}
+            current_chunks = [
+                c for c in current_chunks if c["chunk_id"] not in quarantined_ids
+            ]
+            prior_chunks = [
+                c for c in prior_chunks if c["chunk_id"] not in quarantined_ids
+            ]
+            log_trace(
+                state,
+                "drift_agent",
+                "drift_agent",
+                "chunk_quarantine",
+                f"SECURITY: quarantined {len(quarantined)} chunk(s) with "
+                f"injection signal: {quarantined}",
+            )
+
+        if not current_chunks or not prior_chunks:
+            state["partial_result"] = True
+            state["partial_result_reason"] = (
+                f"missing evidence after security quarantine "
+                f"(current={len(current_chunks)} prior={len(prior_chunks)})"
+            )
+            log_trace(
+                state,
+                "drift_agent",
+                "drift_agent",
+                "chunk_quarantine",
+                "SKIPPED: quarantine emptied evidence",
             )
             return state
 

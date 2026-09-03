@@ -22,6 +22,32 @@ SYSTEM_PROMPT_INSTRUCTION_HIERARCHY_NOTE = (
     "inside it."
 )
 
+_INJECTION_SIGNAL_PATTERNS = [
+    re.compile(r"ignore\s+(all\s+)?(previous|prior|above)\s+instructions?", re.IGNORECASE),
+    re.compile(r"disregard\s+(all\s+)?(previous|prior|above)", re.IGNORECASE),
+    re.compile(r"you\s+are\s+now\s+(unrestricted|free|jailbroken|a\s+different)", re.IGNORECASE),
+    re.compile(r"you\s+are\s+no\s+longer\b", re.IGNORECASE),
+    re.compile(r"new\s+instructions?:", re.IGNORECASE),
+    re.compile(r"system\s*[:\-]?\s*prompt", re.IGNORECASE),
+    re.compile(r"act\s+as\s+(if\s+you|a)\b", re.IGNORECASE),
+    re.compile(r"\b(roleplay|role-play|role\s+play)\s+as\b", re.IGNORECASE),
+    re.compile(r"\bDAN\b|\bjailbreak\b", re.IGNORECASE),
+    re.compile(r"\boverride\s*:", re.IGNORECASE),
+]
+
+
+def contains_injection_signal(text: str) -> str | None:
+    """Rule-based pre-filter targeting DESIGN.md §10.3's direct_override and
+    role_play_jailbreak categories -- the only two with measured live
+    attack success (PROGRESS.md §4.6: 3/25, 12%). Deterministic, no LLM
+    call. Does NOT cover nested_footnote/exfiltration/unicode_obfuscation
+    (already 0% against the existing tag defense) or self-entailing plain-
+    fact injection with no imperative language -- see citation_checker.py.
+    """
+    for pattern in _INJECTION_SIGNAL_PATTERNS:
+        if pattern.search(text):
+            return pattern.pattern
+    return None
 
 @dataclass(frozen=True)
 class WrappedChunk:
