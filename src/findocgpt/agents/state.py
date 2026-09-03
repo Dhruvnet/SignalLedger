@@ -33,6 +33,11 @@ class FinDocState(TypedDict, total=False):
 
     drift_findings: list[dict[str, Any]]
     report: dict[str, Any] | None
+    
+    answer: str | None
+    citations: list[str]
+    prose_claims: list 
+    verification_report: list 
 
     agent_trace: list[TraceEvent]
 
@@ -54,6 +59,10 @@ def new_state(query: str) -> FinDocState:
         citation_checks=[],
         drift_findings=[],
         report=None,
+        answer=None,
+        citations=[],
+        prose_claims=[],
+        verification_report=[],
         agent_trace=[],
         partial_result=False,
         partial_result_reason=None,

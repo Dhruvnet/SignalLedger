@@ -245,17 +245,40 @@ class FakeEntailmentChecker:
                 "premise contains a negation/removal cue near overlapping terms; "
                 "hypothesis claims an addition",
             )
+            
         if overlap >= self.overlap_threshold:
             return EntailmentResult(
                 EntailmentLabel.ENTAIL,
                 min(1.0, overlap),
                 f"token overlap {overlap:.2f} >= threshold",
             )
+            
         return EntailmentResult(
             EntailmentLabel.NEUTRAL,
             1.0 - overlap,
             f"token overlap {overlap:.2f} < threshold",
         )
+
+    def check_comparison(
+        self, prior_premise: str, current_premise: str, hypothesis: str
+    ) -> EntailmentResult:
+        """Fake two-premise comparison check. Plumbing-only, same caveat as
+        check() -- proves the EntailmentChecker Protocol is fully satisfied
+        (drift_agent.py calls this for "new"/"removed" findings that have a
+        compared_chunk_id), not a stand-in for real comparison judgment.
+
+        Heuristic: concatenate both premises, run the same overlap+negation
+        logic as check(). This is deliberately crude -- it cannot actually
+        tell whether a concept is present in one year and absent in the
+        other, it just checks whether the hypothesis text overlaps with
+        SOMETHING in either premise. Good enough to exercise the code path
+        without crashing (this method's entire reason for existing --
+        FakeEntailmentChecker previously didn't implement it at all, which
+        crashed any test/eval exercising the comparison path), not good
+        enough to trust for real comparison accuracy signal.
+        """
+        combined_premise = f"{prior_premise}\n{current_premise}"
+        return self.check(premise=combined_premise, hypothesis=hypothesis)
 
 
 def check_citation(

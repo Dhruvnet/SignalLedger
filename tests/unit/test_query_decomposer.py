@@ -1,4 +1,5 @@
 ﻿"""Pure function, no mocks needed."""
+
 from __future__ import annotations
 
 from findocgpt.agents.query_decomposer import query_decomposer_node
@@ -6,7 +7,9 @@ from findocgpt.agents.state import new_state
 
 
 def test_drift_keyword_classifies_as_drift():
-    state = new_state("how did Apple's cybersecurity risk language change between 2022 and 2023")
+    state = new_state(
+        "how did Apple's cybersecurity risk language change between 2022 and 2023"
+    )
     result = query_decomposer_node(state)
 
     assert result["query_type"] == "drift"
@@ -41,14 +44,15 @@ def test_drift_query_with_no_years_still_produces_subqueries():
 
 
 def test_drift_query_with_one_year_only_still_defaults():
-    # only 1 year stated -- decomposer's len(years) >= 2 check should NOT
-    # treat this as "years given", falls back to the "resolve most recent
-    # two" branch same as zero years
+    # CHANGED: no longer claims "most recent two" for the 1-year case —
+    # that wording was a lie about actual behavior (see year_resolution.py
+    # fix). Now asserts the honest message instead.
     state = new_state("how did risk language change since 2023")
     result = query_decomposer_node(state)
 
     assert result["query_type"] == "drift"
-    assert "most recent two" in result["sub_queries"][0]
+    assert len(result["sub_queries"]) == 2
+    assert "insufficient" in result["sub_queries"][1].lower()
 
 
 def test_years_extracted_correctly_from_mixed_text():

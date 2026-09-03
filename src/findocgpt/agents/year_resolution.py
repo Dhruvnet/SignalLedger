@@ -1,11 +1,18 @@
-"""Year Resolution node. DESIGN.md §4 pipeline — real box, was missing until
-now (query_decomposer's regex-extracted years were never validated against
-an actual filed 10-K). Uses fiscal_year_matcher.py's match on report_date,
-not filing_date (non-calendar-FY correctness, §2 gotcha #3).
+"""Year Resolution node. DESIGN.md §4 pipeline.
 
-Runs after entity_resolution (needs cik) and query_decomposer (needs
-query_type, to know whether "no years stated" should default to "most
-recent two" for a drift query).
+Owns the single "is this enough years" decision for the whole pipeline —
+previously split across this file and query_decomposer.py with two
+different thresholds, causing two real bugs:
+  (a) drift query with exactly 1 stated year silently resolved to 1 year,
+      no partial_result set, drift_agent got an undefined single-year diff.
+  (b) requested years that don't match any filed 10-K (e.g. FY2025, not
+      yet ingested) dropped resolved_years to [] but never set
+      partial_result in the "requested_years" branch — only the
+      "no years stated" branch had that check. Pipeline continued
+      silently with empty years instead of failing gracefully.
+
+Fix: one shared check, applied after either branch computes `confirmed`,
+using query_type to decide the required count (drift=2, else=1).
 """
 from __future__ import annotations
 
@@ -26,35 +33,49 @@ def year_resolution_node(state: FinDocState) -> FinDocState:
 
     requested_years = state.get("resolved_years") or []
     query_type = state.get("query_type", "general")
+    min_needed = 2 if query_type == "drift" else 1
+
+    confirmed: list[int] = []
+    errors: list[str] = []
 
     if requested_years:
-        confirmed: list[int] = []
-        errors: list[str] = []
         for y in requested_years:
             try:
                 match_fiscal_year(cik, y)
                 confirmed.append(y)
             except NoMatchingFilingError as exc:
                 errors.append(str(exc))
-        state["resolved_years"] = confirmed
-        if errors:
-            state["year_resolution_error"] = "; ".join(errors)  # type: ignore[typeddict-item]
         log_trace(state, "year_resolution", "year_resolution",
                   f"requested={requested_years}", f"confirmed={confirmed} errors={len(errors)}")
-        return state
 
-    if query_type == "drift":
-        # no years stated in query text — default to most recent two fiscal
-        # years that actually have a filed 10-K, don't guess a calendar year
+    elif query_type == "drift":
+        # no years stated at all — this is the ONLY case that auto-resolves,
+        # per query_decomposer's own sub_query text for the 0-years path.
         filings = get_10k_filings(cik)
         years = sorted({m.report_date.year for m in filings}, reverse=True)[:2]
-        state["resolved_years"] = sorted(years)
-        if len(years) < 2:
-            state["partial_result"] = True
-            state["partial_result_reason"] = (
-                f"cik {cik} has fewer than 2 filed 10-Ks on record — drift needs 2"
-            )
+        confirmed = sorted(years)
         log_trace(state, "year_resolution", "year_resolution",
-                  "no years in query, defaulting to most recent 2", f"years={years}")
+                  "no years in query, defaulting to most recent 2", f"years={confirmed}")
+
+    state["resolved_years"] = confirmed
+
+    if errors:
+        state["year_resolution_error"] = "; ".join(errors)  # type: ignore[typeddict-item]
+
+    # single shared sufficiency check — replaces the two independent,
+    # inconsistent checks that used to live in each branch separately
+    if len(confirmed) < min_needed:
+        state["partial_result"] = True
+        if errors:
+            state["partial_result_reason"] = state["year_resolution_error"]
+        elif query_type == "drift":
+            state["partial_result_reason"] = (
+                f"drift needs 2 confirmed years, got {len(confirmed)} "
+                f"(requested={requested_years or 'none stated'}) — not guessing the rest"
+            )
+        else:
+            state["partial_result_reason"] = (
+                f"cik {cik} has fewer than {min_needed} usable resolved year(s)"
+            )
 
     return state

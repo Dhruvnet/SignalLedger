@@ -10,7 +10,6 @@ from findocgpt.agents.state import FinDocState, log_trace
 
 _YEAR_RE = re.compile(r"\b(?:19|20)\d{2}\b")
 
-# exact-phrase fast path
 _DRIFT_KEYWORDS = (
     "drift", "new risk", "new language", "compare risk", "risk factor",
     "cybersecurity disclosure", "going concern", "year over year", "yoy",
@@ -19,11 +18,6 @@ _NUMERIC_KEYWORDS = (
     "revenue", "net income", "eps", "how much", "figure", "dollar amount",
     "expense", "cash flow",
 )
-
-# combination heuristic -- catches phrasing like "risk language change",
-# "cybersecurity risk ... between 2022 and 2023" that don't hit an exact
-# phrase above. Needs a risk-topic term AND a comparison/change term,
-# together, to avoid classifying every mention of "risk" as drift.
 _RISK_TOPIC_TERMS = ("risk", "cybersecurity", "disclosure", "legal language")
 _CHANGE_TERMS = ("chang", "differ", "compare", "drift", "removed", "added", "since")
 
@@ -50,6 +44,16 @@ def _decompose_drift(query: str, years: list[int]) -> list[str]:
             f"retrieve risk-factor evidence for fiscal year {y1}",
             f"retrieve risk-factor evidence for fiscal year {y2}",
             f"diff risk-factor language between {y1} and {y2}",
+        ]
+    if len(years) == 1:
+        # FIX: previously said "resolve most recent two" here, implying an
+        # auto-fallback that year_resolution.py does NOT perform when a
+        # year IS stated but insufficient — that branch reports
+        # partial_result instead of guessing. Wording now matches actual
+        # behavior instead of promising a fallback that doesn't happen.
+        return [
+            f"retrieve risk-factor evidence for fiscal year {years[0]}",
+            "insufficient years stated for drift (need 2) — will not guess the second year",
         ]
     return [
         "resolve most recent two fiscal years with filed 10-K",

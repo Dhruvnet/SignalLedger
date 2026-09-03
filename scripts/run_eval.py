@@ -57,7 +57,9 @@ from __future__ import annotations
 
 import argparse
 import sys
+import json as _json
 from pathlib import Path
+from statistics import mean
 
 from dotenv import load_dotenv
 
@@ -73,6 +75,7 @@ from findocgpt.verification.numeric_verifier import (
     verify_numeric_claim,
 )
 from findocgpt.eval.metrics import numeric_verifier_prf
+from findocgpt.eval.significance import bootstrap_confidence_interval
 
 
 def _build_evidence_pack(
@@ -201,6 +204,34 @@ def run_citation_accuracy(
     print(f"  findings_flagged: {len(report.get('findings_flagged', []))}")
     print(f"  citation_accuracy: {report.get('citation_accuracy'):.3f}")
 
+    # Bootstrap CI over per-claim pass/fail WITHIN this one run -- answers
+    # "if a different sample of claims had been drawn, how much would this
+    # number move." Same treatment as retrieval metrics' P@5 CI.
+    #
+    # This is NOT the same thing as PROGRESS.md's observed run-to-run
+    # instability (0.333 -> 0.667 -> 1.000 -> 0.333 across identical
+    # reruns of the same pair). That's LLM non-determinism -- rerunning
+    # changes the underlying values, not just which sample you draw from a
+    # fixed set. Bootstrap resampling of ONE run's claims cannot detect or
+    # explain that; it would need N repeated runs of the same pair (see
+    # --repeat below), and even then N=4 is too few to bootstrap
+    # meaningfully -- report the raw range/spread instead of a fabricated CI.
+    per_claim = [
+        1.0 if f["citation_passed"] else 0.0
+        for f in report.get("findings_passed", []) + report.get("findings_flagged", [])
+    ]
+    if len(per_claim) >= 2:
+        ci = bootstrap_confidence_interval(per_claim)
+        print(
+            f"  citation_accuracy 95% CI (within-run, over {len(per_claim)} claims): "
+            f"[{ci.lower:.3f}, {ci.upper:.3f}]"
+        )
+    else:
+        print(
+            f"  citation_accuracy CI: skipped, only {len(per_claim)} claim(s) this run "
+            f"(bootstrap needs >=2 to be meaningful)"
+        )
+
 
 def run_numeric_verifier_smoke_check(pg: PostgresStore, questions) -> None:
     print("\n=== Numeric verifier smoke check ===")
@@ -302,7 +333,143 @@ def run_numeric_verifier_smoke_check(pg: PostgresStore, questions) -> None:
     )
 
 
-def main(golden_qa_path: str, company: str | None, years: list[int] | None) -> int:
+def run_citation_accuracy_repeated(
+    pg: PostgresStore, cik: str, years: list[int], call_llm, repeats: int
+) -> None:
+    """Run the SAME pair N times, report the RANGE of aggregate
+    citation_accuracy scores observed -- not a bootstrap CI, a genuinely
+    different question ("does rerunning change the answer") from Edit 2's
+    within-run sampling CI. PROGRESS.md's 0.333/0.667/1.000/0.333 spread
+    is what this measures. Not fabricating a confidence interval out of
+    N=repeats identical-condition reruns -- min/max/mean is the honest
+    thing to report at this sample size."""
+    print(
+        f"\n=== Citation accuracy REPEATED ({repeats}x): CIK {cik}, years {years} ==="
+    )
+    pack, state = _build_evidence_pack(pg, cik, years)
+    if not pack["chunks"]:
+        print(
+            f"  No Risk Factors/Cybersecurity chunks found for CIK {cik} in {years} -- skipping."
+        )
+        return
+
+    scores: list[float] = []
+    diagnostic_rows: list[dict] = []  # per-finding: category, had_compared_id, label
+
+    for i in range(repeats):
+        entailment_checker = LLMJudgeEntailmentChecker(call_llm=call_llm)
+        agent = DriftAgent(call_llm=call_llm, entailment_checker=entailment_checker)
+        result_state = agent.run(dict(state))  # fresh copy, same evidence each run
+        if result_state.get("partial_result"):
+            print(
+                f"  run {i+1}/{repeats}: PARTIAL_RESULT: {result_state.get('partial_result_reason')}"
+            )
+            continue
+        score = result_state.get("report", {}).get("citation_accuracy")
+        print(f"  run {i+1}/{repeats}: citation_accuracy={score:.3f}")
+        scores.append(score)
+
+        # --- diagnostic: does neutral correlate with missing compared_chunk_id? ---
+        raw = result_state.get("_debug_raw_llm_output")
+        report = result_state.get("report", {})
+        all_findings = report.get("findings_passed", []) + report.get(
+            "findings_flagged", []
+        )
+
+        if raw:
+            try:
+                raw_findings = _json.loads(raw.strip())
+            except (_json.JSONDecodeError, ValueError):
+                raw_findings = []
+            # raw_findings[i] lines up with findings by position -- same order
+            # drift_agent.py builds them in (enumerate(raw_findings) -> finding-i)
+            for idx, raw_item in enumerate(raw_findings):
+                if idx >= len(all_findings):
+                    break  # defensive, shouldn't happen given drift_agent's 1:1 construction
+                category = raw_item.get("category", "changed")
+                had_compared_id = bool(raw_item.get("compared_chunk_id"))
+                label = all_findings[idx].get("citation_label")
+                diagnostic_rows.append(
+                    {
+                        "run": i + 1,
+                        "category": category,
+                        "had_compared_chunk_id": had_compared_id,
+                        "label": label,
+                    }
+                )
+
+    if diagnostic_rows:
+        print("\n  === compared_chunk_id diagnostic (new/removed findings only) ===")
+        new_removed = [
+            r for r in diagnostic_rows if r["category"] in ("new", "removed")
+        ]
+        if not new_removed:
+            print(
+                "  No new/removed-category findings across these runs -- diagnostic inconclusive, "
+                "try a pair with more findings or more repeats."
+            )
+        else:
+            with_id = [r for r in new_removed if r["had_compared_chunk_id"]]
+            without_id = [r for r in new_removed if not r["had_compared_chunk_id"]]
+
+            def _neutral_rate(rows):
+                if not rows:
+                    return None
+                return sum(1 for r in rows if r["label"] == "neutral") / len(rows)
+
+            rate_with = _neutral_rate(with_id)
+            rate_without = _neutral_rate(without_id)
+
+            print(
+                f"  findings WITH compared_chunk_id:    n={len(with_id)}, "
+                f"neutral_rate={rate_with if rate_with is not None else 'n/a'}"
+            )
+            print(
+                f"  findings WITHOUT compared_chunk_id: n={len(without_id)}, "
+                f"neutral_rate={rate_without if rate_without is not None else 'n/a'}"
+            )
+
+            if (
+                rate_without is not None
+                and rate_with is not None
+                and rate_without > rate_with
+            ):
+                print(
+                    "  -> SUPPORTS hypothesis: missing compared_chunk_id correlates with "
+                    "higher neutral rate. Instability may be partly/mostly structural "
+                    "(inconsistent extraction), not pure model randomness."
+                )
+            elif rate_without is not None and rate_with is not None:
+                print(
+                    "  -> DOES NOT support hypothesis at this sample size -- neutral rate "
+                    "similar or lower without compared_chunk_id. Structural cause less likely; "
+                    "MoE/seed non-determinism remains the leading explanation."
+                )
+            else:
+                print(
+                    "  -> Inconclusive -- one bucket is empty at this sample size (n too small). "
+                    "Increase --repeat or run against a pair with more new/removed findings."
+                )
+
+    if len(scores) < 2:
+        print(f"  Only {len(scores)} successful run(s) -- can't characterize spread.")
+        return
+
+    print(
+        f"\n  spread across {len(scores)} identical reruns: "
+        f"min={min(scores):.3f} max={max(scores):.3f} mean={mean(scores):.3f}"
+    )
+    print(
+        f"  NOTE: this range is LLM run-to-run non-determinism, not sampling "
+        f"error -- distinct from the within-run bootstrap CI above. Root cause "
+        f"(seed non-reproducibility vs MoE inference variance) still not "
+        f"determined, per PROGRESS.md."
+    )
+
+
+def main(
+    golden_qa_path: str, company: str | None, years: list[int] | None, repeat: int
+) -> int:
     try:
         questions = load_golden_qa(golden_qa_path)
     except (FileNotFoundError, GoldenQAError) as exc:
@@ -329,6 +496,10 @@ def main(golden_qa_path: str, company: str | None, years: list[int] | None) -> i
                 print(f"No ingested filings for ticker {company}", file=sys.stderr)
                 return 2
             run_citation_accuracy(pg, row["cik"], sorted(years), call_llm)
+            if repeat > 1:
+                run_citation_accuracy_repeated(
+                    pg, row["cik"], sorted(years), call_llm, repeat
+                )
         else:
             # default: run against every company with 2+ ingested years
             with pg._cursor() as cur:
@@ -339,6 +510,10 @@ def main(golden_qa_path: str, company: str | None, years: list[int] | None) -> i
                 multi_year = cur.fetchall()
             for row in multi_year:
                 run_citation_accuracy(pg, row["cik"], row["years"][-2:], call_llm)
+                if repeat > 1:
+                    run_citation_accuracy_repeated(
+                        pg, row["cik"], row["years"][-2:], call_llm, repeat
+                    )
 
     print("\n=== judge_calibration (Cohen's kappa) ===")
     print("  SKIPPED -- no human-labeled entailment subsample exists yet.")
@@ -355,5 +530,13 @@ if __name__ == "__main__":
     parser.add_argument("--golden-qa", default="data/eval_sets/golden_qa.jsonl")
     parser.add_argument("--company", default=None, help="ticker, e.g. AAPL")
     parser.add_argument("--years", type=int, nargs="+", default=None)
+    parser.add_argument(
+        "--repeat",
+        type=int,
+        default=1,
+        help="rerun each citation_accuracy pair N times to measure "
+        "run-to-run LLM non-determinism (PROGRESS.md open item). "
+        "Costs N extra Groq calls per pair -- off by default.",
+    )
     args = parser.parse_args()
-    sys.exit(main(args.golden_qa, args.company, args.years))
+    sys.exit(main(args.golden_qa, args.company, args.years, args.repeat))
