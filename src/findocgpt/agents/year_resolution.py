@@ -14,6 +14,7 @@ different thresholds, causing two real bugs:
 Fix: one shared check, applied after either branch computes `confirmed`,
 using query_type to decide the required count (drift=2, else=1).
 """
+
 from __future__ import annotations
 
 from findocgpt.agents.state import FinDocState, log_trace
@@ -45,8 +46,13 @@ def year_resolution_node(state: FinDocState) -> FinDocState:
                 confirmed.append(y)
             except NoMatchingFilingError as exc:
                 errors.append(str(exc))
-        log_trace(state, "year_resolution", "year_resolution",
-                  f"requested={requested_years}", f"confirmed={confirmed} errors={len(errors)}")
+        log_trace(
+            state,
+            "year_resolution",
+            "year_resolution",
+            f"requested={requested_years}",
+            f"confirmed={confirmed} errors={len(errors)}",
+        )
 
     elif query_type == "drift":
         # no years stated at all — this is the ONLY case that auto-resolves,
@@ -54,8 +60,28 @@ def year_resolution_node(state: FinDocState) -> FinDocState:
         filings = get_10k_filings(cik)
         years = sorted({m.report_date.year for m in filings}, reverse=True)[:2]
         confirmed = sorted(years)
-        log_trace(state, "year_resolution", "year_resolution",
-                  "no years in query, defaulting to most recent 2", f"years={confirmed}")
+        log_trace(
+            state,
+            "year_resolution",
+            "year_resolution",
+            "no years in query, defaulting to most recent 2",
+            f"years={confirmed}",
+        )
+
+    else:
+        # general/numeric query, no year stated in text — default to most
+        # recent ingested year for this CIK instead of hard-failing.
+        filings = get_10k_filings(cik)
+        years = sorted({m.report_date.year for m in filings}, reverse=True)
+        if years:
+            confirmed = [years[0]]
+        log_trace(
+            state,
+            "year_resolution",
+            "year_resolution",
+            "no year in query, defaulting to most recent ingested year",
+            f"years={confirmed}",
+        )
 
     state["resolved_years"] = confirmed
 

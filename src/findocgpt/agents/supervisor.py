@@ -97,7 +97,13 @@ def make_retrieval_node(
                 f"retrieval returned zero chunks for cik={cik} years={years}"
             )
 
-        state["evidence_pack"] = {"chunks": all_chunks}
+        seen = set()
+        deduped_chunks = []
+        for c in all_chunks:
+            if c["chunk_id"] not in seen:
+                seen.add(c["chunk_id"])
+                deduped_chunks.append(c)
+        state["evidence_pack"] = {"chunks": deduped_chunks}
         return state
 
     return retrieval_node
@@ -151,13 +157,16 @@ def build_graph(
         {"end": END, "retrieval": "retrieval"},
     )
     graph.add_node("synthesis", synthesis_node(call_llm))
-    graph.add_node("answer_verifier", answer_verifier_node(call_llm, entailment_checker))
+    graph.add_node(
+        "answer_verifier", answer_verifier_node(call_llm, entailment_checker)
+    )
 
     def _route_after_retrieval(state: FinDocState) -> str:
         return "drift_agent" if state.get("query_type") == "drift" else "synthesis"
 
     graph.add_conditional_edges(
-        "retrieval", _route_after_retrieval,
+        "retrieval",
+        _route_after_retrieval,
         {"drift_agent": "drift_agent", "synthesis": "synthesis"},
     )
     graph.add_edge("drift_agent", "synthesis")

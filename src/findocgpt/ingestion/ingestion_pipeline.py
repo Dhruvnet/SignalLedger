@@ -159,12 +159,15 @@ def _wait_for_pinecone(
 
     actual_ids = pc.get_chunk_ids_for_filing(filing_id)
     missing_ids = expected_chunk_ids - actual_ids
-    
+
     logger.warning(
         "Pinecone vectors for filing_id=%s not fully visible after %ss "
         "(%s of %s still missing) -- proceeding to reconciliation, which "
         "will correctly classify this as partial.",
-        filing_id, timeout_seconds, len(missing_ids), len(expected_chunk_ids),
+        filing_id,
+        timeout_seconds,
+        len(missing_ids),
+        len(expected_chunk_ids),
     )
 
 
@@ -232,6 +235,7 @@ def ingest_filing(
         # --------------------------------------------------------------
 
         base_metadata = {
+            "cik": filing.cik,
             "ticker": ticker,
             "fiscal_year": fiscal_year,
             "form": filing.form,
@@ -252,11 +256,7 @@ def ingest_filing(
                 f"was '{parsed.parsing_confidence}'."
             )
 
-        child_chunks = [
-            chunk
-            for chunk in chunks
-            if chunk.chunk_type == "child"
-        ]
+        child_chunks = [chunk for chunk in chunks if chunk.chunk_type == "child"]
 
         if not child_chunks:
             raise IngestionError(
@@ -269,9 +269,7 @@ def ingest_filing(
         # Embed child chunks
         # --------------------------------------------------------------
 
-        embeddings = embedder.embed_documents(
-            [chunk.content for chunk in child_chunks]
-        )
+        embeddings = embedder.embed_documents([chunk.content for chunk in child_chunks])
 
         if len(embeddings) != len(child_chunks):
             raise IngestionError(
@@ -323,10 +321,7 @@ def ingest_filing(
         # query-visible. Do not reconcile until the expected IDs appear.
         # --------------------------------------------------------------
 
-        expected_pinecone_ids = {
-            chunk.chunk_id
-            for chunk in child_chunks
-        }
+        expected_pinecone_ids = {chunk.chunk_id for chunk in child_chunks}
 
         _wait_for_pinecone(
             filing_id=filing_id,
@@ -347,11 +342,7 @@ def ingest_filing(
             bm25,
         )
 
-        final_status = (
-            "complete"
-            if reconciliation.status == "clean"
-            else "partial"
-        )
+        final_status = "complete" if reconciliation.status == "clean" else "partial"
 
         # Only mark complete AFTER reconciliation succeeds.
         pg.update_filing_status(

@@ -95,7 +95,9 @@ def _extract_retry_after_seconds(exc: RateLimitError) -> float | None:
             pass
 
     response = getattr(exc, "response", None)
-    header_value = getattr(response, "headers", {}).get("retry-after") if response else None
+    header_value = (
+        getattr(response, "headers", {}).get("retry-after") if response else None
+    )
     if header_value:
         try:
             return float(header_value)
@@ -103,6 +105,23 @@ def _extract_retry_after_seconds(exc: RateLimitError) -> float | None:
             pass
 
     return None
+
+
+_REQUESTED_TOKENS_RE = re.compile(r"Requested\s+(\d+)", re.IGNORECASE)
+_TPM_LIMIT_RE = re.compile(r"tokens per minute \(TPM\):\s*Limit\s+(\d+)", re.IGNORECASE)
+
+
+def _extract_requested_tokens(exc: RateLimitError) -> int | None:
+    """Parses 'Requested 16073' from the 429 body. None if unparseable."""
+    match = _REQUESTED_TOKENS_RE.search(str(exc))
+    return int(match.group(1)) if match else None
+
+
+def _extract_tpm_limit(exc: RateLimitError) -> int | None:
+    """Parses 'Limit 8000' specifically from a TPM-typed message. None if
+    unparseable or the message isn't a TPM limit."""
+    match = _TPM_LIMIT_RE.search(str(exc))
+    return int(match.group(1)) if match else None
 
 
 def _extract_limit_type(exc: RateLimitError) -> str | None:
@@ -154,7 +173,9 @@ def build_groq_call_llm(
     """
     key = api_key or os.environ.get("GROQ_API_KEY")
     if not key:
-        raise GroqClientError("GROQ_API_KEY not set in .env -- needed for real LLM calls.")
+        raise GroqClientError(
+            "GROQ_API_KEY not set in .env -- needed for real LLM calls."
+        )
 
     client = Groq(api_key=key)
     model_chain = [model, *fallback_models]
@@ -183,7 +204,18 @@ def build_groq_call_llm(
                 last_exc = exc
                 limit_type = _extract_limit_type(exc)
 
-                if limit_type == "TPD" and model_index + 1 < len(model_chain):
+                requested_tokens = _extract_requested_tokens(exc)
+                tpm_limit = _extract_tpm_limit(exc)
+                request_too_large_for_any_retry = (
+                    limit_type == "TPM"
+                    and requested_tokens is not None
+                    and tpm_limit is not None
+                    and requested_tokens > tpm_limit
+                )
+
+                if (
+                    limit_type == "TPD" or request_too_large_for_any_retry
+                ) and model_index + 1 < len(model_chain):
                     # Daily budget exhausted for this model specifically --
                     # sleeping does not help (Groq's own suggested wait can
                     # be tens of minutes and doesn't meaningfully change

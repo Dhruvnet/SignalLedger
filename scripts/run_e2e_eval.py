@@ -34,6 +34,7 @@ Run:
     python scripts/run_e2e_eval.py --limit 5
     python scripts/run_e2e_eval.py --ids gqa_001,gqa_005
 """
+
 from __future__ import annotations
 
 import argparse
@@ -41,8 +42,10 @@ import json
 import sys
 import traceback
 from pathlib import Path
-
+from findocgpt.ingestion.embedder import SentenceTransformerEmbedder
 from dotenv import load_dotenv
+import sys, io
+sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
 
 load_dotenv()
 
@@ -65,7 +68,7 @@ def build_dependencies():
     from findocgpt.storage.bm25_store import BM25Store
     from findocgpt.retrieval.rerank import CrossEncoderReranker
 
-    embedder = Embedder()
+    embedder = SentenceTransformerEmbedder()
     pc = PineconeStore()
     bm25 = BM25Store()
     reranker = CrossEncoderReranker()
@@ -73,7 +76,9 @@ def build_dependencies():
     return call_llm, embedder, pg, pc, bm25, reranker
 
 
-def load_golden_qa(path: Path, limit: int | None, only_ids: set[str] | None) -> list[dict]:
+def load_golden_qa(
+    path: Path, limit: int | None, only_ids: set[str] | None
+) -> list[dict]:
     rows = []
     with open(path, encoding="utf-8") as f:
         for line in f:
@@ -136,7 +141,8 @@ def check_one(row: dict, run_query, deps: tuple) -> dict:
     result["unverified_markers"] = (answer or "").count("[unverified:")
 
     if result["verification_report_present"] and (
-        result["partial_result"] or (result["answer_present"] and result["citations_present"])
+        result["partial_result"]
+        or (result["answer_present"] and result["citations_present"])
     ):
         result["status"] = "OK"
     else:
@@ -146,13 +152,24 @@ def check_one(row: dict, run_query, deps: tuple) -> dict:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="E2E smoke test: golden_qa through the full graph")
-    parser.add_argument("--limit", type=int, default=10, help="max questions to run (default 10)")
-    parser.add_argument("--ids", type=str, default=None, help="comma-separated question_ids to run instead of --limit")
+    parser = argparse.ArgumentParser(
+        description="E2E smoke test: golden_qa through the full graph"
+    )
+    parser.add_argument(
+        "--limit", type=int, default=10, help="max questions to run (default 10)"
+    )
+    parser.add_argument(
+        "--ids",
+        type=str,
+        default=None,
+        help="comma-separated question_ids to run instead of --limit",
+    )
     args = parser.parse_args()
 
     only_ids = set(args.ids.split(",")) if args.ids else None
-    rows = load_golden_qa(GOLDEN_QA_PATH, limit=None if only_ids else args.limit, only_ids=only_ids)
+    rows = load_golden_qa(
+        GOLDEN_QA_PATH, limit=None if only_ids else args.limit, only_ids=only_ids
+    )
 
     if not rows:
         print(f"No matching rows in {GOLDEN_QA_PATH}")
@@ -161,34 +178,56 @@ def main():
     try:
         from findocgpt.agents.supervisor import run_query
     except ImportError as exc:
-        print(f"FATAL: could not import run_query from findocgpt.agents.supervisor: {exc}")
+        print(
+            f"FATAL: could not import run_query from findocgpt.agents.supervisor: {exc}"
+        )
         sys.exit(1)
 
     try:
         deps = build_dependencies()
     except Exception as exc:  # noqa: BLE001
         print(f"FATAL: build_dependencies() failed: {type(exc).__name__}: {exc}")
-        print("This is the guessed constructor block -- paste the real embedder/pc/bm25/reranker")
-        print("construction code (from run_ingestion.py or wherever run_eval.py's siblings build them)")
+        print(
+            "This is the guessed constructor block -- paste the real embedder/pc/bm25/reranker"
+        )
+        print(
+            "construction code (from run_ingestion.py or wherever run_eval.py's siblings build them)"
+        )
         print("and I will fix build_dependencies() only.")
         traceback.print_exc()
         sys.exit(1)
 
-    results = [check_one(row, run_query, deps) for row in rows]
+    results = []
+    for i, row in enumerate(rows, 1):
+        qid = row.get("question_id", "<no-id>")
+        print(f"[{i}/{len(rows)}] {qid}: {row['query'][:70]}...", flush=True)
+        r = check_one(row, run_query, deps)
+        print(
+            f"[{i}/{len(rows)}] {qid}: {r['status']}"
+            + (f" ({r['error']})" if r["error"] else ""),
+            flush=True,
+        )
+        results.append(r)
 
     ok = sum(1 for r in results if r["status"] == "OK")
     fail = sum(1 for r in results if r["status"] == "STRUCTURAL_FAIL")
     errored = sum(1 for r in results if r["status"] == "ERROR")
 
-    print(f"\n{'ID':<10} {'STATUS':<16} {'answer':<8} {'cites':<7} {'verif':<7} {'unverif':<8} {'partial':<8}")
+    print(
+        f"\n{'ID':<10} {'STATUS':<16} {'answer':<8} {'cites':<7} {'verif':<7} {'unverif':<8} {'partial':<8}"
+    )
     for r in results:
-        print(f"{r['id']:<10} {r['status']:<16} {str(r['answer_present']):<8} "
-              f"{str(r['citations_present']):<7} {str(r['verification_report_present']):<7} "
-              f"{r['unverified_markers']:<8} {str(r['partial_result']):<8}")
+        print(
+            f"{r['id']:<10} {r['status']:<16} {str(r['answer_present']):<8} "
+            f"{str(r['citations_present']):<7} {str(r['verification_report_present']):<7} "
+            f"{r['unverified_markers']:<8} {str(r['partial_result']):<8}"
+        )
         if r["error"]:
             print(f"    ERROR: {r['error']}")
 
-    print(f"\n{ok} OK / {fail} STRUCTURAL_FAIL / {errored} ERROR  (of {len(results)} run)")
+    print(
+        f"\n{ok} OK / {fail} STRUCTURAL_FAIL / {errored} ERROR  (of {len(results)} run)"
+    )
 
     if fail or errored:
         sys.exit(1)

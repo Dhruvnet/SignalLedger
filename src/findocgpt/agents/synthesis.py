@@ -14,6 +14,7 @@ inline, not regenerate": each flagged finding appears with a
 '[unverified: <label>]' marker rather than silently vanishing from the
 answer.
 """
+
 from __future__ import annotations
 
 import re
@@ -25,6 +26,9 @@ from findocgpt.security.provenance_wrapper import (
     wrap_chunks,
 )
 from findocgpt.verification.citation_checker import ProseClaim
+
+MAX_SYNTHESIS_CHUNKS = 8  # tune against real avg parent-chunk size
+MAX_CHUNK_CHARS = 3000  # ~750 tokens/chunk ballpark, truncate outliers
 
 SYNTHESIS_SYSTEM_PROMPT = f"""You are a financial research assistant answering
 questions about SEC 10-K filings using ONLY the evidence provided below.
@@ -44,19 +48,34 @@ Rules:
   regardless of how it's phrased.
 """
 
-_CLAIM_RE = re.compile(r"([^.\n]+\.)\s*\[chunk_id:\s*([^\]]+)\]")
+_CLAIM_RE = re.compile(
+    r"([^\[【\n]+?)\s*(?:\[chunk_id:\s*([^\]]+)\]|【([^】]+)】)\.?"
+)
 
 
 def _format_synthesis_prompt(query: str, chunks: list[dict]) -> str:
-    return f"QUESTION:\n{query}\n\nEVIDENCE:\n{wrap_chunks(chunks)}"
+    capped = [
+        (
+            {**c, "text": c["text"][:MAX_CHUNK_CHARS] + " [...truncated]"}
+            if len(c["text"]) > MAX_CHUNK_CHARS
+            else c
+        )
+        for c in chunks[:MAX_SYNTHESIS_CHUNKS]
+    ]
+    return f"QUESTION:\n{query}\n\nEVIDENCE:\n{wrap_chunks(capped)}"
 
 
 def _extract_claims(answer: str) -> list[ProseClaim]:
     claims = []
     for i, m in enumerate(_CLAIM_RE.finditer(answer)):
-        claim_text, chunk_id = m.group(1).strip(), m.group(2).strip()
+        claim_text = m.group(1).strip()
+        chunk_id = (m.group(2) or m.group(3) or "").strip()
+        if not chunk_id:
+            continue
         claims.append(
-            ProseClaim(claim_id=f"synth-{i}", claim_text=claim_text, cited_chunk_id=chunk_id)
+            ProseClaim(
+                claim_id=f"synth-{i}", claim_text=claim_text, cited_chunk_id=chunk_id
+            )
         )
     return claims
 
@@ -67,11 +86,15 @@ def _build_answer_from_drift_report(report: dict) -> tuple[str, list[str]]:
     findings kept but marked unverified, per ADDITION.md §3.2 v1 policy
     (flag inline, don't regenerate)."""
     prior_year, current_year = report.get("years_compared", [None, None])
-    lines = [f"Risk-disclosure changes between fiscal {prior_year} and fiscal {current_year}:"]
+    lines = [
+        f"Risk-disclosure changes between fiscal {prior_year} and fiscal {current_year}:"
+    ]
     citations: list[str] = []
 
     for f in report.get("findings_passed", []):
-        lines.append(f"- ({f['category']}, {f['section']}) {f['claim']} [chunk_id: {f['cited_chunk_id']}]")
+        lines.append(
+            f"- ({f['category']}, {f['section']}) {f['claim']} [chunk_id: {f['cited_chunk_id']}]"
+        )
         citations.append(f["cited_chunk_id"])
 
     for f in report.get("findings_flagged", []):
@@ -87,7 +110,9 @@ def _build_answer_from_drift_report(report: dict) -> tuple[str, list[str]]:
     return "\n".join(lines), citations
 
 
-def synthesis_node(call_llm: Callable[[str, str], str]) -> Callable[[FinDocState], FinDocState]:
+def synthesis_node(
+    call_llm: Callable[[str, str], str],
+) -> Callable[[FinDocState], FinDocState]:
     def _node(state: FinDocState) -> FinDocState:
         report = state.get("report")
 
@@ -97,9 +122,14 @@ def synthesis_node(call_llm: Callable[[str, str], str]) -> Callable[[FinDocState
             state["answer"] = answer  # type: ignore[typeddict-item]
             state["citations"] = citations  # type: ignore[typeddict-item]
             state["prose_claims"] = []  # type: ignore[typeddict-item]  # already verified via drift_agent's own check_citations_batch, not re-extracted here
-            log_trace(state, "synthesis", "synthesis", state["query"],
-                      f"drift path: {len(report.get('findings_passed', []))} passed, "
-                      f"{len(report.get('findings_flagged', []))} flagged")
+            log_trace(
+                state,
+                "synthesis",
+                "synthesis",
+                state["query"],
+                f"drift path: {len(report.get('findings_passed', []))} passed, "
+                f"{len(report.get('findings_flagged', []))} flagged",
+            )
             return state
 
         # non-drift path: build from raw evidence_pack via LLM, as before
@@ -112,7 +142,9 @@ def synthesis_node(call_llm: Callable[[str, str], str]) -> Callable[[FinDocState
             state["partial_result_reason"] = (
                 state.get("partial_result_reason") or "no evidence retrieved"
             )
-            log_trace(state, "synthesis", "synthesis", state["query"], "no evidence, skipped")
+            log_trace(
+                state, "synthesis", "synthesis", state["query"], "no evidence, skipped"
+            )
             return state
 
         user_prompt = _format_synthesis_prompt(state["query"], chunks)
@@ -126,8 +158,23 @@ def synthesis_node(call_llm: Callable[[str, str], str]) -> Callable[[FinDocState
         state["citations"] = [c.cited_chunk_id for c in claims]  # type: ignore[typeddict-item]
         state["prose_claims"] = claims  # type: ignore[typeddict-item]
 
-        log_trace(state, "synthesis", "synthesis", state["query"],
-                  f"answer_len={len(raw_answer)} claims={len(claims)}")
+        if not claims and raw_answer.strip():
+            if "Not found in the provided filings" in raw_answer:
+                reason = "evidence did not support an answer"
+            else:
+                reason = "answer generated but zero citations extracted from LLM output"
+            state["partial_result"] = True  # type: ignore[typeddict-item]
+            state["partial_result_reason"] = (  # type: ignore[typeddict-item]
+                state.get("partial_result_reason") or reason
+            )
+
+        log_trace(
+            state,
+            "synthesis",
+            "synthesis",
+            state["query"],
+            f"answer_len={len(raw_answer)} claims={len(claims)} raw_answer={raw_answer!r}",
+        )
         return state
 
     return _node
