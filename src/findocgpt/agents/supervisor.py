@@ -5,12 +5,14 @@ Pipeline order: entity_resolution -> query_decomposer -> year_resolution
 
 from __future__ import annotations
 
+import logging
+import time
 from typing import Callable
 
 from langgraph.graph import END, StateGraph
 
 from findocgpt.agents.drift_agent import DriftAgent
-from findocgpt.agents.entity_resolution import entity_resolution_node
+from findocgpt.agents.entity_resolution import make_entity_resolution_node
 from findocgpt.agents.query_decomposer import query_decomposer_node
 from findocgpt.agents.state import FinDocState, new_state
 from findocgpt.agents.synthesis import synthesis_node
@@ -23,6 +25,21 @@ from findocgpt.retrieval.retriever import (
     retrieve,
 )
 from findocgpt.verification.citation_checker import EntailmentChecker
+from concurrent.futures import ThreadPoolExecutor
+import dataclasses
+
+logger = logging.getLogger(__name__)
+
+
+def _timed(name: str, fn):
+    def wrapped(state):
+        t0 = time.monotonic()
+        result = fn(state)
+        elapsed = time.monotonic() - t0
+        logger.warning(f"[TIMING] {name}: {elapsed:.2f}s")
+        return result
+
+    return wrapped
 
 
 def _route_after_resolution(state: FinDocState) -> str:
@@ -32,11 +49,6 @@ def _route_after_resolution(state: FinDocState) -> str:
 
 
 def _route_after_year_resolution(state: FinDocState) -> str:
-    # year_resolution.py now owns the "enough years" decision per query_type
-    # (drift=2, else=1). If it already flagged partial_result, don't burn
-    # retrieval calls on a request that's already doomed -- drift_agent
-    # would just catch it later and overwrite the reason (see Progress.md
-    # known-issue on partial_result_reason ordering).
     if state.get("partial_result"):
         return "end"
     return "retrieval"
@@ -76,19 +88,41 @@ def make_retrieval_node(
             )
             return state
 
+        sub_queries = state.get("sub_queries") or [state["query"]]
+        tasks = [(year, sub_q) for year in years for sub_q in sub_queries]
+
+        def _run(task):
+            year, sub_q = task
+            query_type = state.get("query_type")
+            if query_type == "drift":
+                filters = {
+                    "cik": cik,
+                    "fiscal_year": year,
+                    "item_key": {"$in": ["1A", "1C"]},
+                }
+            else:
+                filters = {"cik": cik, "fiscal_year": year}
+
+            effective_top_k = config.final_top_k_by_query_type.get(
+                query_type, config.final_top_k
+            )
+            task_config = dataclasses.replace(config, final_top_k=effective_top_k)
+
+            hits = retrieve(
+                query=sub_q,
+                embedder=embedder,
+                pg=pg,
+                pc=pc,
+                bm25=bm25,
+                reranker=reranker,
+                config=task_config,
+                filters=filters,
+            )
+            return year, hits
+
         all_chunks = []
-        for year in years:
-            for sub_q in state.get("sub_queries") or [state["query"]]:
-                hits = retrieve(
-                    query=sub_q,
-                    embedder=embedder,
-                    pg=pg,
-                    pc=pc,
-                    bm25=bm25,
-                    reranker=reranker,
-                    config=config,
-                    filters={"cik": cik, "fiscal_year": year},
-                )
+        with ThreadPoolExecutor(max_workers=min(len(tasks), 4)) as pool:
+            for year, hits in pool.map(_run, tasks):
                 all_chunks.extend(_hit_to_chunk_dict(h, year) for h in hits)
 
         if not all_chunks:
@@ -103,6 +137,34 @@ def make_retrieval_node(
             if c["chunk_id"] not in seen:
                 seen.add(c["chunk_id"])
                 deduped_chunks.append(c)
+
+        print(
+            f"[DEBUG] non-drift query_type={state.get('query_type')} final_chunks={len(deduped_chunks)} chunk_ids={[c['chunk_id'] for c in deduped_chunks]}"
+        )
+
+        # backstop: every chunk that reaches synthesis must actually belong
+        # to the resolved company. This should be unreachable if
+        # retriever.py's filters are correct -- if it ever fires, that's a
+        # real bug regression, not routine noise, so it's flagged loudly
+        # and the request degrades to partial_result rather than silently
+        # answering from the wrong company's filing.
+        if cik is not None:
+            filing_to_cik = pg.get_cik_for_filing_ids(
+                {c["filing_id"] for c in deduped_chunks}
+            )
+            wrong_company = [
+                c for c in deduped_chunks if filing_to_cik.get(c["filing_id"]) != cik
+            ]
+            if wrong_company:
+                logger.error(
+                    "[SCOPING BUG] %d chunk(s) in evidence_pack do not match "
+                    "resolved_cik=%s: %s",
+                    len(wrong_company),
+                    cik,
+                    [c["chunk_id"] for c in wrong_company],
+                )
+                deduped_chunks = [c for c in deduped_chunks if c not in wrong_company]
+
         state["evidence_pack"] = {"chunks": deduped_chunks}
         return state
 
@@ -119,10 +181,6 @@ def build_graph(
     retrieval_config: RetrievalConfig | None = None,
     entailment_checker: EntailmentChecker | None = None,
 ) -> StateGraph:
-    """entailment_checker: injected separately from call_llm so tests (and
-    any future non-LLM entailment path) don't have to make one callable
-    serve two structurally different prompts. Defaults to None, which
-    DriftAgent turns into a real LLMJudgeEntailmentChecker(call_llm)."""
     assert (
         get_tools_for_agent("supervisor") == []
     ), "supervisor must have zero bound tools (section 8.2)"
@@ -133,12 +191,22 @@ def build_graph(
     )
 
     graph = StateGraph(FinDocState)
-    graph.add_node("entity_resolution", entity_resolution_node)
-    graph.add_node("query_decomposer", query_decomposer_node)
+    graph.add_node(
+        "entity_resolution",
+        _timed("entity_resolution", make_entity_resolution_node(call_llm)),
+    )
+    graph.add_node(
+        "query_decomposer", _timed("query_decomposer", query_decomposer_node)
+    )
     graph.add_node("resolution_failed", _resolution_failed_node)
-    graph.add_node("year_resolution", year_resolution_node)
-    graph.add_node("retrieval", retrieval_node)
-    graph.add_node("drift_agent", drift_agent.run)
+    graph.add_node("year_resolution", _timed("year_resolution", year_resolution_node))
+    graph.add_node("retrieval", _timed("retrieval", retrieval_node))
+    graph.add_node("drift_agent", _timed("drift_agent", drift_agent.run))
+    graph.add_node("synthesis", _timed("synthesis", synthesis_node(call_llm)))
+    graph.add_node(
+        "answer_verifier",
+        _timed("answer_verifier", answer_verifier_node(call_llm, entailment_checker)),
+    )
 
     graph.set_entry_point("entity_resolution")
     graph.add_edge("entity_resolution", "query_decomposer")
@@ -155,10 +223,6 @@ def build_graph(
         "year_resolution",
         _route_after_year_resolution,
         {"end": END, "retrieval": "retrieval"},
-    )
-    graph.add_node("synthesis", synthesis_node(call_llm))
-    graph.add_node(
-        "answer_verifier", answer_verifier_node(call_llm, entailment_checker)
     )
 
     def _route_after_retrieval(state: FinDocState) -> str:

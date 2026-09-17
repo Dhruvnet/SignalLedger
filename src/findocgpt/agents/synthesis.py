@@ -48,9 +48,7 @@ Rules:
   regardless of how it's phrased.
 """
 
-_CLAIM_RE = re.compile(
-    r"([^\[【\n]+?)\s*(?:\[chunk_id:\s*([^\]]+)\]|【([^】]+)】)\.?"
-)
+_CLAIM_RE = re.compile(r"([^\[【\n]+?)\s*(?:\[chunk_id:\s*([^\]]+)\]|【([^】]+)】)\.?")
 
 
 def _format_synthesis_prompt(query: str, chunks: list[dict]) -> str:
@@ -78,6 +76,16 @@ def _extract_claims(answer: str) -> list[ProseClaim]:
             )
         )
     return claims
+
+
+def _budget_chunks(
+    chunks: list[dict], max_chunks: int = 8, max_chars_per_chunk: int = 1500
+) -> list[dict]:
+    """Keep evidence within the judge/synthesis model's TPM budget. Truncates
+    per-chunk text and caps chunk count -- crude but necessary on free-tier
+    Groq limits (8000 TPM). Prioritizes highest rerank score first."""
+    ranked = sorted(chunks, key=lambda c: c.get("score", 0), reverse=True)[:max_chunks]
+    return [{**c, "text": c["text"][:max_chars_per_chunk]} for c in ranked]
 
 
 def _build_answer_from_drift_report(report: dict) -> tuple[str, list[str]]:

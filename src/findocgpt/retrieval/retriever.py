@@ -35,6 +35,7 @@ class RetrievalConfig:
     sparse_top_k: int = 20
     fusion_candidate_n: int = 20
     final_top_k: int = 5
+    final_top_k_by_query_type: dict = None
 
 
 def load_retrieval_config(path: Path = _DEFAULT_CONFIG_PATH) -> RetrievalConfig:
@@ -42,12 +43,16 @@ def load_retrieval_config(path: Path = _DEFAULT_CONFIG_PATH) -> RetrievalConfig:
         return RetrievalConfig()
     with open(path) as f:
         raw = yaml.safe_load(f) or {}
+    retrieval = raw.get("retrieval", {})
+    fusion = raw.get("fusion", {})
+    rerank = raw.get("rerank", {})
     return RetrievalConfig(
-        rrf_k=raw.get("rrf_k", 60),
-        dense_top_k=raw.get("dense_top_k", 20),
-        sparse_top_k=raw.get("sparse_top_k", 20),
-        fusion_candidate_n=raw.get("fusion_candidate_n", 20),
-        final_top_k=raw.get("final_top_k", 5),
+        rrf_k=fusion.get("rrf_k", 60),
+        dense_top_k=retrieval.get("dense_top_k", 20),
+        sparse_top_k=retrieval.get("sparse_top_k", 20),
+        fusion_candidate_n=fusion.get("post_fusion_top_n", 20),
+        final_top_k=rerank.get("final_top_k", 5),
+        final_top_k_by_query_type=raw.get("rerank_by_query_type", {}),
     )
 
 
@@ -63,8 +68,44 @@ def retrieve(
 ) -> list[RerankedHit]:
     config = config or RetrievalConfig()
 
-    dense_hits = dense_search(query, embedder, pc, top_k=config.dense_top_k, filters=filters)
-    sparse_hits = sparse_search(query, bm25, top_k=config.sparse_top_k)
+    allowed_filing_ids: Optional[set[int]] = None
+    if filters and filters.get("cik") and filters.get("fiscal_year"):
+        ids = pg.get_filing_ids(filters["cik"], filters["fiscal_year"])
+        allowed_filing_ids = set(ids)
+        if not allowed_filing_ids:
+            return []  # no ingested filing matches this cik/year at all
+
+    allowed_chunk_ids: Optional[set[str]] = None
+    item_keys_raw = filters.get("item_key") if filters else None
+    item_keys = (
+        item_keys_raw.get("$in") if isinstance(item_keys_raw, dict) else item_keys_raw
+    )
+    if item_keys and allowed_filing_ids is not None:
+        allowed_chunk_ids = pg.get_chunk_ids_by_item_key(allowed_filing_ids, item_keys)
+        if not allowed_chunk_ids:
+            return []  # no chunks match the requested section(s) at all
+
+    dense_hits = dense_search(
+        query, embedder, pc, top_k=config.dense_top_k, filters=filters
+    )
+    sparse_hits = sparse_search(
+        query, bm25, top_k=config.sparse_top_k, filing_ids=allowed_filing_ids
+    )
+
+    # hard backstop: Pinecone's metadata filter is trusted but not blindly
+    if allowed_filing_ids is not None:
+        dense_hits = [h for h in dense_hits if h.filing_id in allowed_filing_ids]
+
+    # section-level backstop: filter both legs down to the allowed
+    # item_key's chunk_ids before fusion, not just filing_id/company.
+    # Pinecone's metadata filter MAY already restrict by item_key if that
+    # field was upserted into vector metadata -- verify this once; this
+    # check is correct and necessary regardless, since BM25 has no
+    # item_key metadata to filter on at all.
+    if allowed_chunk_ids is not None:
+        dense_hits = [h for h in dense_hits if h.chunk_id in allowed_chunk_ids]
+        sparse_hits = [h for h in sparse_hits if h.chunk_id in allowed_chunk_ids]
+
     fused = rrf_fuse(dense_hits, sparse_hits, k=config.rrf_k)
     candidates = fused[: config.fusion_candidate_n]
 
@@ -72,6 +113,18 @@ def retrieve(
         return []
 
     child_records = pg.get_chunks_by_ids([c.chunk_id for c in candidates])
+
+    if allowed_filing_ids is not None:
+        child_records = {
+            cid: rec
+            for cid, rec in child_records.items()
+            if rec.filing_id in allowed_filing_ids
+        }
+    if allowed_chunk_ids is not None:
+        child_records = {
+            cid: rec for cid, rec in child_records.items() if cid in allowed_chunk_ids
+        }
+
     parent_ids = {
         child_records[c.chunk_id].parent_chunk_id
         for c in candidates
@@ -83,7 +136,7 @@ def retrieve(
     for c in candidates:
         child = child_records.get(c.chunk_id)
         if child is None:
-            continue  # vanished between index write and query -- skip not crash
+            continue
         parent = parent_records.get(child.parent_chunk_id)
         parent_text = parent.content if parent is not None else child.content
         rerank_candidates.append(RerankCandidate(c.chunk_id, c.filing_id, parent_text))

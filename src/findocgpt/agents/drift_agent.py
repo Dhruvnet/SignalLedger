@@ -32,7 +32,10 @@ from findocgpt.security.provenance_wrapper import (
     contains_injection_signal,
     wrap_chunks,
 )
+from findocgpt.agents.synthesis import _budget_chunks
+import logging
 
+logger = logging.getLogger(__name__)
 
 @dataclass
 class DriftFinding:
@@ -132,6 +135,9 @@ class DriftAgent:
         current_chunks = [c for c in chunks if c.get("fiscal_year") == current_year]
         prior_data = get_prior_year_filing(state, current_year)
         prior_chunks = prior_data["chunks"] if prior_data else []
+        print(
+            f"[DEBUG] current_year={current_year} chunks={len(current_chunks)} | prior_year={prior_year} chunks={len(prior_chunks)}"
+        )
 
         if not current_chunks or not prior_chunks:
             state["partial_result"] = True
@@ -191,10 +197,22 @@ class DriftAgent:
             )
             return state
 
-        user_prompt = _DRIFT_USER_TEMPLATE.format(
-            current=wrap_chunks(current_chunks),
-            prior=wrap_chunks(prior_chunks),
+        current_chunks_budgeted = _budget_chunks(
+            current_chunks, max_chunks=8, max_chars_per_chunk=1500
         )
+        prior_chunks_budgeted = _budget_chunks(
+            prior_chunks, max_chunks=8, max_chars_per_chunk=1500
+        )
+
+        user_prompt = _DRIFT_USER_TEMPLATE.format(
+            current=wrap_chunks(current_chunks_budgeted),
+            prior=wrap_chunks(prior_chunks_budgeted),
+        )
+        print(
+            f"[DEBUG] after budget: current={len(current_chunks_budgeted)} prior={len(prior_chunks_budgeted)}"
+        )
+        print(f"[DEBUG] current chunk_ids: {[c['chunk_id'] for c in current_chunks]}")
+        print(f"[DEBUG] prior chunk_ids: {[c['chunk_id'] for c in prior_chunks]}")
 
         est_tokens = _estimate_tokens(_DRIFT_SYSTEM_PROMPT) + _estimate_tokens(
             user_prompt
@@ -213,6 +231,21 @@ class DriftAgent:
                 state,
                 "drift_agent",
                 "drift_agent",
+                user_prompt[:200],
+                f"{len(passing)} passed / {len(flagged)} flagged of {len(findings)} findings",
+            )
+            log_trace(
+                state,
+                "drift_agent",
+                "drift_agent",
+                "evidence_sizing",
+                f"current_chunks={len(current_chunks)} prior_chunks={len(prior_chunks)} "
+                f"budgeted_current={len(current_chunks_budgeted)} budgeted_prior={len(prior_chunks_budgeted)}",
+            )
+            log_trace(
+                state,
+                "drift_agent",
+                "drift_agent",
                 "token_budget",
                 f"OVER: {est_tokens_with_output}",
             )
@@ -221,6 +254,7 @@ class DriftAgent:
         raw = self._call_llm(_DRIFT_SYSTEM_PROMPT, user_prompt)
 
         state["_debug_raw_llm_output"] = raw
+        print(f"[DEBUG] raw LLM output:\n{raw}\n[END DEBUG]")
 
         # Fail clearly if the provider returned no usable content.
         if not raw or not raw.strip():
@@ -310,8 +344,15 @@ class DriftAgent:
                 claims, get_chunk_text=chunk_text_by_id.get, checker=self._entailment
             )
 
-            current_year_full_text = "\n\n".join(c["text"] for c in current_chunks)
-            prior_year_full_text = "\n\n".join(c["text"] for c in prior_chunks)
+            current_full_budgeted = _budget_chunks(current_chunks, max_chunks=6, max_chars_per_chunk=2000)
+            prior_full_budgeted = _budget_chunks(prior_chunks, max_chunks=6, max_chars_per_chunk=2000)
+
+            current_year_full_text = "\n\n".join(c["text"] for c in current_full_budgeted)
+            prior_year_full_text = "\n\n".join(c["text"] for c in prior_full_budgeted)
+            
+            comparison_prompt_tokens = _estimate_tokens(current_year_full_text) + _estimate_tokens(prior_year_full_text)
+            if comparison_prompt_tokens > 7000:
+                logger.warning(f"[drift_agent] comparison check text still large: {comparison_prompt_tokens} tokens")
 
             for claim_id, cited_id, compared_id, claim_text in comparison_claims:
                 item = raw_by_claim_id[claim_id]

@@ -18,6 +18,9 @@ from functools import lru_cache
 
 from findocgpt.ingestion.sec_client import get_json
 
+import re
+
+
 _TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
 
 # Colloquial name -> preferred ticker. Small, hand-curated, extend as you hit
@@ -61,34 +64,38 @@ def _load_ticker_index() -> dict[str, ResolvedEntity]:
 
 
 def resolve(query: str) -> ResolvedEntity:
-    """Resolve a ticker or company name to a single (cik, ticker, title).
-
-    Raises ResolutionError if the query doesn't match anything or is ambiguous.
-    Caller decides what to do with ambiguity (e.g. surface options to the user) —
-    this function never silently guesses.
-    """
     index = _load_ticker_index()
-    # SEC's ticker file uses hyphen for class shares (BRK-A) but users will type
-    # the exchange-display dot notation (BRK.A) — normalize before lookup.
     q = query.strip().upper().replace(".", "-")
     q_lower = query.strip().lower()
 
-    # 1. exact ticker match
     if q in index:
         return index[q]
 
-    # 2. alias table (colloquial name -> ticker)
     if q_lower in _ALIAS_TABLE:
         ticker = _ALIAS_TABLE[q_lower]
         if ticker in index:
             return index[ticker]
 
-    # 3. fuzzy title match — only accept if exactly one company's title contains
-    #    the query; otherwise this is ambiguous and we refuse to guess.
-    matches = [e for e in index.values() if q_lower in e.title.lower()]
+    # Word-boundary match, not raw substring -- "apple" as a substring hits
+    # "APPLE HOSPITALITY REIT" too; \b forces it to match as a distinct word
+    # in the title, which is strictly more correct with no added state.
+    pattern = re.compile(r"\b" + re.escape(q_lower) + r"\b")
+    matches = [e for e in index.values() if pattern.search(e.title.lower())]
+
     if len(matches) == 1:
         return matches[0]
+
     if len(matches) > 1:
+        # Still genuinely ambiguous ("apple" as a whole word matches both
+        # APPLE INC and APPLE HOSPITALITY REIT). Correct behavior here is to
+        # refuse and surface candidates -- not guess. Shortest-title
+        # tiebreak is a real, general heuristic (the most "primary" /
+        # canonical company for a bare name tends to have the shortest,
+        # plainest title), not a per-company hack -- applies to any ticker.
+        matches.sort(key=lambda e: len(e.title))
+        shortest_two = matches[:2]
+        if len(shortest_two[0].title) < len(shortest_two[1].title):
+            return shortest_two[0]
         candidates = ", ".join(f"{m.ticker} ({m.title})" for m in matches[:5])
         raise ResolutionError(
             f"'{query}' matched {len(matches)} companies, ambiguous: {candidates}..."

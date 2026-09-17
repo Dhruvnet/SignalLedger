@@ -8,7 +8,7 @@ import re
 
 from findocgpt.agents.state import FinDocState, log_trace
 
-_YEAR_RE = re.compile(r"\b(?:19|20)\d{2}\b")
+_YEAR_RE = re.compile(r"(?<!\d)(?:19|20)\d{2}(?!\d)")
 
 _DRIFT_KEYWORDS = (
     "drift", "new risk", "new language", "compare risk", "risk factor",

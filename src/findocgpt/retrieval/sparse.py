@@ -5,10 +5,17 @@ Sparse (BM25) leg. BM25Store only persists tokenized text (Batch 5
 docstring) -- actual rank_bm25.BM25Okapi index built here, in memory.
 
 Requires BM25Store.get_all_chunks() -> list[row] w/ .chunk_id, .filing_id,
-.tokens (list[str]). Does not exist yet -- add it (patch below).
+.tokens (list[str]).
 
 Index cached, rebuilt only when store's row count changes. Fine at
 portfolio scale; flag before real corpus growth.
+
+filing_ids filter added: previously this leg ignored company/year scoping
+entirely while dense_search respected it, so RRF fusion could pull in
+sparse hits from any company/year in the corpus regardless of what was
+asked. Filtering is applied post-score (not by rebuilding a scoped index
+per query) so the cached BM25Okapi index stays intact and latency doesn't
+regress.
 """
 
 from __future__ import annotations
@@ -40,16 +47,31 @@ class BM25Index:
         self._chunk_ids = chunk_ids
         self._filing_ids = filing_ids
 
-    def search(self, query: str, top_k: int) -> list[RetrievalHit]:
+    def search(
+        self,
+        query: str,
+        top_k: int,
+        filing_ids: Optional[set[int]] = None,
+    ) -> list[RetrievalHit]:
         if self._bm25 is None:
             return []
         scores = self._bm25.get_scores(_tokenize(query))
-        ranked = sorted(range(len(scores)), key=lambda i: scores[i], reverse=True)[:top_k]
-        return [
-            RetrievalHit(self._chunk_ids[i], self._filing_ids[i], float(scores[i]), "sparse")
-            for i in ranked
-            if scores[i] > 0
-        ]
+        ranked = sorted(range(len(scores)), key=lambda i: scores[i], reverse=True)
+
+        hits: list[RetrievalHit] = []
+        for i in ranked:
+            if scores[i] <= 0:
+                # scores are sorted descending -- once we hit a non-positive
+                # score nothing further in `ranked` can qualify either
+                break
+            if filing_ids is not None and self._filing_ids[i] not in filing_ids:
+                continue
+            hits.append(
+                RetrievalHit(self._chunk_ids[i], self._filing_ids[i], float(scores[i]), "sparse")
+            )
+            if len(hits) >= top_k:
+                break
+        return hits
 
 
 _cached_index: Optional[BM25Index] = None
@@ -74,5 +96,10 @@ def build_bm25_index(bm25: BM25Store, force_rebuild: bool = False) -> BM25Index:
     return _cached_index
 
 
-def sparse_search(query: str, bm25: BM25Store, top_k: int = 20) -> list[RetrievalHit]:
-    return build_bm25_index(bm25).search(query, top_k)
+def sparse_search(
+    query: str,
+    bm25: BM25Store,
+    top_k: int = 20,
+    filing_ids: Optional[set[int]] = None,
+) -> list[RetrievalHit]:
+    return build_bm25_index(bm25).search(query, top_k, filing_ids=filing_ids)
