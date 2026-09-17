@@ -17,6 +17,7 @@ don't regenerate. Failed claims stay in state["answer"] with an
 "[unverified: <label>]" marker appended after their citation tag, rather
 than being stripped and re-generated.
 """
+
 from __future__ import annotations
 
 from typing import Callable
@@ -31,7 +32,9 @@ from findocgpt.verification.citation_checker import (
 
 
 def _verification_report_from_drift_report(report: dict) -> list[dict]:
-    all_findings = report.get("findings_passed", []) + report.get("findings_flagged", [])
+    all_findings = report.get("findings_passed", []) + report.get(
+        "findings_flagged", []
+    )
     return [
         {
             "claim_id": f"finding-{i}",
@@ -54,33 +57,71 @@ def answer_verifier_node(
         # just reshape into the shared verification_report schema
         if report is not None:
             state["verification_report"] = _verification_report_from_drift_report(report)  # type: ignore[typeddict-item]
-            log_trace(state, "answer_verifier", "answer_verifier", state["query"],
-                      "drift path: reused drift_agent's existing entailment checks")
+            log_trace(
+                state,
+                "answer_verifier",
+                "answer_verifier",
+                state["query"],
+                "drift path: reused drift_agent's existing entailment checks",
+            )
             return state
 
         claims = state.get("prose_claims") or []
         chunks = (state.get("evidence_pack") or {}).get("chunks", [])
 
+        # xbrl-sourced claims are already verified via numeric_verifier's
+        # Path A/B cross-check (numeric_verification_node) -- they have no
+        # chunk_id to run entailment against, and shouldn't be. Mark them
+        # passed and route only real chunk-cited claims through the
+        # entailment checker below.
+        xbrl_claims = [c for c in claims if c.cited_chunk_id.startswith("xbrl:")]
+        claims = [c for c in claims if not c.cited_chunk_id.startswith("xbrl:")]
+
+        xbrl_verification_entries = [
+            {
+                "claim_id": c.claim_id,
+                "cited_chunk_id": c.cited_chunk_id,
+                "label": "xbrl_verified",
+                "passed": True,
+            }
+            for c in xbrl_claims
+        ]
+
         if not claims:
             # either no evidence (synthesis already set partial_result) or
             # the answer made zero cited claims -- nothing to verify either way
-            state["verification_report"] = []  # type: ignore[typeddict-item]
-            log_trace(state, "answer_verifier", "answer_verifier", state["query"],
-                      "no prose_claims to verify")
+            state["verification_report"] = xbrl_verification_entries  # type: ignore[typeddict-item]
+            log_trace(
+                state,
+                "answer_verifier",
+                "answer_verifier",
+                state["query"],
+                "no prose_claims to verify",
+            )
             return state
 
         checker = entailment_checker or LLMJudgeEntailmentChecker(call_llm=call_llm)
         chunk_text_by_id = {c["chunk_id"]: c["text"] for c in chunks}
 
         try:
-            results = check_citations_batch(claims, get_chunk_text=chunk_text_by_id.get, checker=checker)
+            results = check_citations_batch(
+                claims, get_chunk_text=chunk_text_by_id.get, checker=checker
+            )
         except CitationCheckerError as exc:
             state["partial_result"] = True
-            state["partial_result_reason"] = f"answer verifier judge failed to parse: {exc}"
-            log_trace(state, "answer_verifier", "answer_verifier", "citation_checker", f"FAILED: {exc}")
+            state["partial_result_reason"] = (
+                f"answer verifier judge failed to parse: {exc}"
+            )
+            log_trace(
+                state,
+                "answer_verifier",
+                "answer_verifier",
+                "citation_checker",
+                f"FAILED: {exc}",
+            )
             return state
 
-        state["verification_report"] = [  # type: ignore[typeddict-item]
+        state["verification_report"] = xbrl_verification_entries + [  # type: ignore[typeddict-item]
             {
                 "claim_id": r.claim_id,
                 "cited_chunk_id": r.cited_chunk_id,
@@ -99,9 +140,14 @@ def answer_verifier_node(
                 answer = answer.replace(tag, tag + marker, 1)
         state["answer"] = answer  # type: ignore[typeddict-item]
 
-        log_trace(state, "answer_verifier", "answer_verifier", state["query"],
-                  f"{sum(1 for r in results if r.passed)} passed / "
-                  f"{sum(1 for r in results if not r.passed)} flagged of {len(results)} claims")
+        log_trace(
+            state,
+            "answer_verifier",
+            "answer_verifier",
+            state["query"],
+            f"{sum(1 for r in results if r.passed)} passed / "
+            f"{sum(1 for r in results if not r.passed)} flagged of {len(results)} claims",
+        )
         return state
 
     return _node

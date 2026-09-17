@@ -140,5 +140,25 @@ def retrieve(
         parent = parent_records.get(child.parent_chunk_id)
         parent_text = parent.content if parent is not None else child.content
         rerank_candidates.append(RerankCandidate(c.chunk_id, c.filing_id, parent_text))
+        
+        # Dedup by parent: multiple sibling children of the same parent chunk
+        # expand to IDENTICAL text (retriever always uses parent_text for
+        # reranking/synthesis, see above) -- letting 2-3 siblings all survive
+        # into top-5 wastes evidence slots on duplicate content instead of
+        # diverse chunks. Confirmed live: a commercial-paper query got 3/5
+        # slots burned on one parent's text, crowding out the actual relevant
+        # section (balance-sheet commercial paper line item never surfaced).
+        # Keep only the FIRST (highest-fused-rank) child per parent.
+        seen_parents: set[str] = set()
+        deduped_candidates: list[RerankCandidate] = []
+        for rc in rerank_candidates:
+            parent_id = child_records.get(rc.chunk_id)
+            parent_key = parent_id.parent_chunk_id if parent_id else rc.chunk_id
+            if parent_key in seen_parents:
+                continue
+            seen_parents.add(parent_key)
+            deduped_candidates.append(rc)
 
-    return reranker.rerank(query, rerank_candidates, top_k=config.final_top_k)
+        return reranker.rerank(query, deduped_candidates, top_k=config.final_top_k)
+
+

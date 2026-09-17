@@ -299,3 +299,16 @@ class PostgresStore:
             )
             rows = cur.fetchall()
         return {r["chunk_id"] for r in rows}
+
+    def get_ingested_years(self, cik: str) -> list[int]:
+        """Local-corpus fiscal years for cik. Replaces live SEC EDGAR
+        call in year_resolution.py's no-year-stated default paths
+        (UPDATE.MD §4.10d)."""
+        with self._cursor() as cur:
+            cur.execute(
+                "SELECT DISTINCT fiscal_year FROM ingested_filings WHERE cik = %s "
+                "ORDER BY fiscal_year DESC",
+                (cik,),
+            )
+            rows = cur.fetchall()
+        return [r["fiscal_year"] for r in rows]

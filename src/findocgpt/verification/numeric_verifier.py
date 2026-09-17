@@ -51,6 +51,7 @@ from findocgpt.ingestion.xbrl_client import (
     XBRLFact,
     get_net_income,
     get_revenue,
+    get_interest_income,
 )
 
 
@@ -66,6 +67,7 @@ class VerificationStatus(str, Enum):
 _XBRL_FETCHERS = {
     "revenue": get_revenue,
     "net_income": get_net_income,
+    "interest_income": get_interest_income,
 }
 
 # concept_key -> keywords used to locate the relevant sentence/line in Path A
@@ -74,7 +76,13 @@ _XBRL_FETCHERS = {
 _CONCEPT_KEYWORDS = {
     "revenue": ["revenue", "net sales", "total revenues", "total revenue"],
     "net_income": ["net income", "net loss", "net earnings"],
+    "interest_income": ["interest income"],
 }
+
+# Public alias — query_decomposer.py needs this list to classify which
+# concept a numeric query is asking about, without importing a
+# underscore-prefixed name across the agents/verification boundary.
+NUMERIC_CONCEPT_KEYWORDS = _CONCEPT_KEYWORDS
 
 _SCALE_WORDS = {
     "thousand": 1_000,
@@ -106,9 +114,10 @@ class NumericVerifierError(Exception):
 @dataclass(frozen=True)
 class ExtractedNumber:
     """Path A result: a number found in filing text near a concept keyword."""
-    value: float           # normalized to raw USD
-    raw_text: str          # the exact matched substring, for audit/citation
-    context_snippet: str   # the surrounding line, for a human to sanity-check
+
+    value: float  # normalized to raw USD
+    raw_text: str  # the exact matched substring, for audit/citation
+    context_snippet: str  # the surrounding line, for a human to sanity-check
     source_chunk_id: Optional[str] = None
 
 
@@ -120,7 +129,7 @@ class NumericVerificationResult:
     status: VerificationStatus
     path_a: Optional[ExtractedNumber]
     path_b: Optional[XBRLFact]
-    delta_pct: Optional[float]     # None if either path missing
+    delta_pct: Optional[float]  # None if either path missing
     tolerance_pct: float
     notes: str = ""
 
@@ -210,7 +219,9 @@ def extract_number_near_keywords(
 def _fetch_xbrl_fact(concept: str, cik: str, fiscal_year: int) -> Optional[XBRLFact]:
     fetcher = _XBRL_FETCHERS.get(concept)
     if fetcher is None:
-        return None  # no clean tag chain for this concept — Path B unavailable by design
+        return (
+            None  # no clean tag chain for this concept — Path B unavailable by design
+        )
     try:
         return fetcher(cik, fiscal_year)
     except XBRLDataError:
@@ -240,7 +251,11 @@ def _classify(
             or abs(a - b) <= absolute_tolerance_floor_usd
         )
 
-    status = VerificationStatus.VERIFIED if agree else VerificationStatus.CONFLICTING_EVIDENCE
+    status = (
+        VerificationStatus.VERIFIED
+        if agree
+        else VerificationStatus.CONFLICTING_EVIDENCE
+    )
     return status, delta_pct
 
 
@@ -276,7 +291,11 @@ def verify_numeric_claim(
 
     notes = ""
     if status == VerificationStatus.UNVERIFIED:
-        notes = "path_a missing" if path_a is None else "path_b missing (no XBRL fact resolved)"
+        notes = (
+            "path_a missing"
+            if path_a is None
+            else "path_b missing (no XBRL fact resolved)"
+        )
     elif status == VerificationStatus.INSUFFICIENT_EVIDENCE:
         notes = "neither path found a value"
 

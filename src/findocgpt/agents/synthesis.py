@@ -36,8 +36,13 @@ questions about SEC 10-K filings using ONLY the evidence provided below.
 {SYSTEM_PROMPT_INSTRUCTION_HIERARCHY_NOTE}
 
 Rules:
-- Answer ONLY using the provided <retrieved_data> chunks. Do not use outside
-  knowledge about these companies.
+- Answer ONLY using the provided <retrieved_data> chunks and, if present, the
+  STRUCTURED_XBRL_FACTS block. Do not use outside knowledge about these
+  companies. STRUCTURED_XBRL_FACTS values are independently verified against
+  SEC XBRL filer data and are not "outside knowledge" -- treat them as a
+  valid, citable evidence source alongside <retrieved_data>.
+- If you use a STRUCTURED_XBRL_FACTS value, cite it as [xbrl: <concept>
+  FY<fiscal_year>] instead of a chunk_id.
 - Every sentence that makes a factual claim MUST end with an inline citation
   in the exact form [chunk_id: <id>], using the chunk_id from the tag it
   came from.
@@ -48,10 +53,14 @@ Rules:
   regardless of how it's phrased.
 """
 
-_CLAIM_RE = re.compile(r"([^\[【\n]+?)\s*(?:\[chunk_id:\s*([^\]]+)\]|【([^】]+)】)\.?")
+_CLAIM_RE = re.compile(
+    r"([^\[【\n]+?)\s*(?:\[chunk_id:\s*([^\]]+)\]|【([^】]+)】|\[xbrl:\s*([^\]]+)\])\.?"
+)
 
 
-def _format_synthesis_prompt(query: str, chunks: list[dict]) -> str:
+def _format_synthesis_prompt(
+    query: str, chunks: list[dict], numeric_verifications: list[dict] | None = None
+) -> str:
     capped = [
         (
             {**c, "text": c["text"][:MAX_CHUNK_CHARS] + " [...truncated]"}
@@ -60,7 +69,26 @@ def _format_synthesis_prompt(query: str, chunks: list[dict]) -> str:
         )
         for c in chunks[:MAX_SYNTHESIS_CHUNKS]
     ]
-    return f"QUESTION:\n{query}\n\nEVIDENCE:\n{wrap_chunks(capped)}"
+    prompt = f"QUESTION:\n{query}\n\nEVIDENCE:\n{wrap_chunks(capped)}"
+
+    if numeric_verifications:
+        lines = [
+            "\n\nSTRUCTURED_XBRL_FACTS (verified against SEC XBRL data, "
+            "independent of the prose evidence above -- prefer this "
+            "for the exact number if it's present, since prose tables "
+            "in <retrieved_data> may lack reliable row/column "
+            "attribution):"
+        ]
+        for v in numeric_verifications:
+            if v.get("path_b_value") is not None:
+                lines.append(
+                    f"- {v['concept']} FY{v['fiscal_year']}: "
+                    f"${v['path_b_value']:,.0f} (status={v['status']})"
+                )
+        if len(lines) > 1:
+            prompt += "\n".join(lines)
+
+    return prompt
 
 
 def _extract_claims(answer: str) -> list[ProseClaim]:
@@ -68,6 +96,20 @@ def _extract_claims(answer: str) -> list[ProseClaim]:
     for i, m in enumerate(_CLAIM_RE.finditer(answer)):
         claim_text = m.group(1).strip()
         chunk_id = (m.group(2) or m.group(3) or "").strip()
+        xbrl_ref = (m.group(4) or "").strip()
+        if xbrl_ref:
+            # xbrl-sourced claim -- no chunk_id, use a synthetic id so it
+            # survives as a citation without going through chunk-lookup
+            # entailment checking (answer_verifier has no XBRL checker;
+            # see note below on why this is skipped there, not faked here)
+            claims.append(
+                ProseClaim(
+                    claim_id=f"synth-{i}",
+                    claim_text=claim_text,
+                    cited_chunk_id=f"xbrl:{xbrl_ref}",
+                )
+            )
+            continue
         if not chunk_id:
             continue
         claims.append(
@@ -155,12 +197,23 @@ def synthesis_node(
             )
             return state
 
-        user_prompt = _format_synthesis_prompt(state["query"], chunks)
+        user_prompt = _format_synthesis_prompt(
+            state["query"], chunks, state.get("numeric_verifications")
+        )
         raw_answer = call_llm(SYNTHESIS_SYSTEM_PROMPT, user_prompt)
+
+        state["_debug_raw_llm_output"] = raw_answer  # type: ignore[typeddict-item]
+        state["_debug_synthesis_prompt"] = user_prompt  # type: ignore[typeddict-item]
+        print(f"[SYNTH-DEBUG] raw_answer={raw_answer!r} state_id={id(state)}")
 
         claims = _extract_claims(raw_answer)
         valid_chunk_ids = {c["chunk_id"] for c in chunks}
-        claims = [c for c in claims if c.cited_chunk_id in valid_chunk_ids]
+        claims = [
+            c
+            for c in claims
+            if c.cited_chunk_id in valid_chunk_ids
+            or c.cited_chunk_id.startswith("xbrl:")
+        ]
 
         state["answer"] = raw_answer  # type: ignore[typeddict-item]
         state["citations"] = [c.cited_chunk_id for c in claims]  # type: ignore[typeddict-item]

@@ -56,6 +56,13 @@ NET_INCOME_TAG_FALLBACKS = [
     "ProfitLoss",
 ]
 
+INTEREST_INCOME_TAG_FALLBACKS = [
+    "InvestmentIncomeInterest",
+    "InterestIncomeOther",
+    "InterestAndOtherIncome",
+    "InterestIncomeExpenseNet",
+]
+
 _DEFAULT_FORMS = ("10-K", "10-K/A")
 
 
@@ -243,3 +250,6 @@ def get_revenue(cik: str, fiscal_year: int, forms: tuple[str, ...] = _DEFAULT_FO
 
 def get_net_income(cik: str, fiscal_year: int, forms: tuple[str, ...] = _DEFAULT_FORMS) -> XBRLFact:
     return _get_with_fallback(cik, fiscal_year, NET_INCOME_TAG_FALLBACKS, forms)
+
+def get_interest_income(cik: str, fiscal_year: int, forms: tuple[str, ...] = _DEFAULT_FORMS) -> XBRLFact:
+    return _get_with_fallback(cik, fiscal_year, INTEREST_INCOME_TAG_FALLBACKS, forms)

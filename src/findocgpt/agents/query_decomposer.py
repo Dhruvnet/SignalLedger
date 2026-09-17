@@ -2,21 +2,35 @@
 into sub-queries, extracts candidate fiscal years from free text.
 DESIGN.md section 4 -- runs parallel to entity/year resolution, no data tools.
 """
+
 from __future__ import annotations
 
 import re
-
+from findocgpt.verification.numeric_verifier import NUMERIC_CONCEPT_KEYWORDS
 from findocgpt.agents.state import FinDocState, log_trace
 
 _YEAR_RE = re.compile(r"(?<!\d)(?:19|20)\d{2}(?!\d)")
 
 _DRIFT_KEYWORDS = (
-    "drift", "new risk", "new language", "compare risk", "risk factor",
-    "cybersecurity disclosure", "going concern", "year over year", "yoy",
+    "drift",
+    "new risk",
+    "new language",
+    "compare risk",
+    "risk factor",
+    "cybersecurity disclosure",
+    "going concern",
+    "year over year",
+    "yoy",
 )
 _NUMERIC_KEYWORDS = (
-    "revenue", "net income", "eps", "how much", "figure", "dollar amount",
-    "expense", "cash flow",
+    "revenue",
+    "net income",
+    "eps",
+    "how much",
+    "figure",
+    "dollar amount",
+    "expense",
+    "cash flow",
 )
 _RISK_TOPIC_TERMS = ("risk", "cybersecurity", "disclosure", "legal language")
 _CHANGE_TERMS = ("chang", "differ", "compare", "drift", "removed", "added", "since")
@@ -26,7 +40,9 @@ def _classify(query: str) -> str:
     q = query.lower()
     if any(k in q for k in _DRIFT_KEYWORDS):
         return "drift"
-    if any(rt in q for rt in _RISK_TOPIC_TERMS) and any(ct in q for ct in _CHANGE_TERMS):
+    if any(rt in q for rt in _RISK_TOPIC_TERMS) and any(
+        ct in q for ct in _CHANGE_TERMS
+    ):
         return "drift"
     if any(k in q for k in _NUMERIC_KEYWORDS):
         return "numeric"
@@ -35,6 +51,19 @@ def _classify(query: str) -> str:
 
 def _extract_years(query: str) -> list[int]:
     return sorted({int(m) for m in _YEAR_RE.findall(query)})
+
+
+def _classify_concept(query: str) -> str | None:
+    """First matching concept wins — dict insertion order (revenue,
+    net_income, interest_income). UNTESTED against a query that
+    legitimately mentions two concepts at once (e.g. "revenue and net
+    income") — will silently pick revenue. Flag if that case matters;
+    not disambiguated here."""
+    q = query.lower()
+    for concept, keywords in NUMERIC_CONCEPT_KEYWORDS.items():
+        if any(kw in q for kw in keywords):
+            return concept
+    return None
 
 
 def _decompose_drift(query: str, years: list[int]) -> list[str]:
@@ -66,6 +95,7 @@ def query_decomposer_node(state: FinDocState) -> FinDocState:
     query = state["query"]
     query_type = _classify(query)
     years = _extract_years(query)
+    concept = _classify_concept(query) if query_type == "numeric" else None
 
     if query_type == "drift":
         sub_queries = _decompose_drift(query, years)
@@ -74,9 +104,15 @@ def query_decomposer_node(state: FinDocState) -> FinDocState:
 
     state["query_type"] = query_type  # type: ignore[typeddict-item]
     state["sub_queries"] = sub_queries
+    state["numeric_concept"] = concept  # type: ignore[typeddict-item]
     if years:
         state["resolved_years"] = years
 
-    log_trace(state, "query_decomposer", "query_decomposer", query,
-              f"type={query_type} sub_queries={len(sub_queries)} years={years}")
+    log_trace(
+        state,
+        "query_decomposer",
+        "query_decomposer",
+        query,
+        f"type={query_type} sub_queries={len(sub_queries)} years={years} concept={concept}",
+    )
     return state

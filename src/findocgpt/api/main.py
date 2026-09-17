@@ -194,7 +194,7 @@ def research(body: ResearchRequest) -> Any:
         logger.exception("run_query raised an unexpected exception")
         raise HTTPException(status_code=500, detail=f"internal error: {exc}") from exc
 
-    return ResearchResponse(
+    response = ResearchResponse(
         answer=state.get("answer"),
         citations=state.get("citations") or [],
         verification=state.get("verification_report") or [],
@@ -207,6 +207,7 @@ def research(body: ResearchRequest) -> Any:
             **response.model_dump(),
             "_debug": {
                 "raw_llm_output": state.get("_debug_raw_llm_output"),
+                "synthesis_prompt": state.get("_debug_synthesis_prompt"),
                 "agent_trace": state.get("agent_trace"),
             },
         }

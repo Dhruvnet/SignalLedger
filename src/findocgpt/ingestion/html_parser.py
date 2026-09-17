@@ -157,11 +157,48 @@ class ParsedFiling:
 def _normalize_item_key(number: str, letter: Optional[str]) -> str:
     return f"{number}{(letter or '').upper()}"
 
+def _serialize_tables(soup: BeautifulSoup) -> None:
+    """Pre-pass before _html_to_lines' block-tag line-breaking: flatten
+    each <table> into one line per <tr>, cells joined by ' | ', so a row
+    like 'Interest income | $1,066 | $297 | $56' survives as one logical
+    line instead of fragmenting into 7+ disconnected single-token lines
+    (UPDATE.MD §4.11 — Tesla FY2023 interest income unattributable to any
+    year once flattened). Runs BEFORE _BLOCK_TAGS insert_before/after, so
+    by the time that pass sees the table, the whole thing is already one
+    text blob per row and never gets re-split at td/tr boundaries.
+
+    Known limits, stated not hidden: merged cells (colspan/rowspan) are
+    NOT re-expanded — a spanned cell serializes once, at its own position,
+    so downstream column alignment across such rows is not guaranteed.
+    Nested tables: inner table's own rows serialize first (bottom-up via
+    find_all order reversed below), so they appear as flattened text
+    inside their parent <td> rather than misparsed as sibling rows.
+    Multi-row headers (two <tr> of <th> before data rows) are NOT merged
+    into one header line — each stays its own line; synthesis still sees
+    both, just not pre-joined. Good enough for single-header-row tables,
+    which covers the observed case; flag if a multi-header 10-K table
+    still fails after this fix."""
+    # reversed: process innermost tables first, so nested table text is
+    # already flattened by the time an outer table's row is serialized
+    for table in reversed(soup.find_all("table")):
+        row_lines = []
+        for tr in table.find_all("tr", recursive=False) or table.find_all("tr"):
+            cells = tr.find_all(["td", "th"], recursive=False) or tr.find_all(["td", "th"])
+            cell_texts = [c.get_text(separator=" ", strip=True) for c in cells]
+            cell_texts = [t for t in cell_texts if t]
+            if cell_texts:
+                row_lines.append(" | ".join(cell_texts))
+        table.replace_with("\n" + "\n".join(row_lines) + "\n")
+
 
 def _html_to_lines(html: str) -> list[str]:
     soup = BeautifulSoup(html, "html.parser")
     for tag in soup(["script", "style", "head"]):
         tag.decompose()
+        
+    _serialize_tables(soup)   # table's own <tr>/<td> get caught by the 
+                              # generic block-boundary \n insertion first
+                              # and rows fragment same as before this fix
 
     # Insert explicit line breaks ONLY at block-level boundaries. Inline
     # tags (span, b, i, font, a, sup, sub, ...) get no separator inserted,

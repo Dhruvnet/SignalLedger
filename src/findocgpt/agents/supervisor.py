@@ -18,12 +18,13 @@ from findocgpt.agents.state import FinDocState, new_state
 from findocgpt.agents.synthesis import synthesis_node
 from findocgpt.agents.answer_verifier import answer_verifier_node
 from findocgpt.agents.tool_bindings import get_tools_for_agent
-from findocgpt.agents.year_resolution import year_resolution_node
+from findocgpt.agents.year_resolution import make_year_resolution_node
 from findocgpt.retrieval.retriever import (
     RetrievalConfig,
     load_retrieval_config,
     retrieve,
 )
+from findocgpt.agents.numeric_verification import numeric_verification_node
 from findocgpt.verification.citation_checker import EntailmentChecker
 from concurrent.futures import ThreadPoolExecutor
 import dataclasses
@@ -199,7 +200,9 @@ def build_graph(
         "query_decomposer", _timed("query_decomposer", query_decomposer_node)
     )
     graph.add_node("resolution_failed", _resolution_failed_node)
-    graph.add_node("year_resolution", _timed("year_resolution", year_resolution_node))
+    graph.add_node(
+        "year_resolution", _timed("year_resolution", make_year_resolution_node(pg))
+    )
     graph.add_node("retrieval", _timed("retrieval", retrieval_node))
     graph.add_node("drift_agent", _timed("drift_agent", drift_agent.run))
     graph.add_node("synthesis", _timed("synthesis", synthesis_node(call_llm)))
@@ -224,13 +227,19 @@ def build_graph(
         _route_after_year_resolution,
         {"end": END, "retrieval": "retrieval"},
     )
+    graph.add_node(
+        "numeric_verification",
+        _timed("numeric_verification", numeric_verification_node),
+    )
 
-    def _route_after_retrieval(state: FinDocState) -> str:
+    graph.add_edge("retrieval", "numeric_verification")
+
+    def _route_after_numeric_verification(state: FinDocState) -> str:
         return "drift_agent" if state.get("query_type") == "drift" else "synthesis"
 
     graph.add_conditional_edges(
-        "retrieval",
-        _route_after_retrieval,
+        "numeric_verification",
+        _route_after_numeric_verification,
         {"drift_agent": "drift_agent", "synthesis": "synthesis"},
     )
     graph.add_edge("drift_agent", "synthesis")

@@ -26,6 +26,8 @@ class FinDocState(TypedDict, total=False):
 
     query_type: Literal["drift", "numeric", "general"]
     sub_queries: list[str]
+    
+    numeric_concept: str | None
 
     evidence_pack: dict[str, Any] | None
     numeric_verifications: list[dict[str, Any]]
@@ -43,6 +45,9 @@ class FinDocState(TypedDict, total=False):
 
     partial_result: bool
     partial_result_reason: str | None
+    
+    _debug_raw_llm_output: str | None
+    _debug_synthesis_prompt: str | None
 
 
 def new_state(query: str) -> FinDocState:
@@ -54,6 +59,7 @@ def new_state(query: str) -> FinDocState:
         resolution_error=None,
         query_type="general",
         sub_queries=[],
+        numeric_concept=None,
         evidence_pack=None,
         numeric_verifications=[],
         citation_checks=[],
