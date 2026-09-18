@@ -149,16 +149,16 @@ def retrieve(
         # slots burned on one parent's text, crowding out the actual relevant
         # section (balance-sheet commercial paper line item never surfaced).
         # Keep only the FIRST (highest-fused-rank) child per parent.
-        seen_parents: set[str] = set()
-        deduped_candidates: list[RerankCandidate] = []
-        for rc in rerank_candidates:
-            parent_id = child_records.get(rc.chunk_id)
-            parent_key = parent_id.parent_chunk_id if parent_id else rc.chunk_id
-            if parent_key in seen_parents:
-                continue
-            seen_parents.add(parent_key)
-            deduped_candidates.append(rc)
+    seen_parents: set[str] = set()
+    deduped_candidates: list[RerankCandidate] = []
+    for rc in rerank_candidates:
+        parent_id = child_records.get(rc.chunk_id)
+        parent_key = parent_id.parent_chunk_id if parent_id else rc.chunk_id
+        if parent_key in seen_parents:
+            continue
+        seen_parents.add(parent_key)
+        deduped_candidates.append(rc)
 
-        return reranker.rerank(query, deduped_candidates, top_k=config.final_top_k)
+    return reranker.rerank(query, deduped_candidates, top_k=config.final_top_k)
 
 

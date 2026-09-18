@@ -18,11 +18,6 @@ using query_type to decide the required count (drift=2, else=1).
 from __future__ import annotations
 
 from findocgpt.agents.state import FinDocState, log_trace
-from findocgpt.ingestion.fiscal_year_matcher import (
-    NoMatchingFilingError,
-    match_fiscal_year,
-)
-
 
 def make_year_resolution_node(pg):
     def year_resolution_node(state: FinDocState) -> FinDocState:
@@ -38,12 +33,15 @@ def make_year_resolution_node(pg):
         errors: list[str] = []
 
         if requested_years:
+            ingested = set(pg.get_ingested_years(cik))
             for y in requested_years:
-                try:
-                    match_fiscal_year(cik, y)
+                if y in ingested:
                     confirmed.append(y)
-                except NoMatchingFilingError as exc:
-                    errors.append(str(exc))
+                else:
+                    errors.append(
+                        f"FY{y} not ingested for cik={cik} "
+                        f"(POST /ingest with company_query + fiscal_year={y} first)"
+                    )
             log_trace(
                 state,
                 "year_resolution",

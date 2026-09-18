@@ -52,6 +52,7 @@ from findocgpt.ingestion.xbrl_client import (
     get_net_income,
     get_revenue,
     get_interest_income,
+    get_interest_capitalized
 )
 
 
@@ -68,6 +69,7 @@ _XBRL_FETCHERS = {
     "revenue": get_revenue,
     "net_income": get_net_income,
     "interest_income": get_interest_income,
+    "interest_capitalized": get_interest_capitalized,
 }
 
 # concept_key -> keywords used to locate the relevant sentence/line in Path A
@@ -77,6 +79,7 @@ _CONCEPT_KEYWORDS = {
     "revenue": ["revenue", "net sales", "total revenues", "total revenue"],
     "net_income": ["net income", "net loss", "net earnings"],
     "interest_income": ["interest income"],
+    "interest_capitalized": ["interest capitalized", "capitalized interest"],
 }
 
 # Public alias — query_decomposer.py needs this list to classify which

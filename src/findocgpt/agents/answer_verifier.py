@@ -135,9 +135,24 @@ def answer_verifier_node(
         answer = state.get("answer") or ""
         for claim, result in zip(claims, results):
             if not result.passed:
-                tag = f"[chunk_id: {claim.cited_chunk_id}]"
                 marker = f" [unverified: {result.label.value}]"
-                answer = answer.replace(tag, tag + marker, 1)
+                # Don't rebuild the citation tag string -- synthesis may have
+                # emitted either bracket style (ASCII "[chunk_id: X]" or CJK
+                # "【X】", see synthesis.py's dual _CLAIM_RE branches / bug e).
+                # Match on the raw chunk_id itself, whichever wrapper it's in.
+                cid = claim.cited_chunk_id
+                idx = answer.find(cid)
+                if idx != -1:
+                    # insert marker after the closing bracket that follows cid
+                    close = answer.find("]", idx)
+                    close_cjk = answer.find("】", idx)
+                    candidates = [c for c in (close, close_cjk) if c != -1]
+                    insert_at = min(candidates) + 1 if candidates else idx + len(cid)
+                    answer = answer[:insert_at] + marker + answer[insert_at:]
+                else:
+                    # citation tag not found verbatim at all -- still surface
+                    # the failure instead of silently shipping unflagged
+                    answer += marker
         state["answer"] = answer  # type: ignore[typeddict-item]
 
         log_trace(

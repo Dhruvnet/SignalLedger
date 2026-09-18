@@ -45,7 +45,7 @@ import re
 from contextlib import asynccontextmanager
 from typing import Any, Optional
 
-from fastapi import FastAPI, HTTPException
+from fastapi import BackgroundTasks, FastAPI, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
@@ -57,6 +57,14 @@ from findocgpt.storage.bm25_store import BM25Store, BM25StoreError
 from findocgpt.storage.pinecone_store import PineconeStore, PineconeStoreError
 from findocgpt.storage.postgres_store import PostgresStore, PostgresStoreError
 from findocgpt.verification.citation_checker import LLMJudgeEntailmentChecker
+from findocgpt.ingestion.cik_resolver import ResolutionError
+from findocgpt.ingestion.cik_resolver import resolve as resolve_cik
+from findocgpt.ingestion.fiscal_year_matcher import (
+    NoMatchingFilingError,
+    match_fiscal_year,
+)
+from findocgpt.ingestion.ingestion_pipeline import ingest_filing
+from findocgpt.ingestion.sec_client import SECClientError
 
 logger = logging.getLogger(__name__)
 logging.basicConfig(
@@ -112,9 +120,50 @@ class ResearchResponse(BaseModel):
     partial_result_reason: Optional[str] = None
 
 
+class IngestRequest(BaseModel):
+    company_query: str = Field(..., min_length=1)
+    fiscal_year: int = Field(
+        ..., gt=1993, lt=2100
+    )  # SEC EDGAR full-text history starts ~1994; block garbage input before it reaches a live HTTP call
+
+
+class IngestResponse(BaseModel):
+    filing_id: int
+    cik: str
+    ticker: str
+    fiscal_year: int
+    status: str  # "complete" | "partial" | "failed" | "skipped"
+    chunk_count: int
+    error: Optional[str] = None
+
+
+class ResearchResponse(BaseModel):
+    answer: Optional[str] = None
+    citations: list[str] = Field(default_factory=list)
+    verification: list[VerificationItem] = Field(default_factory=list)
+    partial_result: bool = False
+    partial_result_reason: Optional[str] = None
+
+
 # --------------------------------------------------------------------------
 # Lifespan: construct every heavy dependency ONCE, store on app.state
 # --------------------------------------------------------------------------
+
+
+class IngestRequest(BaseModel):
+    company_query: str = Field(..., min_length=1)
+    fiscal_year: int = Field(..., gt=1993, lt=2100)
+
+
+class IngestAcceptedResponse(BaseModel):
+    filing_id: int
+    cik: str
+    ticker: str
+    fiscal_year: int
+    status: str
+    message: str
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("startup: constructing embedder, stores, reranker, LLM client")
@@ -209,10 +258,98 @@ def research(body: ResearchRequest) -> Any:
                 "raw_llm_output": state.get("_debug_raw_llm_output"),
                 "synthesis_prompt": state.get("_debug_synthesis_prompt"),
                 "agent_trace": state.get("agent_trace"),
+                "numeric_verifications": state.get("numeric_verifications"),  # add this line
             },
         }
 
     return response
+
+
+def _run_ingest_background(filing, ticker: str, filing_id: int) -> None:
+    try:
+        ingest_filing(
+            filing=filing,
+            pg=app.state.pg,
+            pc=app.state.pc,
+            bm25=app.state.bm25,
+            embedder=app.state.embedder,
+            ticker=ticker,
+        )
+    except Exception:
+        logger.exception("background ingest failed for filing_id=%s", filing_id)
+        app.state.pg.update_filing_status(filing_id, status="failed")
+
+
+@app.post("/ingest", status_code=202, response_model=IngestAcceptedResponse)
+def ingest(
+    body: IngestRequest, background_tasks: BackgroundTasks
+) -> IngestAcceptedResponse:
+    try:
+        entity = resolve_cik(body.company_query)
+    except ResolutionError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    try:
+        filing = match_fiscal_year(entity.cik, body.fiscal_year)
+    except NoMatchingFilingError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except SECClientError as exc:
+        raise HTTPException(
+            status_code=502, detail=f"SEC EDGAR fetch failed: {exc}"
+        ) from exc
+
+    existing = app.state.pg.get_filing_status(entity.cik, filing.accession_number)
+    if existing and existing["status"] == "complete":
+        return IngestAcceptedResponse(
+            filing_id=existing["id"],
+            cik=entity.cik,
+            ticker=entity.ticker,
+            fiscal_year=body.fiscal_year,
+            status="complete",
+            message="already ingested, nothing to do",
+        )
+    if existing and existing["status"] == "ingesting":
+        return IngestAcceptedResponse(
+            filing_id=existing["id"],
+            cik=entity.cik,
+            ticker=entity.ticker,
+            fiscal_year=body.fiscal_year,
+            status="ingesting",
+            message=f"already in progress — poll GET /ingest/{existing['id']}",
+        )
+
+    filing_id = app.state.pg.upsert_ingested_filing(
+        cik=entity.cik,
+        accession_number=filing.accession_number,
+        fiscal_year=body.fiscal_year,
+        form=filing.form,
+        ticker=entity.ticker,
+        status="pending",
+    )
+    background_tasks.add_task(_run_ingest_background, filing, entity.ticker, filing_id)
+
+    return IngestAcceptedResponse(
+        filing_id=filing_id,
+        cik=entity.cik,
+        ticker=entity.ticker,
+        fiscal_year=body.fiscal_year,
+        status="pending",
+        message=f"ingestion started — poll GET /ingest/{filing_id} for status",
+    )
+
+
+@app.get("/ingest/{filing_id}")
+def ingest_status(filing_id: int) -> dict:
+    row = next((r for r in app.state.pg.list_filings() if r["id"] == filing_id), None)
+    if row is None:
+        raise HTTPException(status_code=404, detail=f"no filing with id={filing_id}")
+    return {
+        "filing_id": row["id"],
+        "cik": row["cik"],
+        "fiscal_year": row["fiscal_year"],
+        "status": row["status"],
+        "chunk_count": row["chunk_count"],
+    }
 
 
 @app.get("/health")

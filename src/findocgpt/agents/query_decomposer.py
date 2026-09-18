@@ -34,6 +34,12 @@ _NUMERIC_KEYWORDS = (
 )
 _RISK_TOPIC_TERMS = ("risk", "cybersecurity", "disclosure", "legal language")
 _CHANGE_TERMS = ("chang", "differ", "compare", "drift", "removed", "added", "since")
+_MULTI_WORD_CONCEPTS: dict[str, list[str]] = {
+    "interest_capitalized": [
+        "interest",
+        "capitali",
+    ],  # stem catches capitalize/capitalized/capitalizing
+}
 
 
 def _classify(query: str) -> str:
@@ -62,6 +68,12 @@ def _classify_concept(query: str) -> str | None:
     q = query.lower()
     for concept, keywords in NUMERIC_CONCEPT_KEYWORDS.items():
         if any(kw in q for kw in keywords):
+            return concept
+    """needs a second matching mode
+    for concepts whose real-world phrasing scatters across the sentence
+    (verb + noun split by subject), not just fixed phrases like "interest income"."""
+    for concept, required_words in _MULTI_WORD_CONCEPTS.items():
+        if all(w in q for w in required_words):
             return concept
     return None
 
