@@ -43,7 +43,7 @@ class CrossEncoderReranker:
     def _ensure_loaded(self):
         if self._model is None:
             from sentence_transformers import CrossEncoder
-            self._model = CrossEncoder(self.MODEL_NAME)
+            self._model = CrossEncoder(self.MODEL_NAME, max_length=512)
 
     def rerank(self, query: str, candidates: list[RerankCandidate], top_k: int) -> list[RerankedHit]:
         if not candidates:

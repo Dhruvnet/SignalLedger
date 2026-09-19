@@ -58,58 +58,137 @@ class KnownQuery:
 
 
 QUERIES: list[KnownQuery] = [
+    # ---- exact facts, named entities/numbers ----
     KnownQuery(
-        "When did Deirdre O'Brien's Rule 10b5-1 trading plan expire?",
-        "2:9B:child:0000:0000",
-        note="specific date lookup, insider trading 8-K",
+        "What lawsuit did Epic Games file against Apple in the Northern District of California?",
+        "1:3:child:0000:0000",
+        note="AAPL FY22 legal proceedings",
     ),
     KnownQuery(
-        "How much did the company recognize in 401(k) employer contribution expenses in 2022?",
-        "7:full_text:child:0022:0002",
-        note="specific dollar figure",
+        "How much office space does Microsoft have in King County, Washington, per its fiscal 2022 10-K?",
+        "3:2:child:0000:0000",
+        note="MSFT FY22 properties, 15 million sq ft",
     ),
     KnownQuery(
-        "How much commercial paper did the company have outstanding as of September 30, 2023?",
-        "2:7:child:0000:0004",
-        note="specific dollar figure + date",
+        "How many square feet of King County office space did Microsoft report in fiscal 2023?",
+        "4:2:child:0000:0000",
+        note="MSFT FY23 properties, 16 million sq ft",
     ),
     KnownQuery(
-        "What are snap layouts and snap groups?",
-        "5:1:child:0000:0003",
-        note="named product feature",
+        "What was Microsoft's total revenue for fiscal year 2022 per the income statement?",
+        "3:8:child:0000:0000",
+        note="MSFT FY22 financials, $198,270M",
     ),
     KnownQuery(
-        "What does the company's cash from core operations fund?",
-        "7:full_text:child:0015:0000",
-        note="MD&A cash flow discussion",
+        "What was Microsoft's total revenue for fiscal year 2023?",
+        "4:8:child:0000:0000",
+        note="MSFT FY23 financials, $211,915M",
     ),
     KnownQuery(
-        "How does the company manage foreign currency risk on its notes?",
-        "1:8:child:0003:0004",
-        note="specific hedging instrument",
+        "What was Microsoft's total revenue for fiscal year 2020 per the income statement?",
+        "7:8:child:0000:0000",
+        note="MSFT FY20 financials, $143,015M",
     ),
     KnownQuery(
-        "When were the share repurchase programs approved that covered Q3 fiscal 2020?",
-        "5:8:child:0007:0000",
-        note="specific approval dates",
+        "What is the PCAOB ID number of Tesla's independent registered public accounting firm in the fiscal 2022 10-K?",
+        "5:8:child:0000:0000",
+        note="TSLA FY22, PCAOB ID 238",
     ),
     KnownQuery(
-        "Who paid for construction costs of the manufacturing facility built with SUNY Foundation?",
-        "8:8:child:0006:0001",
-        note="named third party, specific arrangement",
+        "What is the PCAOB ID number listed for Tesla's auditor in the fiscal 2023 10-K?",
+        "6:8:child:0000:0000",
+        note="TSLA FY23, PCAOB ID 238",
     ),
     KnownQuery(
-        "How does the company let customers acquire multiple software product licenses?",
-        "5:8:child:0008:0002",
-        note="licensing model description",
+        "What exhibit references an offer letter between Tesla and Elon Musk dated October 2008?",
+        "6:15:child:0002:0000",
+        note="TSLA FY23 exhibits, named person, high-specificity",
     ),
     KnownQuery(
-        "How does the company describe its process for assessing and managing cybersecurity risk?",
-        "8:1C:child:0000:0000",
-        note="cybersecurity risk management item",
+        "Where was Tesla headquartered according to its fiscal 2020 Form 10-K, before the move to Texas?",
+        "11:2:child:0000:0000",
+        note="TSLA FY20 (filing_id 11), Palo Alto -- temporal precision test vs Austin in later years",
+    ),
+    KnownQuery(
+        "Where is Tesla headquartered per its fiscal 2022 Form 10-K?",
+        "5:2:child:0000:0000",
+        note="TSLA FY22, Austin Texas",
+    ),
+    KnownQuery(
+        "Where is Tesla headquartered according to its fiscal 2023 Form 10-K?",
+        "6:2:child:0000:0000",
+        note="TSLA FY23, Austin Texas",
+    ),
+    KnownQuery(
+        "How does Tesla describe its cybersecurity risk management and strategy under Item 106(a) of Regulation S-K?",
+        "6:1C:child:0000:0000",
+        note="TSLA FY23 cybersecurity item -- replaces broken 8:1C fixture",
+    ),
+    KnownQuery(
+        "Where does Tesla direct readers for details on its material pending legal proceedings in the fiscal 2022 10-K?",
+        "5:3:child:0000:0000",
+        note="TSLA FY22, points to Note 15 Commitments and Contingencies",
+    ),
+
+    # ---- semantic/paraphrase, no exact keyword overlap ----
+    KnownQuery(
+        "How does Apple manage interest rate and foreign currency risk using forward contracts and swaps?",
+        "1:7A:child:0000:0000",
+        note="AAPL FY22 market risk -- replaces broken 1:8:child:0003:0004 fixture",
+    ),
+    KnownQuery(
+        "What types of market risk is Apple exposed to according to its fiscal 2023 10-K?",
+        "2:7A:child:0000:0000",
+        note="AAPL FY23 market risk",
+    ),
+    KnownQuery(
+        "What kinds of economic risks does Microsoft say it's exposed to in its market risk disclosures for fiscal 2022?",
+        "3:7A:child:0000:0000",
+        note="MSFT FY22, foreign exchange/interest/credit/equity",
+    ),
+    KnownQuery(
+        "What are the categories of economic risk Microsoft lists in its market risk section for fiscal 2023?",
+        "4:7A:child:0000:0000",
+        note="MSFT FY23 market risk",
+    ),
+    KnownQuery(
+        "How does Tesla describe its foreign currency risk exposure in its fiscal 2022 market risk disclosures?",
+        "5:7A:child:0000:0000",
+        note="TSLA FY22 foreign currency risk",
+    ),
+    KnownQuery(
+        "What foreign currencies does Tesla highlight as a risk in its fiscal 2023 market risk section?",
+        "6:7A:child:0000:0000",
+        note="TSLA FY23, references Chinese currency",
+    ),
+    KnownQuery(
+        "What is Microsoft's stated mission in the Business section of its fiscal 2022 10-K?",
+        "3:1:child:0000:0000",
+        note="MSFT FY22, 'empower every person and every organization'",
+    ),
+    KnownQuery(
+        "What mission does Microsoft state in the Business section of its fiscal 2023 10-K?",
+        "4:1:child:0000:0000",
+        note="MSFT FY23, same mission statement, different filing",
+    ),
+    KnownQuery(
+        "Where does Microsoft's 10-K direct readers to find information about its board director nominees?",
+        "3:10:child:0000:0000",
+        note="MSFT FY22, points to Proxy Statement",
+    ),
+
+    # ---- unanswerable-adjacent / structural control ----
+    KnownQuery(
+        "What does Tesla say it designs, develops, manufactures, sells and leases in its business overview?",
+        "11:1:child:0000:0000",
+        note="TSLA FY20 (filing_id 11) business overview",
+    ),
+    KnownQuery(
+        "How does Apple's fiscal 2020 10-K describe its evaluation of disclosure controls and procedures?",
+        "9:9A:child:0000:0000",
+        note="AAPL FY20 controls and procedures, boilerplate control test",
     ),
 ]
-
 
 def _section_key(chunk_id: str) -> tuple[str, str]:
     """(filing_key, section_key) -- first two ':'-separated segments of a

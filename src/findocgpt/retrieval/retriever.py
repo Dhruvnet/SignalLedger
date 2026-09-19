@@ -55,6 +55,15 @@ def load_retrieval_config(path: Path = _DEFAULT_CONFIG_PATH) -> RetrievalConfig:
         final_top_k_by_query_type=raw.get("rerank_by_query_type", {}),
     )
 
+def _windowed_context(child_content: str, parent_content: str, max_chars: int = 1800) -> str:
+    if len(parent_content) <= max_chars:
+        return parent_content
+    idx = parent_content.find(child_content[:60])  # anchor on start of child text
+    if idx == -1:
+        return child_content[:max_chars]  # fallback: just the child, no parent context
+    start = max(0, idx - 300)
+    end = min(len(parent_content), idx + len(child_content) + 300)
+    return parent_content[start:end]
 
 def retrieve(
     query: str,
@@ -74,6 +83,10 @@ def retrieve(
         allowed_filing_ids = set(ids)
         if not allowed_filing_ids:
             return []  # no ingested filing matches this cik/year at all
+    elif filters and "filing_id" in filters:
+        raw = filters["filing_id"]
+        fid = raw["$eq"] if isinstance(raw, dict) else raw
+        allowed_filing_ids = {fid}
 
     allowed_chunk_ids: Optional[set[str]] = None
     item_keys_raw = filters.get("item_key") if filters else None
@@ -138,9 +151,9 @@ def retrieve(
         if child is None:
             continue
         parent = parent_records.get(child.parent_chunk_id)
-        parent_text = parent.content if parent is not None else child.content
+        parent_text = _windowed_context(child.content, parent.content) if parent is not None else child.content
         rerank_candidates.append(RerankCandidate(c.chunk_id, c.filing_id, parent_text))
-        
+
         # Dedup by parent: multiple sibling children of the same parent chunk
         # expand to IDENTICAL text (retriever always uses parent_text for
         # reranking/synthesis, see above) -- letting 2-3 siblings all survive
@@ -158,7 +171,13 @@ def retrieve(
             continue
         seen_parents.add(parent_key)
         deduped_candidates.append(rc)
+        
+    print(f"[{query[:40]}] pre-rerank candidates:", [c.chunk_id for c in deduped_candidates])
+    
+    # temporarily in retriever.py, right before reranker.rerank(...)
+    for rc in deduped_candidates:
+        if rc.chunk_id == "2:7:child:0000:0004":
+            print("PARENT TEXT LENGTH:", len(rc.parent_text))
+            print("PARENT TEXT:", rc.parent_text[:500])
 
     return reranker.rerank(query, deduped_candidates, top_k=config.final_top_k)
-
-

@@ -283,10 +283,6 @@ def _run_ingest_background(filing, ticker: str, filing_id: int) -> None:
 
 
 def _make_trigger_ingest(background_tasks: BackgroundTasks):
-    """Per-request closure passed into run_query -> year_resolution_node.
-    Fires ingestion as a background task, returns immediately -- never
-    blocks the request thread on a live SEC fetch."""
-
     def _trigger_ingest(cik: str, fiscal_year: int) -> dict:
         try:
             filing = match_fiscal_year(cik, fiscal_year)
@@ -296,23 +292,30 @@ def _make_trigger_ingest(background_tasks: BackgroundTasks):
                 "detail": f"no filed 10-K for FY{fiscal_year}: {exc}",
             }
         except SECClientError as exc:
-            return {
-                "status": "error",
-                "detail": f"SEC EDGAR fetch failed: {exc}",
-            }
+            return {"status": "error", "detail": f"SEC EDGAR fetch failed: {exc}"}
 
         existing = app.state.pg.get_filing_status(cik, filing.accession_number)
         if existing and existing["status"] in ("complete", "ingesting"):
             return {"status": existing["status"], "filing_id": existing["id"]}
+
+        # NEW — resolve ticker before storing, same as the manual /ingest path
+        try:
+            entity = resolve_cik(cik)
+            ticker = entity.ticker
+        except ResolutionError:
+            ticker = None  # explicit fallback, not a silent drop
 
         filing_id = app.state.pg.upsert_ingested_filing(
             cik=cik,
             accession_number=filing.accession_number,
             fiscal_year=fiscal_year,
             form=filing.form,
+            ticker=ticker,  # <-- add this
             status="pending",
         )
-        background_tasks.add_task(_run_ingest_background, filing, None, filing_id)
+        background_tasks.add_task(
+            _run_ingest_background, filing, ticker, filing_id
+        )  # <-- was None
         return {"status": "pending", "filing_id": filing_id}
 
     return _trigger_ingest
