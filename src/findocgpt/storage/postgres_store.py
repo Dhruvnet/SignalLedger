@@ -236,6 +236,17 @@ class PostgresStore:
             )
             for r in rows
         }
+    
+    
+    def delete_chunks_for_filing(self, filing_id: int) -> int:
+        """Remove every chunk row for a filing. Called before a re-write so
+        stale chunk_ids from an older chunker/parser run cannot linger in
+        Postgres (upsert alone never deletes them)."""
+        with self._cursor() as cur:
+            cur.execute("DELETE FROM chunks WHERE filing_id = %s", (filing_id,))
+            deleted = cur.rowcount
+        self._conn.commit()
+        return deleted
 
     # ------------------------------------------------------------------ #
     # reconciliation logging

@@ -19,7 +19,15 @@ from __future__ import annotations
 
 from findocgpt.agents.state import FinDocState, log_trace
 
-def make_year_resolution_node(pg):
+
+def make_year_resolution_node(pg, trigger_ingest=None):
+    """trigger_ingest: Optional[Callable[[str, int], dict]] — cik, fiscal_year
+    -> {"status": "pending"|"ingesting"|"complete"|"error", "filing_id": int|None, "detail": str|None}
+    Injected from api/main.py, closes over that request's BackgroundTasks +
+    app.state stores. None in tests/offline scripts — falls back to today's
+    plain error behavior, no ingest side effect.
+    """
+
     def year_resolution_node(state: FinDocState) -> FinDocState:
         cik = state.get("resolved_cik")
         if cik is None:
@@ -31,6 +39,7 @@ def make_year_resolution_node(pg):
 
         confirmed: list[int] = []
         errors: list[str] = []
+        ingest_triggers: dict[int, dict] = {}
 
         if requested_years:
             ingested = set(pg.get_ingested_years(cik))
@@ -38,16 +47,31 @@ def make_year_resolution_node(pg):
                 if y in ingested:
                     confirmed.append(y)
                 else:
-                    errors.append(
-                        f"FY{y} not ingested for cik={cik} "
-                        f"(POST /ingest with company_query + fiscal_year={y} first)"
-                    )
+                    if trigger_ingest is not None:
+                        result = trigger_ingest(cik, y)
+                        ingest_triggers[y] = result
+                        if result.get("status") == "error":
+                            errors.append(
+                                f"FY{y} not ingested for cik={cik} — auto-ingest "
+                                f"failed: {result.get('detail')}"
+                            )
+                        else:
+                            errors.append(
+                                f"FY{y} not ingested for cik={cik} — ingestion "
+                                f"{result.get('status')} (filing_id={result.get('filing_id')}). "
+                                f"Retry this query in ~30-60s."
+                            )
+                    else:
+                        errors.append(
+                            f"FY{y} not ingested for cik={cik} "
+                            f"(POST /ingest with company_query + fiscal_year={y} first)"
+                        )
             log_trace(
                 state,
                 "year_resolution",
                 "year_resolution",
                 f"requested={requested_years}",
-                f"confirmed={confirmed} errors={len(errors)}",
+                f"confirmed={confirmed} errors={len(errors)} ingest_triggers={ingest_triggers}",
             )
 
         elif query_type == "drift":
@@ -60,7 +84,6 @@ def make_year_resolution_node(pg):
                 "no years in query, defaulting to most recent 2 ingested",
                 f"years={confirmed}",
             )
-
         else:
             years = pg.get_ingested_years(cik)
             if years:
@@ -74,9 +97,10 @@ def make_year_resolution_node(pg):
             )
 
         state["resolved_years"] = confirmed
-
         if errors:
-            state["year_resolution_error"] = "; ".join(errors)  # type: ignore[typeddict-item]
+            state["year_resolution_error"] = "; ".join(errors)
+        if ingest_triggers:
+            state["ingest_triggers"] = ingest_triggers  # type: ignore[typeddict-item]
 
         if len(confirmed) < min_needed:
             state["partial_result"] = True
@@ -91,7 +115,6 @@ def make_year_resolution_node(pg):
                 state["partial_result_reason"] = (
                     f"cik {cik} has fewer than {min_needed} usable resolved year(s)"
                 )
-
         return state
 
     return year_resolution_node

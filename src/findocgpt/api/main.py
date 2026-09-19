@@ -212,7 +212,7 @@ app = FastAPI(title="FinDocGPT API", lifespan=lifespan)
 # Route
 # --------------------------------------------------------------------------
 @app.post("/research")
-def research(body: ResearchRequest) -> Any:
+def research(body: ResearchRequest, background_tasks: BackgroundTasks) -> Any:
     if body.company_query and _looks_like_multi_company(body.company_query):
         raise HTTPException(
             status_code=422,
@@ -230,6 +230,7 @@ def research(body: ResearchRequest) -> Any:
             reranker=app.state.reranker,
             company_query=body.company_query,
             entailment_checker=app.state.entailment_checker,
+            trigger_ingest=_make_trigger_ingest(background_tasks),
         )
     except GroqClientError as exc:
         # real LLM outage (auth, connection, exhausted retry cap across
@@ -258,7 +259,8 @@ def research(body: ResearchRequest) -> Any:
                 "raw_llm_output": state.get("_debug_raw_llm_output"),
                 "synthesis_prompt": state.get("_debug_synthesis_prompt"),
                 "agent_trace": state.get("agent_trace"),
-                "numeric_verifications": state.get("numeric_verifications"),  # add this line
+                "numeric_verifications": state.get("numeric_verifications"),
+                "ingest_triggers": state.get("ingest_triggers"),
             },
         }
 
@@ -278,6 +280,42 @@ def _run_ingest_background(filing, ticker: str, filing_id: int) -> None:
     except Exception:
         logger.exception("background ingest failed for filing_id=%s", filing_id)
         app.state.pg.update_filing_status(filing_id, status="failed")
+
+
+def _make_trigger_ingest(background_tasks: BackgroundTasks):
+    """Per-request closure passed into run_query -> year_resolution_node.
+    Fires ingestion as a background task, returns immediately -- never
+    blocks the request thread on a live SEC fetch."""
+
+    def _trigger_ingest(cik: str, fiscal_year: int) -> dict:
+        try:
+            filing = match_fiscal_year(cik, fiscal_year)
+        except NoMatchingFilingError as exc:
+            return {
+                "status": "error",
+                "detail": f"no filed 10-K for FY{fiscal_year}: {exc}",
+            }
+        except SECClientError as exc:
+            return {
+                "status": "error",
+                "detail": f"SEC EDGAR fetch failed: {exc}",
+            }
+
+        existing = app.state.pg.get_filing_status(cik, filing.accession_number)
+        if existing and existing["status"] in ("complete", "ingesting"):
+            return {"status": existing["status"], "filing_id": existing["id"]}
+
+        filing_id = app.state.pg.upsert_ingested_filing(
+            cik=cik,
+            accession_number=filing.accession_number,
+            fiscal_year=fiscal_year,
+            form=filing.form,
+            status="pending",
+        )
+        background_tasks.add_task(_run_ingest_background, filing, None, filing_id)
+        return {"status": "pending", "filing_id": filing_id}
+
+    return _trigger_ingest
 
 
 @app.post("/ingest", status_code=202, response_model=IngestAcceptedResponse)

@@ -83,8 +83,8 @@ def main() -> int:
         result = ingest_filing(filing, pg=pg, pc=pc, bm25=bm25, embedder=embedder, ticker=entity.ticker)
 
         logger.info(
-            "Fiscal year %s: status=%s chunk_count=%s parsing_confidence=%s",
-            year, result.status, result.chunk_count, result.parsing_confidence,
+            "Fiscal year %s: filing_id=%s status=%s chunk_count=%s parsing_confidence=%s",
+            year, result.filing_id, result.status, result.chunk_count, result.parsing_confidence,
         )
         if result.status == "failed":
             logger.error("Fiscal year %s failed: %s", year, result.error)
@@ -100,7 +100,7 @@ def main() -> int:
     for year, status in results:
         logger.info("  FY%s: %s", year, status)
 
-    failed = [y for y, s in results if s in ("failed", "no_filing_found")]
+    failed = [y for y, s in results if s in ("failed", "no_filing_found", "partial")]
     return 1 if failed else 0
 
 

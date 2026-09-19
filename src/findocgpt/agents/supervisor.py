@@ -24,6 +24,7 @@ from findocgpt.retrieval.retriever import (
     load_retrieval_config,
     retrieve,
 )
+from findocgpt.agents.state import FinDocState, new_state, log_trace
 from findocgpt.agents.numeric_verification import numeric_verification_node
 from findocgpt.verification.citation_checker import EntailmentChecker
 from concurrent.futures import ThreadPoolExecutor
@@ -119,6 +120,30 @@ def make_retrieval_node(
                 config=task_config,
                 filters=filters,
             )
+            # general queries: bare year in query text is often the EVENT year,
+            # not the FILING year (e.g. "2018 strike price adjustment" disclosed
+            # in a later 10-K's litigation section). If the year-scoped filter
+            # starved retrieval, retry once across every ingested year for this
+            # cik before giving up -- cik-only, no year filter.
+            if not hits and query_type == "general":
+                hits = retrieve(
+                    query=sub_q,
+                    embedder=embedder,
+                    pg=pg,
+                    pc=pc,
+                    bm25=bm25,
+                    reranker=reranker,
+                    config=task_config,
+                    filters={"cik": cik},
+                )
+                if hits:
+                    log_trace(
+                        state,
+                        "retrieval",
+                        "retrieval",
+                        sub_q,
+                        f"FY{year} filter starved this query -- broadened to all ingested years for cik={cik}",
+                    )
             return year, hits
 
         all_chunks = []
@@ -181,6 +206,7 @@ def build_graph(
     reranker,
     retrieval_config: RetrievalConfig | None = None,
     entailment_checker: EntailmentChecker | None = None,
+    trigger_ingest=None,
 ) -> StateGraph:
     assert (
         get_tools_for_agent("supervisor") == []
@@ -201,7 +227,8 @@ def build_graph(
     )
     graph.add_node("resolution_failed", _resolution_failed_node)
     graph.add_node(
-        "year_resolution", _timed("year_resolution", make_year_resolution_node(pg))
+        "year_resolution",
+        _timed("year_resolution", make_year_resolution_node(pg, trigger_ingest)),
     )
     graph.add_node("retrieval", _timed("retrieval", retrieval_node))
     graph.add_node("drift_agent", _timed("drift_agent", drift_agent.run))
@@ -258,6 +285,7 @@ def run_query(
     reranker,
     company_query: str | None = None,
     entailment_checker: EntailmentChecker | None = None,
+    trigger_ingest=None,
 ):
     state = new_state(query)
     if company_query:
@@ -270,5 +298,6 @@ def run_query(
         bm25,
         reranker,
         entailment_checker=entailment_checker,
+        trigger_ingest=trigger_ingest,
     ).compile()
     return compiled.invoke(state)

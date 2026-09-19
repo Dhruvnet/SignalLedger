@@ -284,6 +284,13 @@ def ingest_filing(
         # reference parent_chunk_id.
         # --------------------------------------------------------------
 
+        deleted = pg.delete_chunks_for_filing(filing_id)
+        if deleted:
+            logger.info(
+                "Deleted %s stale Postgres chunks for filing_id=%s before rewrite.",
+                deleted,
+                filing_id,
+            )
         pg.write_chunks(chunks)
 
         # --------------------------------------------------------------

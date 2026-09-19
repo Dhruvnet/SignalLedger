@@ -93,9 +93,22 @@ MAX_HEADER_TITLE_WORDS = 12  # "Item 7A. Quantitative and Qualitative Disclosure
 # keeps a kerning-styled header like "RIS<span>K FACTORS</span>" as one
 # logical line instead of fragmenting at the span boundary.
 _BLOCK_TAGS = (
-    "p", "div", "tr", "td", "th", "li",
-    "h1", "h2", "h3", "h4", "h5", "h6",
-    "br", "table", "section", "article",
+    "p",
+    "div",
+    "tr",
+    "td",
+    "th",
+    "li",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "br",
+    "table",
+    "section",
+    "article",
 )
 
 _ITEM_LINE_RE = re.compile(
@@ -104,7 +117,9 @@ _ITEM_LINE_RE = re.compile(
 )
 # TOC lines end in a page number, with or without dot leaders:
 # "Item 1A. Risk Factors ......... 14"  or  "Item 1A. Risk Factors 14"
-_TOC_TRAILING_PAGE_RE = re.compile(r"(\.{2,}\s*\d{1,4}|[ \t]{2,}\d{1,4})\s*$")
+_TOC_TRAILING_PAGE_RE = re.compile(
+    r"(\.{2,}\s*\d{1,4}|[ \t]{2,}\d{1,4}|\s\|\s*\d{1,4})\s*$"
+)
 
 _LEGITIMATE_SHORT_SECTION_RE = re.compile(
     r"^(none\.?|not applicable\.?|n/a\.?|refer to|incorporated by reference|see (note|part|item|our))",
@@ -157,6 +172,26 @@ class ParsedFiling:
 def _normalize_item_key(number: str, letter: Optional[str]) -> str:
     return f"{number}{(letter or '').upper()}"
 
+
+_OPEN_FRAGMENTS = {"$", "(", "$("}
+_CLOSE_FRAGMENTS = {")", "%", ")%"}
+
+
+def _merge_cell_fragments(cells: list[str]) -> list[str]:
+    """SEC tables put '$', '(', ')' and '%' in their own <td>. Re-attach them
+    to the number they belong to: ['$', '(', '85', ')'] -> ['$(85)'],
+    ['259', '%'] -> ['259%']. Exact-match cells only, so labels are safe."""
+    out: list[str] = []
+    for c in cells:
+        if out and out[-1] in _OPEN_FRAGMENTS:
+            out[-1] += c
+        elif out and c in _CLOSE_FRAGMENTS:
+            out[-1] += c
+        else:
+            out.append(c)
+    return out
+
+
 def _serialize_tables(soup: BeautifulSoup) -> None:
     """Pre-pass before _html_to_lines' block-tag line-breaking: flatten
     each <table> into one line per <tr>, cells joined by ' | ', so a row
@@ -183,9 +218,12 @@ def _serialize_tables(soup: BeautifulSoup) -> None:
     for table in reversed(soup.find_all("table")):
         row_lines = []
         for tr in table.find_all("tr", recursive=False) or table.find_all("tr"):
-            cells = tr.find_all(["td", "th"], recursive=False) or tr.find_all(["td", "th"])
+            cells = tr.find_all(["td", "th"], recursive=False) or tr.find_all(
+                ["td", "th"]
+            )
             cell_texts = [c.get_text(separator=" ", strip=True) for c in cells]
             cell_texts = [t for t in cell_texts if t]
+            cell_texts = _merge_cell_fragments(cell_texts)
             if cell_texts:
                 row_lines.append(" | ".join(cell_texts))
         table.replace_with("\n" + "\n".join(row_lines) + "\n")
@@ -195,11 +233,10 @@ def _html_to_lines(html: str) -> list[str]:
     soup = BeautifulSoup(html, "html.parser")
     for tag in soup(["script", "style", "head"]):
         tag.decompose()
-        
-    _serialize_tables(soup)   # table's own <tr>/<td> get caught by the 
-                              # generic block-boundary \n insertion first
-                              # and rows fragment same as before this fix
 
+    _serialize_tables(soup)  # table's own <tr>/<td> get caught by the
+    # generic block-boundary \n insertion first
+    # and rows fragment same as before this fix
     # Insert explicit line breaks ONLY at block-level boundaries. Inline
     # tags (span, b, i, font, a, sup, sub, ...) get no separator inserted,
     # so a header split across nested inline elements for styling -- e.g.
@@ -243,6 +280,7 @@ def _find_item_matches(lines: list[str]) -> list[ItemMatch]:
         if not m:
             continue
         number, letter, rest = m.group(1), m.group(2), m.group(3)
+        rest = rest.lstrip("| ").strip()  # table-serialized header: "Item 1A. | Risk Factors"
         item_key = _normalize_item_key(number, letter)
         if item_key not in CANONICAL_ITEM_ORDER:
             continue  # stray "item 47" style false positive from a data table

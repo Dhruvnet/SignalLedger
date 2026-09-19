@@ -84,6 +84,9 @@ class FakePostgresStore:
     def list_filings(self, status=None):
         rows = list(self._filings.values())
         return [r for r in rows if status is None or r["status"] == status]
+    
+    def delete_chunks_for_filing(self, filing_id):
+        return 0
 
 
 class FakePineconeStore:
