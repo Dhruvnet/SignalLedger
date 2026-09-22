@@ -72,10 +72,11 @@ def _filters_by_question_id(pg: PostgresStore, questions) -> dict[str, dict]:
     for q in questions:
         if not q.gold_chunk_ids:
             continue
-        first_id = q.gold_chunk_ids[0]
-        record = records.get(first_id)
-        if record is not None:
-            filters[q.question_id] = {"filing_id": {"$eq": record.filing_id}}
+        filing_ids = {records[cid].filing_id for cid in q.gold_chunk_ids if cid in records}
+        if len(filing_ids) == 1:
+            filters[q.question_id] = {"filing_id": {"$eq": filing_ids.pop()}}
+        elif len(filing_ids) > 1:
+            filters[q.question_id] = {"filing_id": {"$in": list(filing_ids)}}  # needs $in support in dense_search/Pinecone filter builder — check PineconeStore.query() handles this operator
     return filters
 
 
@@ -85,6 +86,12 @@ def main(golden_qa_path: str, out_path: str) -> int:
     except (FileNotFoundError, GoldenQAError) as exc:
         print(f"Cannot run ablation: {exc}", file=sys.stderr)
         return 2
+    
+     # NEW — exclude questions whose gold chunks reference filings not in
+    # the current corpus (JPM/KO/other-company FY2020 never re-ingested)
+    EXCLUDED_IDS = {"gqa_035", "gqa_036"}
+    questions = [q for q in questions if q.question_id not in EXCLUDED_IDS]
+    print(f"Excluded {len(EXCLUDED_IDS)} out-of-corpus questions: {EXCLUDED_IDS}")
 
     embedder = SentenceTransformerEmbedder()
     reranker = CrossEncoderReranker()
@@ -105,13 +112,24 @@ def main(golden_qa_path: str, out_path: str) -> int:
         print(f"Running ablation over {len(questions)} questions...")
 
         results: list[AblationResult] = [
-            run_naive_baseline_ablation(questions, embedder, pc, config),
-            run_dense_ablation(questions, embedder, pc, config),
-            run_sparse_ablation(questions, bm25, config),
-            run_hybrid_rrf_ablation(questions, embedder, pc, bm25, config),
-            run_hybrid_rrf_ablation(questions, embedder, pc, bm25, config, filters_by_qid),
-            run_parent_expansion_ablation(questions, embedder, pc, bm25, pg, config, filters_by_qid),
-            run_full_ablation(questions, embedder, pc, bm25, pg, reranker, config, filters_by_qid),
+            run_naive_baseline_ablation(
+                questions, embedder, pc, config
+            ),  # unfiltered by design — it's the floor
+            run_dense_ablation(
+                questions, embedder, pc, config, filters_by_qid
+            ),  # CHANGED: added filters_by_qid
+            run_sparse_ablation(
+                questions, bm25, config, filters_by_qid
+            ),  # CHANGED: added filters_by_qid
+            run_hybrid_rrf_ablation(
+                questions, embedder, pc, bm25, config, filters_by_qid
+            ),  # CHANGED: was called twice before, now once
+            run_parent_expansion_ablation(
+                questions, embedder, pc, bm25, pg, config, filters_by_qid
+            ),
+            run_full_ablation(
+                questions, embedder, pc, bm25, pg, reranker, config, filters_by_qid
+            ),
         ]
 
         for r in results:
@@ -139,7 +157,7 @@ def main(golden_qa_path: str, out_path: str) -> int:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--golden-qa", default="data/eval_sets/golden_qa.jsonl")
+    parser.add_argument("--golden-qa", default="data/eval_sets/golden_qa.remapped.jsonl")
     parser.add_argument("--out", default="docs/eval_methodology_report.md")
     args = parser.parse_args()
     sys.exit(main(args.golden_qa, args.out))

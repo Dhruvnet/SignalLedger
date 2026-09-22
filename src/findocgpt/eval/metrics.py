@@ -232,3 +232,22 @@ def retrieval_metrics(
         recall_at_5=recall_at_k(retrieved_chunk_ids, gold_chunk_ids, k),
         mrr=mrr(retrieved_chunk_ids, gold_chunk_ids),
     )
+    
+    
+
+@dataclass(frozen=True)
+class AbstentionReport:
+    total_unanswerable: int
+    correctly_abstained: int
+    incorrectly_answered: int  # the dangerous case — hallucination on a question with no evidence
+    abstention_accuracy: float
+
+def abstention_accuracy(e2e_results: list[dict]) -> AbstentionReport:
+    unanswerable = [r for r in e2e_results if r["category"] == "unanswerable"]
+    correct = sum(1 for r in unanswerable if r["answer"] is None or "not found" in (r["answer"] or "").lower())
+    return AbstentionReport(
+        total_unanswerable=len(unanswerable),
+        correctly_abstained=correct,
+        incorrectly_answered=len(unanswerable) - correct,
+        abstention_accuracy=correct / len(unanswerable) if unanswerable else 0.0,
+    )
