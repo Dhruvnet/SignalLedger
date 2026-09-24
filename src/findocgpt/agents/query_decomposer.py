@@ -1,4 +1,5 @@
-﻿"""Query Decomposer node. Classifies query_type, breaks multi-hop queries
+﻿# v2
+"""Query Decomposer node. Classifies query_type, breaks multi-hop queries
 into sub-queries, extracts candidate fiscal years from free text.
 DESIGN.md section 4 -- runs parallel to entity/year resolution, no data tools.
 """
@@ -11,15 +12,20 @@ from findocgpt.agents.state import FinDocState, log_trace
 
 _YEAR_RE = re.compile(r"(?<!\d)(?:19|20)\d{2}(?!\d)")
 
+# Explicit "the user wants a year-over-year diff" phrases ONLY. Topic words
+# ("risk factor", "cybersecurity disclosure", "going concern") were removed
+# from this tuple: they name a SECTION, not an intent. A question like
+# "What does the Risk Factors section say about the IRS audit?" is a single-
+# filing lookup, but the old list routed it to drift_agent, which then
+# returned a generic "Risk-disclosure changes..." report that never answered
+# the question (gqa_019 / gqa_036 / gqa_037).
 _DRIFT_KEYWORDS = (
     "drift",
     "new risk",
     "new language",
     "compare risk",
-    "risk factor",
-    "cybersecurity disclosure",
-    "going concern",
     "year over year",
+    "year-over-year",
     "yoy",
 )
 _NUMERIC_KEYWORDS = (
@@ -32,8 +38,24 @@ _NUMERIC_KEYWORDS = (
     "expense",
     "cash flow",
 )
-_RISK_TOPIC_TERMS = ("risk", "cybersecurity", "disclosure", "legal language")
-_CHANGE_TERMS = ("chang", "differ", "compare", "drift", "removed", "added", "since")
+_RISK_TOPIC_TERMS = (
+    "risk",
+    "cybersecurity",
+    "disclosure",
+    "legal language",
+    "going concern",
+)
+# Word-boundary regex, not substring: the old ("chang", ...) substring list
+# matched "exchange" ("foreign exchange risk" -> drift). Bare "new" and
+# "since" were dropped for the same reason -- too common in single-filing
+# questions; the explicit phrases ("new risk", "new language") live in
+# _DRIFT_KEYWORDS.
+_CHANGE_RE = re.compile(
+    r"\b(?:chang(?:e|es|ed|ing)|differ(?:s|ed|ent|ence|ences)?|"
+    r"compar(?:e|es|ed|ing|ison)|remov(?:e|ed|es|al)|added|adds?|"
+    r"introduc(?:e|ed|es)|dropped|evolv(?:e|ed|es|ing)|versus|vs\.?)\b",
+    re.IGNORECASE,
+)
 _MULTI_WORD_CONCEPTS: dict[str, list[str]] = {
     "interest_capitalized": [
         "interest",
@@ -46,9 +68,12 @@ def _classify(query: str) -> str:
     q = query.lower()
     if any(k in q for k in _DRIFT_KEYWORDS):
         return "drift"
-    if any(rt in q for rt in _RISK_TOPIC_TERMS) and any(
-        ct in q for ct in _CHANGE_TERMS
-    ):
+    has_risk_topic = any(rt in q for rt in _RISK_TOPIC_TERMS)
+    if has_risk_topic and _CHANGE_RE.search(q):
+        return "drift"
+    # risk-topic question that names two distinct years is a cross-year
+    # comparison even without an explicit change word.
+    if has_risk_topic and len(_extract_years(q)) >= 2:
         return "drift"
     if any(k in q for k in _NUMERIC_KEYWORDS):
         return "numeric"

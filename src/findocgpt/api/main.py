@@ -2,12 +2,10 @@
 src/findocgpt/api/main.py
 
 HTTP surface over the already-built-and-wired LangGraph pipeline
-(agents/supervisor.py::run_query). PROGRESS.md §4.1 -- the single
-remaining blocker; everything upstream (retrieval, agents, security,
-synthesis, answer_verifier) is confirmed built and wired (Batch 12).
+(agents/supervisor.py::run_query).
 
 POST /research
-  body:     {"query": str, "company_query": str | null}
+  body:     {"query": str, "company_query": str | null, "debug": bool}
   response: {
     "answer": str | null,
     "citations": [chunk_id, ...],
@@ -16,55 +14,67 @@ POST /research
     "partial_result_reason": str | null
   }
 
-Dependency lifecycle (PROGRESS.md §4.1 explicit requirement): embedder, pg,
-pc, bm25, reranker, call_llm are constructed ONCE at process startup via
-FastAPI's lifespan handler and reused across every request. Building them
-per-request would reload the SentenceTransformer embedder and cross-encoder
-reranker on every single call -- fine for eval scripts, not for an API.
+POST /ingest            -> 202, starts background ingest for (company, fiscal year)
+GET  /ingest/{id}       -> ingest status
+GET  /health
 
-Multi-company queries (PROGRESS.md §4.3): policy (b) was the recommended,
-not-yet-implemented choice -- reject with a clear error, ask the user to
-split the query, rather than (a) decomposing at the query level. This file
-implements (b). Detection is a narrow heuristic on company_query only
-(never on the free-text query, which would false-positive on ordinary
-"and"/"," in prose): it looks for separators that are extremely unlikely to
-appear inside a single company's own name when written as a short
-identifier -- " vs ", " versus ", " & " (spaced, so "AT&T" doesn't trip it),
-" and " between what look like two distinct tickers/names, or a comma. This
-is deliberately conservative; a query that isn't caught still fails safely
-downstream via cik_resolver.resolve()'s existing "did not resolve to any
-known ticker or company" error, just with a less specific message.
-CONFIRM if product wants this heuristic tightened/loosened after real
-traffic.
+Dependency lifecycle: embedder, pg, pc, bm25, reranker, call_llm are
+constructed ONCE at process startup via FastAPI's lifespan handler and reused
+across every request.
+
+Auto-ingest (triggered from /research when a filing is missing) works from the
+CIK alone. It does NOT depend on the caller passing company_query. CIK -> ticker
+resolution order:
+  1. any filing already stored in Postgres for that CIK (fast, no network)
+  2. SEC's company_tickers.json (cached in-process after first fetch)
+
+Background-ingest tracking:
+  BackgroundTasks run in-process, so a server restart kills every in-flight
+  ingest and leaves its DB row stuck at "pending"/"ingesting" forever. Two guards:
+  - on startup, every leftover pending/ingesting row is marked "failed"
+  - a row only counts as "in progress" if THIS process is actually working on it
+  LIMITATION: the in-process tracking assumes ONE uvicorn worker. With multiple
+  workers, move this state into Postgres (heartbeat / updated_at column).
+
+Multi-company queries (PROGRESS.md §4.3, policy (b)): reject with a clear error.
+Detection only fires when the company_query does NOT resolve as a whole AND
+splits on a separator into >= 2 parts that each resolve to a known company.
+"Johnson & Johnson", "Procter and Gamble", "Tesla, Inc." all resolve whole, so
+they pass. "Apple vs Microsoft" / "AAPL, MSFT" are rejected.
 """
 
 from __future__ import annotations
 
+import json
 import logging
+import os
 import re
+import threading
+import urllib.request
+import time
+from fastapi import Query
 from contextlib import asynccontextmanager
 from typing import Any, Optional
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException
-from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from findocgpt.agents.groq_client import GroqClientError, build_groq_call_llm
 from findocgpt.agents.supervisor import run_query
-from findocgpt.ingestion.embedder import EmbedderError, SentenceTransformerEmbedder
-from findocgpt.retrieval.rerank import CrossEncoderReranker
-from findocgpt.storage.bm25_store import BM25Store, BM25StoreError
-from findocgpt.storage.pinecone_store import PineconeStore, PineconeStoreError
-from findocgpt.storage.postgres_store import PostgresStore, PostgresStoreError
-from findocgpt.verification.citation_checker import LLMJudgeEntailmentChecker
 from findocgpt.ingestion.cik_resolver import ResolutionError
 from findocgpt.ingestion.cik_resolver import resolve as resolve_cik
+from findocgpt.ingestion.embedder import EmbedderError, SentenceTransformerEmbedder
 from findocgpt.ingestion.fiscal_year_matcher import (
     NoMatchingFilingError,
     match_fiscal_year,
 )
 from findocgpt.ingestion.ingestion_pipeline import ingest_filing
 from findocgpt.ingestion.sec_client import SECClientError
+from findocgpt.retrieval.rerank import CrossEncoderReranker
+from findocgpt.storage.bm25_store import BM25Store, BM25StoreError
+from findocgpt.storage.pinecone_store import PineconeStore, PineconeStoreError
+from findocgpt.storage.postgres_store import PostgresStore, PostgresStoreError
+from findocgpt.verification.citation_checker import LLMJudgeEntailmentChecker
 
 logger = logging.getLogger(__name__)
 logging.basicConfig(
@@ -73,32 +83,10 @@ logging.basicConfig(
 )
 
 # --------------------------------------------------------------------------
-# Multi-company rejection heuristic -- §4.3 policy (b)
+# Request / response schemas (each defined exactly once)
 # --------------------------------------------------------------------------
-_MULTI_COMPANY_PATTERNS = [
-    re.compile(r"\bvs\.?\b", re.IGNORECASE),
-    re.compile(r"\bversus\b", re.IGNORECASE),
-    re.compile(r"\s&\s"),  # spaced ampersand only -- "AT&T" has no spaces around &
-    re.compile(r","),
-    re.compile(r"\band\b", re.IGNORECASE),
-]
-
-_MULTI_COMPANY_ERROR = (
-    "This looks like a request about more than one company ({company_query!r}). "
-    "The API currently resolves one company per request (state.resolved_cik is "
-    "singular; see PROGRESS.md §4.3). Please split this into separate requests, "
-    "one per company, e.g. two calls with company_query='Apple' and "
-    "company_query='Microsoft'."
-)
 
 
-def _looks_like_multi_company(company_query: str) -> bool:
-    return any(p.search(company_query) for p in _MULTI_COMPANY_PATTERNS)
-
-
-# --------------------------------------------------------------------------
-# Request / response schemas -- exact shape from PROGRESS.md §4.1
-# --------------------------------------------------------------------------
 class ResearchRequest(BaseModel):
     query: str = Field(..., min_length=1)
     company_query: Optional[str] = None
@@ -122,36 +110,8 @@ class ResearchResponse(BaseModel):
 
 class IngestRequest(BaseModel):
     company_query: str = Field(..., min_length=1)
-    fiscal_year: int = Field(
-        ..., gt=1993, lt=2100
-    )  # SEC EDGAR full-text history starts ~1994; block garbage input before it reaches a live HTTP call
-
-
-class IngestResponse(BaseModel):
-    filing_id: int
-    cik: str
-    ticker: str
-    fiscal_year: int
-    status: str  # "complete" | "partial" | "failed" | "skipped"
-    chunk_count: int
-    error: Optional[str] = None
-
-
-class ResearchResponse(BaseModel):
-    answer: Optional[str] = None
-    citations: list[str] = Field(default_factory=list)
-    verification: list[VerificationItem] = Field(default_factory=list)
-    partial_result: bool = False
-    partial_result_reason: Optional[str] = None
-
-
-# --------------------------------------------------------------------------
-# Lifespan: construct every heavy dependency ONCE, store on app.state
-# --------------------------------------------------------------------------
-
-
-class IngestRequest(BaseModel):
-    company_query: str = Field(..., min_length=1)
+    # SEC EDGAR full-text history starts ~1994; block garbage input before it
+    # reaches a live HTTP call.
     fiscal_year: int = Field(..., gt=1993, lt=2100)
 
 
@@ -160,10 +120,165 @@ class IngestAcceptedResponse(BaseModel):
     cik: str
     ticker: str
     fiscal_year: int
-    status: str
+    status: str  # "pending" | "ingesting" | "complete"
     message: str
 
 
+class IngestStatusResponse(BaseModel):
+    filing_id: int
+    cik: str
+    ticker: Optional[str] = None
+    fiscal_year: int
+    status: str  # "pending" | "ingesting" | "complete" | "partial" | "failed"
+    chunk_count: Optional[int] = None
+    error: Optional[str] = None
+
+
+# --------------------------------------------------------------------------
+# Multi-company rejection -- §4.3 policy (b)
+# --------------------------------------------------------------------------
+_MULTI_COMPANY_SPLIT = re.compile(
+    r"\s*(?:,|\band\b|\s+&\s+|\bvs\.?(?=\s|$)|\bversus\b)\s*",
+    re.IGNORECASE,
+)
+
+_MULTI_COMPANY_ERROR = (
+    "This looks like a request about more than one company ({company_query!r}). "
+    "The API currently resolves one company per request (state.resolved_cik is "
+    "singular; see PROGRESS.md §4.3). Please split this into separate requests, "
+    "one per company, e.g. two calls with company_query='Apple' and "
+    "company_query='Microsoft'."
+)
+
+
+def _resolves(name: str) -> bool:
+    try:
+        resolve_cik(name)
+        return True
+    except ResolutionError:
+        return False
+
+
+def _looks_like_multi_company(company_query: str) -> bool:
+    # A name that resolves whole is one company, whatever punctuation it has
+    # ("Johnson & Johnson", "Tesla, Inc.", "Procter and Gamble").
+    if _resolves(company_query):
+        return False
+
+    parts = [p for p in _MULTI_COMPANY_SPLIT.split(company_query) if p.strip()]
+    if len(parts) < 2:
+        return False
+
+    # Only reject when at least two parts are each a real company.
+    # Anything else fails safely downstream with the resolver's own error.
+    return sum(1 for p in parts if _resolves(p)) >= 2
+
+
+# --------------------------------------------------------------------------
+# Background-ingest tracking (single-worker, see module docstring)
+# --------------------------------------------------------------------------
+_IN_FLIGHT_STATUSES = ("pending", "ingesting")
+_active_ingests: set[int] = set()
+_active_lock = threading.Lock()
+
+
+def _mark_active(filing_id: int) -> None:
+    with _active_lock:
+        _active_ingests.add(filing_id)
+
+
+def _mark_inactive(filing_id: int) -> None:
+    with _active_lock:
+        _active_ingests.discard(filing_id)
+
+
+def _is_active(filing_id: int) -> bool:
+    with _active_lock:
+        return filing_id in _active_ingests
+
+
+def _fail_orphaned_ingests(pg: PostgresStore) -> None:
+    """Rows left pending/ingesting by a previous process can never finish."""
+    try:
+        for row in pg.list_filings():
+            if row["status"] in _IN_FLIGHT_STATUSES:
+                pg.update_filing_status(
+                    row["id"],
+                    status="failed",
+                    error="interrupted by server restart",
+                )
+                logger.warning(
+                    "startup: marked orphaned ingest filing_id=%s as failed", row["id"]
+                )
+    except Exception:  # noqa: BLE001 -- never block startup on cleanup
+        logger.exception("startup: orphaned-ingest cleanup failed")
+
+
+# --------------------------------------------------------------------------
+# CIK -> ticker (no dependence on company_query)
+# --------------------------------------------------------------------------
+_SEC_TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
+_sec_cik_to_ticker: Optional[dict[int, str]] = None
+_sec_map_lock = threading.Lock()
+
+
+def _load_sec_cik_to_ticker() -> dict[int, str]:
+    """Fetch + cache SEC's CIK->ticker map. First ticker per CIK wins
+    (file is ordered by market cap, so the primary share class comes first)."""
+    global _sec_cik_to_ticker
+    with _sec_map_lock:
+        if _sec_cik_to_ticker is not None:
+            return _sec_cik_to_ticker
+
+        # SEC rejects requests without a descriptive User-Agent.
+        user_agent = os.environ.get("SEC_USER_AGENT") or os.environ.get(
+            "SEC_EDGAR_USER_AGENT"
+        )
+        if not user_agent:
+            raise RuntimeError(
+                "SEC_USER_AGENT env var not set "
+                "(format: 'Your Name your.email@example.com')"
+            )
+
+        req = urllib.request.Request(
+            _SEC_TICKERS_URL, headers={"User-Agent": user_agent}
+        )
+        with urllib.request.urlopen(req, timeout=15) as resp:  # noqa: S310
+            raw = json.load(resp)
+
+        mapping: dict[int, str] = {}
+        for entry in raw.values():
+            cik_int = int(entry["cik_str"])
+            ticker = entry.get("ticker")
+            if ticker:
+                mapping.setdefault(cik_int, ticker)
+
+        _sec_cik_to_ticker = mapping
+        return mapping
+
+
+def _ticker_for_cik(cik: str) -> Optional[str]:
+    norm = cik.lstrip("0")
+
+    # 1. Postgres: any filing already ingested for this CIK carries the ticker.
+    try:
+        for row in app.state.pg.list_filings():
+            if str(row["cik"]).lstrip("0") == norm and row.get("ticker"):
+                return row["ticker"]
+    except Exception:  # noqa: BLE001
+        logger.exception("ticker lookup via Postgres failed for cik=%s", cik)
+
+    # 2. SEC company_tickers.json.
+    try:
+        return _load_sec_cik_to_ticker().get(int(cik))
+    except Exception:  # noqa: BLE001
+        logger.exception("ticker lookup via SEC map failed for cik=%s", cik)
+        return None
+
+
+# --------------------------------------------------------------------------
+# Lifespan: construct every heavy dependency ONCE, store on app.state
+# --------------------------------------------------------------------------
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("startup: constructing embedder, stores, reranker, LLM client")
@@ -183,10 +298,7 @@ async def lifespan(app: FastAPI):
         BM25StoreError,
         GroqClientError,
     ) as exc:
-        # Fail loudly at startup, not on the first request -- a missing
-        # POSTGRES_DSN / PINECONE_API_KEY / GROQ_API_KEY should crash the
-        # process immediately, same spirit as groq_client.py's "auth
-        # failures fail fast, never hidden as routine backpressure".
+        # Fail loudly at startup, not on the first request.
         logger.error("startup dependency construction failed: %s", exc)
         raise
 
@@ -197,6 +309,8 @@ async def lifespan(app: FastAPI):
     app.state.reranker = reranker
     app.state.call_llm = call_llm
     app.state.entailment_checker = entailment_checker
+
+    _fail_orphaned_ingests(pg)
 
     logger.info("startup complete")
     yield
@@ -209,7 +323,125 @@ app = FastAPI(title="FinDocGPT API", lifespan=lifespan)
 
 
 # --------------------------------------------------------------------------
-# Route
+# Ingest helpers (shared by /ingest and /research auto-ingest)
+# --------------------------------------------------------------------------
+def _get_filing_row(filing_id: int) -> Optional[dict]:
+    # Prefer an O(1) PostgresStore.get_filing(id) if it exists; fall back to a scan.
+    getter = getattr(app.state.pg, "get_filing", None)
+    if callable(getter):
+        return getter(filing_id)
+    return next(
+        (r for r in app.state.pg.list_filings() if r["id"] == filing_id),
+        None,
+    )
+
+
+def _run_ingest_background(filing, ticker: str, filing_id: int) -> None:
+    try:
+        ingest_filing(
+            filing=filing,
+            pg=app.state.pg,
+            pc=app.state.pc,
+            bm25=app.state.bm25,
+            embedder=app.state.embedder,
+            ticker=ticker,
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("background ingest failed for filing_id=%s", filing_id)
+        app.state.pg.update_filing_status(
+            filing_id,
+            status="failed",
+            error=str(exc),
+        )
+    finally:
+        _mark_inactive(filing_id)
+
+
+def _enqueue_ingest(
+    background_tasks: BackgroundTasks,
+    *,
+    cik: str,
+    ticker: str,
+    fiscal_year: int,
+    filing,
+) -> tuple[str, int, str]:
+    """Queue an ingest unless one is already complete or genuinely running.
+
+    Returns (status, filing_id, message).
+    A row that is failed, or pending/ingesting but not owned by this process
+    (orphan), is re-queued instead of blocking forever.
+    NOTE: assumes PostgresStore.upsert_ingested_filing resets an existing row's
+    status to "pending" on conflict. If it doesn't, fix it there.
+    """
+    existing = app.state.pg.get_filing_status(cik, filing.accession_number)
+    if existing:
+        fid = existing["id"]
+        if existing["status"] == "complete":
+            return "complete", fid, "already ingested, nothing to do"
+        if existing["status"] in _IN_FLIGHT_STATUSES and _is_active(fid):
+            return (
+                existing["status"],
+                fid,
+                f"already in progress — poll GET /ingest/{fid}",
+            )
+        # failed / orphaned -> fall through and retry
+
+    filing_id = app.state.pg.upsert_ingested_filing(
+        cik=cik,
+        accession_number=filing.accession_number,
+        fiscal_year=fiscal_year,
+        form=filing.form,
+        ticker=ticker,
+        status="pending",
+    )
+    _mark_active(filing_id)
+    background_tasks.add_task(_run_ingest_background, filing, ticker, filing_id)
+    return (
+        "pending",
+        filing_id,
+        f"ingestion started — poll GET /ingest/{filing_id} for status",
+    )
+
+
+def _make_trigger_ingest(background_tasks: BackgroundTasks):
+    """Auto-ingest callback handed to the supervisor. Works from CIK alone."""
+
+    def _trigger_ingest(cik: str, fiscal_year: int) -> dict:
+        try:
+            filing = match_fiscal_year(cik, fiscal_year)
+        except NoMatchingFilingError as exc:
+            return {
+                "status": "error",
+                "detail": f"no filed 10-K for FY{fiscal_year}: {exc}",
+            }
+        except SECClientError as exc:
+            return {"status": "error", "detail": f"SEC EDGAR fetch failed: {exc}"}
+
+        ticker = _ticker_for_cik(cik)
+        if not ticker:
+            logger.error("auto-ingest ticker resolution failed: cik=%s", cik)
+            return {
+                "status": "error",
+                "detail": (
+                    f"Could not resolve ticker for CIK {cik} "
+                    "(not in Postgres, not in SEC company_tickers.json)"
+                ),
+            }
+
+        status, filing_id, _ = _enqueue_ingest(
+            background_tasks,
+            cik=cik,
+            ticker=ticker,
+            fiscal_year=fiscal_year,
+            filing=filing,
+        )
+        return {"status": status, "filing_id": filing_id}
+
+    return _trigger_ingest
+
+
+# --------------------------------------------------------------------------
+# Routes
 # --------------------------------------------------------------------------
 @app.post("/research")
 def research(body: ResearchRequest, background_tasks: BackgroundTasks) -> Any:
@@ -233,14 +465,10 @@ def research(body: ResearchRequest, background_tasks: BackgroundTasks) -> Any:
             trigger_ingest=_make_trigger_ingest(background_tasks),
         )
     except GroqClientError as exc:
-        # real LLM outage (auth, connection, exhausted retry cap across
-        # every fallback model) -- surfaces as 502, not swallowed into a
-        # fake partial_result, since the graph itself never ran to completion.
+        # Real LLM outage -> 502, not a fake partial_result.
         logger.error("run_query failed: LLM call failed: %s", exc)
         raise HTTPException(status_code=502, detail=f"LLM call failed: {exc}") from exc
-    except Exception as exc:  # noqa: BLE001 -- last-resort guard so a bug
-        # deep in the graph surfaces as a 500 with a message, not a bare
-        # connection reset to the caller.
+    except Exception as exc:  # noqa: BLE001 -- last-resort guard
         logger.exception("run_query raised an unexpected exception")
         raise HTTPException(status_code=500, detail=f"internal error: {exc}") from exc
 
@@ -267,60 +495,6 @@ def research(body: ResearchRequest, background_tasks: BackgroundTasks) -> Any:
     return response
 
 
-def _run_ingest_background(filing, ticker: str, filing_id: int) -> None:
-    try:
-        ingest_filing(
-            filing=filing,
-            pg=app.state.pg,
-            pc=app.state.pc,
-            bm25=app.state.bm25,
-            embedder=app.state.embedder,
-            ticker=ticker,
-        )
-    except Exception:
-        logger.exception("background ingest failed for filing_id=%s", filing_id)
-        app.state.pg.update_filing_status(filing_id, status="failed")
-
-
-def _make_trigger_ingest(background_tasks: BackgroundTasks):
-    def _trigger_ingest(cik: str, fiscal_year: int) -> dict:
-        try:
-            filing = match_fiscal_year(cik, fiscal_year)
-        except NoMatchingFilingError as exc:
-            return {
-                "status": "error",
-                "detail": f"no filed 10-K for FY{fiscal_year}: {exc}",
-            }
-        except SECClientError as exc:
-            return {"status": "error", "detail": f"SEC EDGAR fetch failed: {exc}"}
-
-        existing = app.state.pg.get_filing_status(cik, filing.accession_number)
-        if existing and existing["status"] in ("complete", "ingesting"):
-            return {"status": existing["status"], "filing_id": existing["id"]}
-
-        # NEW — resolve ticker before storing, same as the manual /ingest path
-        try:
-            entity = resolve_cik(cik)
-            ticker = entity.ticker
-        except ResolutionError:
-            ticker = None  # explicit fallback, not a silent drop
-
-        filing_id = app.state.pg.upsert_ingested_filing(
-            cik=cik,
-            accession_number=filing.accession_number,
-            fiscal_year=fiscal_year,
-            form=filing.form,
-            ticker=ticker,  # <-- add this
-            status="pending",
-        )
-        background_tasks.add_task(
-            _run_ingest_background, filing, ticker, filing_id
-        )  # <-- was None
-        return {"status": "pending", "filing_id": filing_id}
-
-    return _trigger_ingest
-
-
 @app.post("/ingest", status_code=202, response_model=IngestAcceptedResponse)
 def ingest(
     body: IngestRequest, background_tasks: BackgroundTasks
@@ -329,6 +503,12 @@ def ingest(
         entity = resolve_cik(body.company_query)
     except ResolutionError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    if not entity.ticker:
+        raise HTTPException(
+            status_code=422,
+            detail=f"CIK resolver returned no ticker for {body.company_query!r}",
+        )
 
     try:
         filing = match_fiscal_year(entity.cik, body.fiscal_year)
@@ -339,65 +519,48 @@ def ingest(
             status_code=502, detail=f"SEC EDGAR fetch failed: {exc}"
         ) from exc
 
-    existing = app.state.pg.get_filing_status(entity.cik, filing.accession_number)
-    if existing and existing["status"] == "complete":
-        return IngestAcceptedResponse(
-            filing_id=existing["id"],
-            cik=entity.cik,
-            ticker=entity.ticker,
-            fiscal_year=body.fiscal_year,
-            status="complete",
-            message="already ingested, nothing to do",
-        )
-    if existing and existing["status"] == "ingesting":
-        return IngestAcceptedResponse(
-            filing_id=existing["id"],
-            cik=entity.cik,
-            ticker=entity.ticker,
-            fiscal_year=body.fiscal_year,
-            status="ingesting",
-            message=f"already in progress — poll GET /ingest/{existing['id']}",
-        )
-
-    filing_id = app.state.pg.upsert_ingested_filing(
+    status, filing_id, message = _enqueue_ingest(
+        background_tasks,
         cik=entity.cik,
-        accession_number=filing.accession_number,
-        fiscal_year=body.fiscal_year,
-        form=filing.form,
         ticker=entity.ticker,
-        status="pending",
+        fiscal_year=body.fiscal_year,
+        filing=filing,
     )
-    background_tasks.add_task(_run_ingest_background, filing, entity.ticker, filing_id)
 
     return IngestAcceptedResponse(
         filing_id=filing_id,
         cik=entity.cik,
         ticker=entity.ticker,
         fiscal_year=body.fiscal_year,
-        status="pending",
-        message=f"ingestion started — poll GET /ingest/{filing_id} for status",
+        status=status,
+        message=message,
     )
 
 
-@app.get("/ingest/{filing_id}")
-def ingest_status(filing_id: int) -> dict:
-    row = next((r for r in app.state.pg.list_filings() if r["id"] == filing_id), None)
-    if row is None:
-        raise HTTPException(status_code=404, detail=f"no filing with id={filing_id}")
-    return {
-        "filing_id": row["id"],
-        "cik": row["cik"],
-        "fiscal_year": row["fiscal_year"],
-        "status": row["status"],
-        "chunk_count": row["chunk_count"],
-    }
+@app.get("/ingest/{filing_id}", response_model=IngestStatusResponse)
+def ingest_status(
+    filing_id: int,
+    wait: int = Query(
+        0, ge=0, le=120, description="seconds to wait for a final status"
+    ),
+) -> IngestStatusResponse:
+    deadline = time.monotonic() + wait
+    while True:
+        row = _get_filing_row(filing_id)
+        if row is None:
+            raise HTTPException(
+                status_code=404, detail=f"no filing with id={filing_id}"
+            )
+        if row["status"] not in _IN_FLIGHT_STATUSES or time.monotonic() >= deadline:
+            break
+        time.sleep(1)
 
-
-@app.get("/health")
-def health() -> dict:
-    return {"status": "ok"}
-
-
-@app.exception_handler(HTTPException)
-async def http_exception_handler(request, exc: HTTPException) -> JSONResponse:
-    return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+    return IngestStatusResponse(
+        filing_id=row["id"],
+        cik=row["cik"],
+        ticker=row.get("ticker"),
+        fiscal_year=row["fiscal_year"],
+        status=row["status"],
+        chunk_count=row.get("chunk_count"),
+        error=row.get("error"),
+    )

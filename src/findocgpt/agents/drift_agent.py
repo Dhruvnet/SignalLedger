@@ -227,13 +227,17 @@ class DriftAgent:
                 f"(~{est_tokens_with_output} tokens incl. output budget, cap 8000) -- "
                 f"reduce max_chunks_per_year in run_eval.py"
             )
-            log_trace(
-                state,
-                "drift_agent",
-                "drift_agent",
-                user_prompt[:200],
-                f"{len(passing)} passed / {len(flagged)} flagged of {len(findings)} findings",
-            )
+             # NOTE: a stray log_trace here used to reference `passing`,
+            # `flagged`, `findings` -- none exist yet on this early-return
+            # path, so any over-budget request raised UnboundLocalError and
+            # surfaced from the API as a 500 instead of a clean partial_result.
+            # log_trace(
+            #     state,
+            #     "drift_agent",
+            #     "drift_agent",
+            #     user_prompt[:200],
+            #     f"{len(passing)} passed / {len(flagged)} flagged of {len(findings)} findings",
+            # )
             log_trace(
                 state,
                 "drift_agent",

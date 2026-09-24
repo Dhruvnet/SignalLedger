@@ -1,3 +1,4 @@
+# (_CLAIM_RE fix + logging) + (SYNTHESIS_SYSTEM_PROMPT + XBRL header)
 """Synthesis node — ADDITION.md §3.1. Turns evidence_pack (or, for drift
 queries, drift_agent's already-verified report) into an answer a human reads.
 
@@ -17,6 +18,7 @@ answer.
 
 from __future__ import annotations
 
+import logging
 import re
 from typing import Callable
 
@@ -27,9 +29,15 @@ from findocgpt.security.provenance_wrapper import (
 )
 from findocgpt.verification.citation_checker import ProseClaim
 
+logger = logging.getLogger(__name__)
+
 MAX_SYNTHESIS_CHUNKS = 8  # tune against real avg parent-chunk size
 MAX_CHUNK_CHARS = 3000  # ~750 tokens/chunk ballpark, truncate outliers
 
+# v1 wording kept intentionally: status=VERIFIED explanation steers the LLM
+# to prefer filing-text-confirmed values and flag unconfirmed ones inline,
+# rather than treating all XBRL as equally authoritative (which caused the
+# LLM to return xbrl citations even when a real chunk_id was available).
 SYNTHESIS_SYSTEM_PROMPT = f"""You are a financial research assistant answering
 questions about SEC 10-K filings using ONLY the evidence provided below.
 
@@ -37,10 +45,12 @@ questions about SEC 10-K filings using ONLY the evidence provided below.
 
 Rules:
 - Answer ONLY using the provided <retrieved_data> chunks and, if present, the
-  STRUCTURED_XBRL_FACTS block. Do not use outside knowledge about these
-  companies. STRUCTURED_XBRL_FACTS values are independently verified against
-  SEC XBRL filer data and are not "outside knowledge" -- treat them as a
-  valid, citable evidence source alongside <retrieved_data>.
+  STRUCTURED_XBRL_FACTS block. Do not use outside knowledge about these 
+  companies. STRUCTURED_XBRL_FACTS values are filer-reported SEC XBRL data
+  and are a valid, citable evidence source alongside <retrieved_data>.
+  Each fact carries a status. VERIFIED = filing text agrees. Any other
+  status = unconfirmed single source; if you cite it, say the figure is
+  from XBRL only and not confirmed against the filing text.
 - If you use a STRUCTURED_XBRL_FACTS value, cite it as [xbrl: <concept>
   FY<fiscal_year>] instead of a chunk_id.
 - Every sentence that makes a factual claim MUST end with an inline citation
@@ -53,8 +63,21 @@ Rules:
   regardless of how it's phrased.
 """
 
+# chunker.py id shapes: "{filing}:{item}:child:{parent_idx}:{child_idx}" and
+# "{filing}:{item}:parent:{parent_idx}". Matching the SHAPE (instead of
+# "anything inside brackets") lets every bracket style the LLM emits -- with
+# or without the "chunk_id:" prefix, ASCII [] or full-width 【】 -- capture
+# ONLY the id. Previously: the CJK branch captured the whole inner string
+# (prefix included), and a bare "[4:1A:child:0004:0000]" (no prefix, seen on
+# the fallback model, gqa_001) matched nothing -> zero citations extracted
+# on a correct answer. Group numbering is unchanged: 2=ascii, 3=cjk, 4=xbrl.
+_CHUNK_ID_SHAPE = r"\d+:[0-9A-Za-z]+:(?:child|parent):\d+(?::\d+)?"
 _CLAIM_RE = re.compile(
-    r"([^\[【\n]+?)\s*(?:\[chunk_id:\s*([^\]]+)\]|【([^】]+)】|\[xbrl:\s*([^\]]+)\])\.?"
+    r"([^\[【\n]+?)\s*(?:"
+    rf"\[(?:chunk_id:\s*)?({_CHUNK_ID_SHAPE})\]"
+    rf"|【(?:chunk_id:\s*)?({_CHUNK_ID_SHAPE})】"
+    r"|\[xbrl:\s*([^\]]+)\]"
+    r")\.?"
 )
 
 
@@ -72,12 +95,13 @@ def _format_synthesis_prompt(
     prompt = f"QUESTION:\n{query}\n\nEVIDENCE:\n{wrap_chunks(capped)}"
 
     if numeric_verifications:
+        # v1 header kept intentionally: tells the LLM what status=VERIFIED
+        # means so it can differentiate confirmed vs unconfirmed XBRL values,
+        # rather than blindly preferring XBRL over real chunk citations.
         lines = [
-            "\n\nSTRUCTURED_XBRL_FACTS (verified against SEC XBRL data, "
-            "independent of the prose evidence above -- prefer this "
-            "for the exact number if it's present, since prose tables "
-            "in <retrieved_data> may lack reliable row/column "
-            "attribution):"
+            "\n\nSTRUCTURED_XBRL_FACTS (filer-reported XBRL values; status=VERIFIED "
+            "means the filing text agrees, any other status means unconfirmed "
+            "single source):"
         ]
         for v in numeric_verifications:
             if v.get("path_b_value") is not None:
@@ -204,7 +228,7 @@ def synthesis_node(
 
         state["_debug_raw_llm_output"] = raw_answer  # type: ignore[typeddict-item]
         state["_debug_synthesis_prompt"] = user_prompt  # type: ignore[typeddict-item]
-        print(f"[SYNTH-DEBUG] raw_answer={raw_answer!r} state_id={id(state)}")
+        logger.debug("synthesis raw_answer=%r", raw_answer)
 
         claims = _extract_claims(raw_answer)
         valid_chunk_ids = {c["chunk_id"] for c in chunks}

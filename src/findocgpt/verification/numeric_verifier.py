@@ -79,8 +79,16 @@ _CONCEPT_KEYWORDS = {
     "revenue": ["revenue", "net sales", "total revenues", "total revenue"],
     "net_income": ["net income", "net loss", "net earnings"],
     "interest_income": ["interest income"],
-    "interest_capitalized": ["interest capitalized", "capitalized interest"],
+     "interest_capitalized": [
+        "interest capitalized",
+        "capitalized interest",
+        "capitalized $",
+        "interest costs capitalized",
+        "capitalization of interest",
+    ],
 }
+
+_CONCEPT_LINE_REQUIRES = {"interest_capitalized": ["interest"]}
 
 # Public alias — query_decomposer.py needs this list to classify which
 # concept a numeric query is asking about, without importing a
