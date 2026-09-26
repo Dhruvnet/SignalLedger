@@ -73,25 +73,94 @@ def test_non_drift_path_no_evidence_sets_partial_result():
 
 
 def test_non_drift_path_calls_llm_and_extracts_valid_claims():
-    chunks = [{"chunk_id": "msft:2023:7:chunk:01", "text": "Revenue grew 12%."}]
+    chunks = [{"chunk_id": "5:7:child:0001:0000", "text": "Revenue grew 12%."}]
     state = base_state(evidence_pack={"chunks": chunks})
 
-    canned = "Revenue grew 12% year over year. [chunk_id: msft:2023:7:chunk:01]"
+    canned = "Revenue grew 12% year over year. [chunk_id: 5:7:child:0001:0000]"
     result = synthesis_node(lambda sys, user: canned)(state)
 
     assert result["answer"] == canned
-    assert result["citations"] == ["msft:2023:7:chunk:01"]
+    assert result["citations"] == ["5:7:child:0001:0000"]
     assert len(result["prose_claims"]) == 1
-    assert result["prose_claims"][0].cited_chunk_id == "msft:2023:7:chunk:01"
+    assert result["prose_claims"][0].cited_chunk_id == "5:7:child:0001:0000"
 
 
 def test_non_drift_path_drops_claims_citing_unknown_chunk_id():
-    chunks = [{"chunk_id": "msft:2023:7:chunk:01", "text": "Revenue grew 12%."}]
+    chunks = [{"chunk_id": "5:7:child:0001:0000", "text": "Revenue grew 12%."}]
     state = base_state(evidence_pack={"chunks": chunks})
 
     # model hallucinates a chunk_id not in evidence_pack
-    canned = "Revenue grew 12%. [chunk_id: msft:2023:7:chunk:01] Margins improved. [chunk_id: FAKE-999]"
+    canned = "Revenue grew 12%. [chunk_id: 5:7:child:0001:0000] Margins improved. [chunk_id: 9:9:child:9999:9999]"
     result = synthesis_node(lambda sys, user: canned)(state)
 
-    assert result["citations"] == ["msft:2023:7:chunk:01"]
+    assert result["citations"] == ["5:7:child:0001:0000"]
     assert len(result["prose_claims"]) == 1
+
+
+# ---------- xbrl override (Q4 fix) ----------
+
+def test_non_drift_path_overrides_xbrl_citation_when_numeric_verification_confirms():
+    chunks = [{"chunk_id": "5:8:child:0002:0000", "text": "Net income was $96,995 million in fiscal 2023."}]
+    state = base_state(
+        evidence_pack={"chunks": chunks},
+        numeric_verifications=[
+            {
+                "concept": "net_income",
+                "fiscal_year": 2023,
+                "status": "VERIFIED",
+                "source_chunk_id": "5:8:child:0002:0000",
+            }
+        ],
+    )
+
+    canned = "Net income was $96.995 billion for fiscal 2023 [xbrl: net_income FY2023]."
+    result = synthesis_node(lambda sys, user: canned)(state)
+
+    assert "[chunk_id: 5:8:child:0002:0000]" in result["answer"]
+    assert "[xbrl: net_income FY2023]" not in result["answer"]
+    assert result["citations"] == ["5:8:child:0002:0000"]
+    assert len(result["prose_claims"]) == 1
+    assert result["prose_claims"][0].cited_chunk_id == "numeric_verified:5:8:child:0002:0000"
+
+
+def test_non_drift_path_leaves_xbrl_citation_when_not_verified():
+    chunks = [{"chunk_id": "5:8:child:0002:0000", "text": "Net income was $96,995 million in fiscal 2023."}]
+    state = base_state(
+        evidence_pack={"chunks": chunks},
+        numeric_verifications=[
+            {
+                "concept": "net_income",
+                "fiscal_year": 2023,
+                "status": "CONFLICTING_EVIDENCE",
+                "source_chunk_id": "5:8:child:0002:0000",
+            }
+        ],
+    )
+
+    canned = "Net income was $96.995 billion for fiscal 2023 [xbrl: net_income FY2023]."
+    result = synthesis_node(lambda sys, user: canned)(state)
+
+    assert "[xbrl: net_income FY2023]" in result["answer"]
+    assert result["citations"] == ["xbrl:net_income FY2023"]
+    assert result["prose_claims"][0].cited_chunk_id == "xbrl:net_income FY2023"
+
+
+def test_non_drift_path_leaves_xbrl_citation_when_verified_but_no_chunk_pointer():
+    chunks = [{"chunk_id": "5:8:child:0002:0000", "text": "Net income was $96,995 million in fiscal 2023."}]
+    state = base_state(
+        evidence_pack={"chunks": chunks},
+        numeric_verifications=[
+            {
+                "concept": "net_income",
+                "fiscal_year": 2023,
+                "status": "VERIFIED",
+                "source_chunk_id": None,
+            }
+        ],
+    )
+
+    canned = "Net income was $96.995 billion for fiscal 2023 [xbrl: net_income FY2023]."
+    result = synthesis_node(lambda sys, user: canned)(state)
+
+    assert "[xbrl: net_income FY2023]" in result["answer"]
+    assert result["prose_claims"][0].cited_chunk_id == "xbrl:net_income FY2023"

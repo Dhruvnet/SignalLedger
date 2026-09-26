@@ -37,45 +37,59 @@ def _fake_fact(value: float) -> XBRLFact:
 
 # --- Claim 1: correct claim, both paths agree -> VERIFIED --------------- #
 
+
 def test_verified_when_paths_agree(monkeypatch):
-    monkeypatch.setattr(nv, "_XBRL_FETCHERS", {"revenue": lambda cik, fy: _fake_fact(391_035_000_000)})
+    monkeypatch.setattr(
+        nv, "_XBRL_FETCHERS", {"revenue": lambda cik, fy: _fake_fact(391_035_000_000)}
+    )
 
     filing_text = (
         "Item 7. Management's Discussion and Analysis\n"
         "Total revenue for fiscal 2023 was $391.0 billion, an increase of 2%.\n"
     )
+    filing_chunks = [{"chunk_id": "test-chunk-0001", "text": filing_text}]
 
     result = nv.verify_numeric_claim(
-        concept="revenue", cik="0000320193", fiscal_year=2023, filing_text=filing_text
+        concept="revenue",
+        cik="0000320193",
+        fiscal_year=2023,
+        filing_chunks=filing_chunks,
     )
 
     assert result.status == nv.VerificationStatus.VERIFIED
     assert result.path_a is not None and result.path_b is not None
     assert result.delta_pct is not None and result.delta_pct < 1.0
+    assert result.path_a.source_chunk_id == "test-chunk-0001"
 
 
 # --- Claim 2: DELIBERATELY WRONG claim injected -> must be caught ------- #
+
 
 def test_conflicting_evidence_catches_deliberately_wrong_claim(monkeypatch):
     """The filing text below asserts a revenue figure that is materially
     wrong versus the (fake) XBRL fact — this is the deliberately-injected
     bad claim the Batch 8 DoD requires the verifier to catch."""
-    monkeypatch.setattr(nv, "_XBRL_FETCHERS", {"revenue": lambda cik, fy: _fake_fact(391_035_000_000)})
+    monkeypatch.setattr(
+        nv, "_XBRL_FETCHERS", {"revenue": lambda cik, fy: _fake_fact(391_035_000_000)}
+    )
 
     filing_text = (
         "Item 7. Management's Discussion and Analysis\n"
         "Total revenue for fiscal 2023 was $250.0 billion, an increase of 2%.\n"
     )
+    filing_chunks = [{"chunk_id": "test-chunk-0002", "text": filing_text}]
 
     result = nv.verify_numeric_claim(
-        concept="revenue", cik="0000320193", fiscal_year=2023, filing_text=filing_text
+        concept="revenue", cik="0000320193", fiscal_year=2023, filing_chunks=filing_chunks
     )
 
     assert result.status == nv.VerificationStatus.CONFLICTING_EVIDENCE
     assert result.delta_pct is not None and result.delta_pct > 1.0
+    assert result.path_a.source_chunk_id == "test-chunk-0002"
 
 
 # --- Supporting edge-case coverage (not part of the 2 hand-picked claims) #
+
 
 def test_unverified_when_xbrl_path_missing(monkeypatch):
     def _raise(cik, fy):
@@ -83,13 +97,15 @@ def test_unverified_when_xbrl_path_missing(monkeypatch):
 
     monkeypatch.setattr(nv, "_XBRL_FETCHERS", {"revenue": _raise})
     filing_text = "Total revenue for fiscal 2023 was $391.0 billion.\n"
+    filing_chunks = [{"chunk_id": "test-chunk-0003", "text": filing_text}]
 
     result = nv.verify_numeric_claim(
-        concept="revenue", cik="0000320193", fiscal_year=2023, filing_text=filing_text
+        concept="revenue", cik="0000320193", fiscal_year=2023, filing_chunks=filing_chunks
     )
     assert result.status == nv.VerificationStatus.UNVERIFIED
     assert result.path_a is not None
     assert result.path_b is None
+    assert result.path_a.source_chunk_id == "test-chunk-0003"
 
 
 def test_insufficient_evidence_when_neither_path_found(monkeypatch):
@@ -98,9 +114,10 @@ def test_insufficient_evidence_when_neither_path_found(monkeypatch):
 
     monkeypatch.setattr(nv, "_XBRL_FETCHERS", {"revenue": _raise})
     filing_text = "Our products are sold in over 100 countries.\n"
+    filing_chunks = [{"chunk_id": "test-chunk-0004", "text": filing_text}]
 
     result = nv.verify_numeric_claim(
-        concept="revenue", cik="0000320193", fiscal_year=2023, filing_text=filing_text
+        concept="revenue", cik="0000320193", fiscal_year=2023, filing_chunks=filing_chunks
     )
     assert result.status == nv.VerificationStatus.INSUFFICIENT_EVIDENCE
     assert result.path_a is None
@@ -110,5 +127,37 @@ def test_insufficient_evidence_when_neither_path_found(monkeypatch):
 def test_unknown_concept_raises():
     with pytest.raises(nv.NumericVerifierError):
         nv.verify_numeric_claim(
-            concept="not_a_real_concept", cik="0000320193", fiscal_year=2023, filing_text="x"
+            concept="not_a_real_concept",
+            cik="0000320193",
+            fiscal_year=2023,
+            filing_text="x",
         )
+
+
+def test_verified_when_table_declares_unit_in_header_not_inline(monkeypatch):
+    """Regression: AAPL FY2022 net income table declares 'in millions' once
+    in the header, then gives bare numbers per row. Previously parsed
+    $99,803 as literal dollars (99803.0) instead of 99,803 million,
+    producing a false CONFLICTING_EVIDENCE against the real XBRL value."""
+    monkeypatch.setattr(
+        nv, "_XBRL_FETCHERS", {"net_income": lambda cik, fy: _fake_fact(99_803_000_000)}
+    )
+
+    filing_text = (
+        "Earnings Per Share\n"
+        "The following table shows the computation of basic and diluted "
+        "earnings per share for 2022, 2021 and 2020 (net income in millions "
+        "and shares in thousands):\n"
+        "2022 | 2021 | 2020\n"
+        "Numerator:\n"
+        "Net income | $99,803 | $94,680 | $57,411\n"
+    )
+    filing_chunks = [{"chunk_id": "test-chunk-table-unit", "text": filing_text}]
+
+    result = nv.verify_numeric_claim(
+        concept="net_income", cik="0000320193", fiscal_year=2022, filing_chunks=filing_chunks
+    )
+
+    assert result.status == nv.VerificationStatus.VERIFIED
+    assert result.path_a is not None
+    assert result.path_a.value == 99_803_000_000.0

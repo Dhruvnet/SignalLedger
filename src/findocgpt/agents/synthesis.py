@@ -144,6 +144,93 @@ def _extract_claims(answer: str) -> list[ProseClaim]:
     return claims
 
 
+_XBRL_TAG_RE = re.compile(r"^(.+?)\s+FY(\d{4})$")
+
+
+def _override_xbrl_citations_with_verified_chunks(
+    claims: list[ProseClaim],
+    numeric_verifications: list[dict] | None,
+    answer: str,
+) -> tuple[list[ProseClaim], str]:
+    """Q1/Q4 fix. The LLM has no enforced rule for choosing chunk vs xbrl
+    when both exist -- it picks freely, inconsistently (confirmed: same
+    prompt, one run cited both for the same fact, another cited xbrl only
+    with a real chunk available). Rather than trying to fix this via more
+    prompt wording (already tried implicitly -- doesn't work, see run logs),
+    override deterministically after generation: any xbrl-cited claim whose
+    concept/year has a VERIFIED numeric_verifications entry WITH a
+    source_chunk_id gets rewritten to cite that chunk instead.
+
+    Depends on numeric_verification_node having populated source_chunk_id
+    (agents/numeric_verification.py) and on the LLM emitting the xbrl tag
+    in the exact "[xbrl: <concept> FY<year>]" shape the system prompt
+    specifies. Malformed/reworded tags are left untouched -- see caveat in
+    fix writeup, this is a real limitation, not fully solved by this pass.
+    """
+    if not numeric_verifications:
+        return claims, answer
+
+    verified_by_key: dict[tuple[str, int], str] = {}
+    for v in numeric_verifications:
+        if v.get("status") == "VERIFIED" and v.get("source_chunk_id"):
+            verified_by_key[(v["concept"], v["fiscal_year"])] = v["source_chunk_id"]
+
+    if not verified_by_key:
+        return claims, answer
+
+    new_claims: list[ProseClaim] = []
+    for c in claims:
+        if not c.cited_chunk_id.startswith("xbrl:"):
+            new_claims.append(c)
+            continue
+
+        xbrl_ref = c.cited_chunk_id[len("xbrl:") :].strip()
+        m = _XBRL_TAG_RE.match(xbrl_ref)
+        if not m:
+            new_claims.append(c)
+            continue
+
+        concept, year = m.group(1).strip(), int(m.group(2))
+        chunk_id = verified_by_key.get((concept, year))
+        if chunk_id is None:
+            new_claims.append(c)
+            continue
+
+        # answer text carries the bracket tag verbatim -- rewrite it in
+        # place so the citation shown to the user matches the citation
+        # list. Match on xbrl_ref itself (not the full "xbrl:..." string)
+        # since the bracket format inserts a space after the colon that
+        # cited_chunk_id does not carry.
+        old_ascii = f"[xbrl: {xbrl_ref}]"
+        old_ascii_nospace = f"[xbrl:{xbrl_ref}]"
+        new_tag = f"[chunk_id: {chunk_id}]"
+        if old_ascii in answer:
+            answer = answer.replace(old_ascii, new_tag)
+        elif old_ascii_nospace in answer:
+            answer = answer.replace(old_ascii_nospace, new_tag)
+        # if neither matched, the citation list still gets corrected below
+        # even though the visible answer text won't reflect it -- flagged,
+        # not silently accepted, see caveat.
+
+        # Tag with both chunk_id and a marker so answer_verifier_node can
+        # route this through the already-VERIFIED xbrl-style check instead
+        # of re-running entailment -- numeric_verifier's dual-path tolerance
+        # check already confirmed this fact; re-checking exact wording
+        # against raw chunk text with a separate LLM judge is redundant and
+        # can produce false "neutral" flags on numbers that already agree
+        # within tolerance but differ in surface form (e.g. "$96.995
+        # billion" vs "$96,995 million" in the chunk).
+        new_claims.append(
+            ProseClaim(
+                claim_id=c.claim_id,
+                claim_text=c.claim_text,
+                cited_chunk_id=f"numeric_verified:{chunk_id}",
+            )
+        )
+
+    return new_claims, answer
+
+
 def _budget_chunks(
     chunks: list[dict], max_chunks: int = 8, max_chars_per_chunk: int = 1500
 ) -> list[dict]:
@@ -239,8 +326,21 @@ def synthesis_node(
             or c.cited_chunk_id.startswith("xbrl:")
         ]
 
+        claims, raw_answer = _override_xbrl_citations_with_verified_chunks(
+            claims, state.get("numeric_verifications"), raw_answer
+        )
+
         state["answer"] = raw_answer  # type: ignore[typeddict-item]
-        state["citations"] = [c.cited_chunk_id for c in claims]  # type: ignore[typeddict-item]
+        # dedupe: overriding two xbrl claims that both resolved to the same
+        # verified chunk (Q1's double-citation case) would otherwise list
+        # that chunk_id twice -- dict.fromkeys preserves first-seen order.
+        # Strip the internal "numeric_verified:" routing prefix before this
+        # reaches the user -- prose_claims keeps the prefixed form (needed
+        # by answer_verifier_node to route around re-entailment), citations
+        # shown externally should just be the real chunk_id.
+        state["citations"] = list(dict.fromkeys(  # type: ignore[typeddict-item]
+            c.cited_chunk_id.removeprefix("numeric_verified:") for c in claims
+        ))
         state["prose_claims"] = claims  # type: ignore[typeddict-item]
 
         if not claims and raw_answer.strip():

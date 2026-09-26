@@ -287,7 +287,7 @@ def run_numeric_verifier_smoke_check(pg: PostgresStore, questions) -> None:
                 concept=concept,
                 cik=filing["cik"],
                 fiscal_year=filing["fiscal_year"],
-                filing_text=row["content"],
+                filing_chunks=[{"chunk_id": row["chunk_id"], "text": row["content"]}],
             )
         except NumericVerifierError as exc:
             print(f"  {q.question_id}: {exc}")
@@ -296,6 +296,7 @@ def run_numeric_verifier_smoke_check(pg: PostgresStore, questions) -> None:
         print(
             f"  {q.question_id}: concept={concept} status={result.status.value} "
             f"path_a={result.path_a.value if result.path_a else None} "
+            f"path_a_chunk={result.path_a.source_chunk_id if result.path_a else None} "
             f"path_b={result.path_b.value if result.path_b else None} "
             f"delta_pct={result.delta_pct}"
         )

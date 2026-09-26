@@ -20,7 +20,6 @@ from findocgpt.ingestion.sec_client import get_json
 
 import re
 
-
 _TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
 
 # Colloquial name -> preferred ticker. Small, hand-curated, extend as you hit
@@ -86,12 +85,20 @@ def resolve(query: str) -> ResolvedEntity:
         return matches[0]
 
     if len(matches) > 1:
-        # Still genuinely ambiguous ("apple" as a whole word matches both
-        # APPLE INC and APPLE HOSPITALITY REIT). Correct behavior here is to
-        # refuse and surface candidates -- not guess. Shortest-title
-        # tiebreak is a real, general heuristic (the most "primary" /
-        # canonical company for a bare name tends to have the shortest,
-        # plainest title), not a per-company hack -- applies to any ticker.
+        # Not real ambiguity if every match is the same filer under
+        # multiple share classes (e.g. BRK-A/BRK-B) -- same CIK, same
+        # filings either way. Prefer the class-A-style ticker (no suffix
+        # letter after the dash, or alphabetically first) as the
+        # canonical pick; still only correct because the CIK is identical,
+        # not a guess between different companies.
+        distinct_ciks = {m.cik for m in matches}
+        if len(distinct_ciks) == 1:
+            matches.sort(key=lambda e: e.ticker)
+            return matches[0]
+
+        # Genuinely different companies sharing a name/title -- e.g.
+        # "apple" matching APPLE INC and APPLE HOSPITALITY REIT. Refuse
+        # and surface candidates; do not guess between different filers.
         matches.sort(key=lambda e: len(e.title))
         shortest_two = matches[:2]
         if len(shortest_two[0].title) < len(shortest_two[1].title):

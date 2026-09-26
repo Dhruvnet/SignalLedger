@@ -16,10 +16,26 @@ v1 policy (ADDITION.md §3.2, explicit choice made there): flag inline,
 don't regenerate. Failed claims stay in state["answer"] with an
 "[unverified: <label>]" marker appended after their citation tag, rather
 than being stripped and re-generated.
+
+xbrl / numeric_verified routing (Q4 fix): claims cited as "xbrl:<concept>
+FY<year>" or "numeric_verified:<chunk_id>" never go through the entailment
+checker below -- they're checked against numeric_verifier's own
+VerificationStatus instead (already computed upstream in
+numeric_verification_node, carried in state["numeric_verifications"]).
+"numeric_verified:" claims only ever exist because synthesis_node's
+override already confirmed status==VERIFIED before rewriting the
+citation, so they pass unconditionally; plain "xbrl:" claims look their
+status up by (concept, fiscal_year) and only pass if VERIFIED. This
+marking must happen regardless of whether any non-xbrl prose_claims also
+exist this turn -- an xbrl/numeric_verified-only answer has an empty
+`claims` list after filtering, which used to skip the marking loop
+entirely because it lived after the early "no claims" return. Fixed by
+computing and applying xbrl marking BEFORE that early return, not after.
 """
 
 from __future__ import annotations
 
+import re
 from typing import Callable
 
 from findocgpt.agents.state import FinDocState, log_trace
@@ -29,6 +45,8 @@ from findocgpt.verification.citation_checker import (
     LLMJudgeEntailmentChecker,
     check_citations_batch,
 )
+
+_XBRL_TAG_RE = re.compile(r"^(.+?)\s+FY(\d{4})$")
 
 
 def _verification_report_from_drift_report(report: dict) -> list[dict]:
@@ -44,6 +62,41 @@ def _verification_report_from_drift_report(report: dict) -> list[dict]:
         }
         for i, f in enumerate(all_findings)
     ]
+
+
+def _xbrl_status(cited_chunk_id: str, status_by_key: dict[tuple[str, int], str]) -> str | None:
+    if cited_chunk_id.startswith("numeric_verified:"):
+        return "VERIFIED"  # override only fires when status was already VERIFIED
+    xbrl_ref = cited_chunk_id[len("xbrl:"):].strip()
+    m = _XBRL_TAG_RE.match(xbrl_ref)
+    if not m:
+        return None
+    concept, year = m.group(1).strip(), int(m.group(2))
+    return status_by_key.get((concept, year))
+
+
+def _apply_xbrl_markers(answer: str, xbrl_claims: list, xbrl_verification_entries: list[dict]) -> str:
+    """Inline-flag any failed xbrl/numeric_verified claim, same v1 policy
+    as the chunk-claim loop below. Search target differs by claim type:
+    numeric_verified claims appear in the answer already rewritten to
+    "[chunk_id: X]" by synthesis.py's override; plain xbrl claims still
+    appear as "[xbrl: X]"."""
+    for c, entry in zip(xbrl_claims, xbrl_verification_entries):
+        if entry["passed"]:
+            continue
+        if c.cited_chunk_id.startswith("numeric_verified:"):
+            search_ref = c.cited_chunk_id.removeprefix("numeric_verified:")
+        else:
+            search_ref = c.cited_chunk_id[len("xbrl:"):].strip()
+        marker = f" [unverified: {entry['label']}]"
+        idx = answer.find(search_ref)
+        if idx != -1:
+            close = answer.find("]", idx)
+            insert_at = close + 1 if close != -1 else idx + len(search_ref)
+            answer = answer[:insert_at] + marker + answer[insert_at:]
+        else:
+            answer += marker
+    return answer
 
 
 def answer_verifier_node(
@@ -69,27 +122,49 @@ def answer_verifier_node(
         claims = state.get("prose_claims") or []
         chunks = (state.get("evidence_pack") or {}).get("chunks", [])
 
-        # xbrl-sourced claims are already verified via numeric_verifier's
-        # Path A/B cross-check (numeric_verification_node) -- they have no
-        # chunk_id to run entailment against, and shouldn't be. Mark them
-        # passed and route only real chunk-cited claims through the
-        # entailment checker below.
-        xbrl_claims = [c for c in claims if c.cited_chunk_id.startswith("xbrl:")]
-        claims = [c for c in claims if not c.cited_chunk_id.startswith("xbrl:")]
-
-        xbrl_verification_entries = [
-            {
-                "claim_id": c.claim_id,
-                "cited_chunk_id": c.cited_chunk_id,
-                "label": "xbrl_verified",
-                "passed": True,
-            }
-            for c in xbrl_claims
+        # xbrl-sourced (and numeric_verified-routed) claims are checked
+        # against numeric_verifier's own status, never re-run through
+        # entailment -- see module docstring.
+        xbrl_claims = [
+            c for c in claims
+            if c.cited_chunk_id.startswith("xbrl:")
+            or c.cited_chunk_id.startswith("numeric_verified:")
         ]
+        claims = [
+            c for c in claims
+            if not c.cited_chunk_id.startswith("xbrl:")
+            and not c.cited_chunk_id.startswith("numeric_verified:")
+        ]
+
+        numeric_verifications = state.get("numeric_verifications") or []
+        status_by_key: dict[tuple[str, int], str] = {
+            (v["concept"], v["fiscal_year"]): v.get("status")
+            for v in numeric_verifications
+        }
+
+        xbrl_verification_entries = []
+        for c in xbrl_claims:
+            status = _xbrl_status(c.cited_chunk_id, status_by_key)
+            xbrl_verification_entries.append(
+                {
+                    "claim_id": c.claim_id,
+                    "cited_chunk_id": c.cited_chunk_id.removeprefix("numeric_verified:"),
+                    "label": status or "xbrl_status_unknown",
+                    "passed": status == "VERIFIED",
+                }
+            )
+
+        # Apply xbrl/numeric_verified markers to the answer BEFORE the
+        # early-return below -- an xbrl-only answer has an empty `claims`
+        # list at this point and would otherwise skip marking entirely.
+        answer = state.get("answer") or ""
+        answer = _apply_xbrl_markers(answer, xbrl_claims, xbrl_verification_entries)
+        state["answer"] = answer  # type: ignore[typeddict-item]
 
         if not claims:
             # either no evidence (synthesis already set partial_result) or
-            # the answer made zero cited claims -- nothing to verify either way
+            # the answer made zero non-xbrl cited claims -- nothing further
+            # to entailment-check either way
             state["verification_report"] = xbrl_verification_entries  # type: ignore[typeddict-item]
             log_trace(
                 state,

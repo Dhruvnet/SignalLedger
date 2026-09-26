@@ -42,6 +42,7 @@ overall -- see extract_number_near_keywords.
 from __future__ import annotations
 
 import re
+import dataclasses
 from dataclasses import dataclass
 from enum import Enum
 from typing import Optional
@@ -52,7 +53,7 @@ from findocgpt.ingestion.xbrl_client import (
     get_net_income,
     get_revenue,
     get_interest_income,
-    get_interest_capitalized
+    get_interest_capitalized,
 )
 
 
@@ -79,7 +80,7 @@ _CONCEPT_KEYWORDS = {
     "revenue": ["revenue", "net sales", "total revenues", "total revenue"],
     "net_income": ["net income", "net loss", "net earnings"],
     "interest_income": ["interest income"],
-     "interest_capitalized": [
+    "interest_capitalized": [
         "interest capitalized",
         "capitalized interest",
         "capitalized $",
@@ -101,6 +102,63 @@ _SCALE_WORDS = {
     "billion": 1_000_000_000,
     "trillion": 1_000_000_000_000,
 }
+
+# Table-level unit declarations, e.g. "(net income in millions and shares
+# in thousands)" or "(in millions, except per share amounts)" -- the scale
+# applies to every bare number in the table/section that follows, not just
+# the one word it's adjacent to. Without this, a table that states its unit
+# ONCE in a header and gives bare "$99,803" per row gets parsed as literal
+# dollars (99,803) instead of 99,803 million -- a 1,000,000x error that
+# LOOKS like a real filing-vs-XBRL conflict but is a units bug, not a data
+# disagreement. Confirmed live: AAPL FY2022 net income table, exactly this
+# shape.
+_TABLE_UNIT_RE = re.compile(
+    r"\bin\s+(thousand|million|billion|trillion)s?\b", re.IGNORECASE
+)
+
+
+def _detect_table_unit_multiplier(
+    text: str, match_start: int, lowered_keywords: list[str], lookback_chars: int = 400
+) -> int:
+    """Scan backward from a matched number's position for a table-level
+    unit declaration (e.g. "in millions") within a bounded window, and pick
+    whichever declaration is nearest to the CONCEPT KEYWORD, not nearest to
+    the number itself.
+
+    Real failure this guards against: a single header sentence can declare
+    two different units for two different line items, e.g. "(net income in
+    millions and shares in thousands)". "Nearest to the number" picks
+    whichever unit phrase happens to sit closer to the eventual number
+    match -- which here is "in thousands" (attached to "shares"), even
+    though the number being checked is net income, whose actual unit is
+    "in millions". Confirmed live: AAPL FY2022 EPS table, produced a false
+    1000x-off CONFLICTING_EVIDENCE. Tying the match to the nearest KEYWORD
+    occurrence instead correctly follows "<concept> in <unit>" phrasing.
+
+    NOTE: caller must pass the FULL filing text and an offset into that
+    full text -- not a single line and an offset relative to that line.
+    A table's unit declaration is very often on a prior line to the row
+    being matched.
+    """
+    window_start = max(0, match_start - lookback_chars)
+    window = text[window_start:match_start]
+    unit_matches = list(_TABLE_UNIT_RE.finditer(window))
+    if not unit_matches:
+        return 1
+
+    keyword_positions = _find_keyword_positions(window.lower(), lowered_keywords)
+    if not keyword_positions:
+        # no concept keyword anywhere in the lookback window -- nothing to
+        # anchor to, fall back to nearest-to-number as a best-effort guess
+        scale = unit_matches[-1].group(1).lower()
+        return _SCALE_WORDS.get(scale, 1)
+
+    best_unit = min(
+        unit_matches,
+        key=lambda m: min(abs(m.start() - kp) for kp in keyword_positions),
+    )
+    return _SCALE_WORDS.get(best_unit.group(1).lower(), 1)
+
 
 # Matches "$391.0 billion", "$1,234.5 million", "$45,678", "391.0 billion",
 # etc. Requires a decimal-ish number; a bare "1A" or page number won't match
@@ -188,7 +246,16 @@ def extract_number_near_keywords(
     lines = text.split("\n")
     lowered_keywords = [k.lower() for k in keywords]
 
-    for line in lines:
+    # track each line's absolute start offset in the full text, so a
+    # table-unit lookback (below) can search backward across line
+    # boundaries, not just within the single line currently being scanned
+    line_offset = 0
+    line_offsets: list[int] = []
+    for _l in lines:
+        line_offsets.append(line_offset)
+        line_offset += len(_l) + 1  # +1 for the "\n" split() consumed
+
+    for line_idx, line in enumerate(lines):
         line_lower = line.lower()
         keyword_positions = _find_keyword_positions(line_lower, lowered_keywords)
         if not keyword_positions:
@@ -214,6 +281,16 @@ def extract_number_near_keywords(
             continue
         scale = (best_match.group("scale") or "").lower()
         multiplier = _SCALE_WORDS.get(scale, 1)
+        if multiplier == 1:
+            # no inline scale word on this specific number -- check for a
+            # table-level unit declaration earlier in the text (possibly
+            # several lines above this one) before assuming the bare
+            # number really is literal dollars. Use the absolute offset
+            # into the FULL text, not a line-relative one.
+            absolute_match_pos = line_offsets[line_idx] + best_match.start()
+            multiplier = _detect_table_unit_multiplier(
+                text, absolute_match_pos, lowered_keywords
+            )
         value = number * multiplier
 
         start = max(0, best_match.start() - window_chars // 2)
@@ -224,6 +301,19 @@ def extract_number_near_keywords(
             context_snippet=line[start:end].strip(),
         )
 
+    return None
+
+
+def extract_number_near_keywords_from_chunks(
+    chunks: list[dict], keywords: list[str], window_chars: int = 200
+) -> Optional[ExtractedNumber]:
+    """Same as extract_number_near_keywords, but runs per-chunk instead of
+    on one flattened string, so the winning match keeps its chunk_id.
+    Tries chunks in the given order; first chunk that yields a match wins."""
+    for chunk in chunks:
+        result = extract_number_near_keywords(chunk["text"], keywords, window_chars)
+        if result is not None:
+            return dataclasses.replace(result, source_chunk_id=chunk.get("chunk_id"))
     return None
 
 
@@ -274,17 +364,17 @@ def verify_numeric_claim(
     concept: str,
     cik: str,
     fiscal_year: int,
-    filing_text: str,
+    filing_text: str | None = None,
     relative_tolerance_pct: float = 1.0,
     absolute_tolerance_floor_usd: float = 100_000,
+    filing_chunks: list[dict] | None = None,
 ) -> NumericVerificationResult:
     """Run both paths for one concept/filing and classify agreement.
 
-    `filing_text` should be the parsed section text most likely to contain
-    the figure (e.g. Item 7 MD&A for revenue/net_income) — this function does
-    not itself decide which section to search; that's the caller's job
-    (typically the drift agent or numeric-verifier tool, which already knows
-    which chunk/section is relevant from the Evidence Pack).
+    Pass either `filing_chunks` (preferred — a list of {"chunk_id", "text"}
+    dicts, preserves which chunk the matched number came from) or
+    `filing_text` (legacy — a single flattened string, source_chunk_id will
+    be None on the result). If both are given, filing_chunks wins.
     """
     keywords = _CONCEPT_KEYWORDS.get(concept)
     if keywords is None:
@@ -293,7 +383,15 @@ def verify_numeric_claim(
             f"Add keyword + (optionally) an XBRL fetcher to extend."
         )
 
-    path_a = extract_number_near_keywords(filing_text, keywords)
+    if filing_chunks is not None:
+        path_a = extract_number_near_keywords_from_chunks(filing_chunks, keywords)
+    elif filing_text is not None:
+        path_a = extract_number_near_keywords(filing_text, keywords)
+    else:
+        raise NumericVerifierError(
+            "verify_numeric_claim requires either filing_text or filing_chunks"
+        )
+
     path_b = _fetch_xbrl_fact(concept, cik, fiscal_year)
 
     status, delta_pct = _classify(

@@ -157,3 +157,80 @@ def test_checker_error_sets_partial_result_not_crash():
 
     assert result["partial_result"] is True
     assert "answer verifier judge failed to parse" in result["partial_result_reason"]
+
+
+# ---------- numeric-verified override routing (Q4 fix) ----------
+
+def test_numeric_verified_claim_skips_entailment_and_passes():
+    claim = ProseClaim(
+        claim_id="synth-0",
+        claim_text="Net income was $96.995 billion.",
+        cited_chunk_id="numeric_verified:5:8:child:0002:0000",
+    )
+    state = base_state(
+        prose_claims=[claim],
+        evidence_pack={"chunks": [{"chunk_id": "5:8:child:0002:0000", "text": "Net income was $96,995 million."}]},
+        answer="Net income was $96.995 billion. [chunk_id: 5:8:child:0002:0000]",
+    )
+
+    def exploding_check(*a, **k):
+        raise AssertionError("checker.check must not be called for numeric_verified claims")
+
+    checker = FixedLabelChecker(EntailmentLabel.ENTAIL)
+    checker.check = exploding_check  # type: ignore
+
+    result = answer_verifier_node(fail_if_called, entailment_checker=checker)(state)
+
+    vr = result["verification_report"][0]
+    assert vr["passed"] is True
+    assert vr["label"] == "VERIFIED"
+    assert vr["cited_chunk_id"] == "5:8:child:0002:0000"
+    assert "[unverified" not in result["answer"]
+
+
+def test_xbrl_claim_flagged_when_numeric_verification_not_verified():
+    claim = ProseClaim(
+        claim_id="synth-0",
+        claim_text="Net income was $99.803 billion.",
+        cited_chunk_id="xbrl:net_income FY2022",
+    )
+    state = base_state(
+        prose_claims=[claim],
+        evidence_pack={"chunks": []},
+        answer="Net income was $99.803 billion. [xbrl: net_income FY2022]",
+        numeric_verifications=[
+            {"concept": "net_income", "fiscal_year": 2022, "status": "CONFLICTING_EVIDENCE", "source_chunk_id": None},
+        ],
+    )
+
+    result = answer_verifier_node(
+        fail_if_called, entailment_checker=FixedLabelChecker(EntailmentLabel.ENTAIL)
+    )(state)
+
+    vr = result["verification_report"][0]
+    assert vr["passed"] is False
+    assert vr["label"] == "CONFLICTING_EVIDENCE"
+    assert "[unverified: CONFLICTING_EVIDENCE]" in result["answer"]
+
+
+def test_xbrl_claim_flagged_unknown_when_no_matching_verification_entry():
+    claim = ProseClaim(
+        claim_id="synth-0",
+        claim_text="Revenue was $391 billion.",
+        cited_chunk_id="xbrl:revenue FY2021",
+    )
+    state = base_state(
+        prose_claims=[claim],
+        evidence_pack={"chunks": []},
+        answer="Revenue was $391 billion. [xbrl: revenue FY2021]",
+        numeric_verifications=[],
+    )
+
+    result = answer_verifier_node(
+        fail_if_called, entailment_checker=FixedLabelChecker(EntailmentLabel.ENTAIL)
+    )(state)
+
+    vr = result["verification_report"][0]
+    assert vr["passed"] is False
+    assert vr["label"] == "xbrl_status_unknown"
+    assert "[unverified: xbrl_status_unknown]" in result["answer"]

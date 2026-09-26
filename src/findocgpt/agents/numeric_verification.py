@@ -21,6 +21,7 @@ runs independently and does not currently read this field. Wiring
 numeric_verifications into the synthesis prompt (so e.g. a CONFLICTING_
 EVIDENCE result actually changes what the user sees) is a separate,
 not-yet-done step -- flag if that's wanted next."""
+
 from __future__ import annotations
 
 from findocgpt.agents.state import FinDocState, log_trace
@@ -37,8 +38,11 @@ def numeric_verification_node(state: FinDocState) -> FinDocState:
     concept = state.get("numeric_concept")
     if not concept:
         log_trace(
-            state, "numeric_verification", "numeric_verification",
-            state["query"], "SKIPPED: no concept classified",
+            state,
+            "numeric_verification",
+            "numeric_verification",
+            state["query"],
+            "SKIPPED: no concept classified",
         )
         return state
 
@@ -48,8 +52,11 @@ def numeric_verification_node(state: FinDocState) -> FinDocState:
 
     if cik is None or not years or not chunks:
         log_trace(
-            state, "numeric_verification", "numeric_verification",
-            state["query"], "SKIPPED: missing cik/years/evidence",
+            state,
+            "numeric_verification",
+            "numeric_verification",
+            state["query"],
+            "SKIPPED: missing cik/years/evidence",
         )
         return state
 
@@ -58,30 +65,41 @@ def numeric_verification_node(state: FinDocState) -> FinDocState:
         year_chunks = [c for c in chunks if c.get("fiscal_year") == year]
         if not year_chunks:
             continue
-        filing_text = "\n".join(c["text"] for c in year_chunks)
         try:
             result = verify_numeric_claim(
-                concept=concept, cik=cik, fiscal_year=year, filing_text=filing_text,
+                concept=concept,
+                cik=cik,
+                fiscal_year=year,
+                filing_chunks=year_chunks,
             )
         except NumericVerifierError as exc:
             log_trace(
-                state, "numeric_verification", "numeric_verification",
-                f"{concept}/{year}", f"ERROR: {exc}",
+                state,
+                "numeric_verification",
+                "numeric_verification",
+                f"{concept}/{year}",
+                f"ERROR: {exc}",
             )
             continue
-        results.append({
-            "concept": result.concept,
-            "fiscal_year": result.fiscal_year,
-            "status": result.status.value,
-            "path_a_value": result.path_a.value if result.path_a else None,
-            "path_b_value": result.path_b.value if result.path_b else None,
-            "delta_pct": result.delta_pct,
-            "notes": result.notes,
-        })
+        results.append(
+            {
+                "concept": result.concept,
+                "fiscal_year": result.fiscal_year,
+                "status": result.status.value,
+                "path_a_value": result.path_a.value if result.path_a else None,
+                "path_b_value": result.path_b.value if result.path_b else None,
+                "source_chunk_id": result.path_a.source_chunk_id if result.path_a else None,
+                "delta_pct": result.delta_pct,
+                "notes": result.notes,
+            }
+        )
 
     state["numeric_verifications"] = results  # type: ignore[typeddict-item]
     log_trace(
-        state, "numeric_verification", "numeric_verification",
-        f"{concept} years={years}", f"{len(results)} result(s)",
+        state,
+        "numeric_verification",
+        "numeric_verification",
+        f"{concept} years={years}",
+        f"{len(results)} result(s)",
     )
     return state
