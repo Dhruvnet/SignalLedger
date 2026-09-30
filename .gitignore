@@ -26,6 +26,8 @@ postgres_data/
 venv/
 
 
+data/traces/
+
 
 
 # removed at end 

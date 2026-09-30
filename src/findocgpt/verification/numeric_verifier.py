@@ -83,7 +83,6 @@ _CONCEPT_KEYWORDS = {
     "interest_capitalized": [
         "interest capitalized",
         "capitalized interest",
-        "capitalized $",
         "interest costs capitalized",
         "capitalization of interest",
     ],
@@ -229,7 +228,10 @@ def _find_keyword_positions(line_lower: str, lowered_keywords: list[str]) -> lis
 
 
 def extract_number_near_keywords(
-    text: str, keywords: list[str], window_chars: int = 200
+    text: str,
+    keywords: list[str],
+    window_chars: int = 200,
+    line_must_contain: Optional[list[str]] = None,
 ) -> Optional[ExtractedNumber]:
     """Path A. Scans line-by-line (filings are line-broken by the html_parser
     into one logical line per paragraph fragment) for a line containing one
@@ -257,6 +259,8 @@ def extract_number_near_keywords(
 
     for line_idx, line in enumerate(lines):
         line_lower = line.lower()
+        if line_must_contain and not all(r in line_lower for r in line_must_contain):
+            continue
         keyword_positions = _find_keyword_positions(line_lower, lowered_keywords)
         if not keyword_positions:
             continue
@@ -305,13 +309,18 @@ def extract_number_near_keywords(
 
 
 def extract_number_near_keywords_from_chunks(
-    chunks: list[dict], keywords: list[str], window_chars: int = 200
+    chunks: list[dict],
+    keywords: list[str],
+    window_chars: int = 200,
+    line_must_contain: Optional[list[str]] = None,
 ) -> Optional[ExtractedNumber]:
     """Same as extract_number_near_keywords, but runs per-chunk instead of
     on one flattened string, so the winning match keeps its chunk_id.
     Tries chunks in the given order; first chunk that yields a match wins."""
     for chunk in chunks:
-        result = extract_number_near_keywords(chunk["text"], keywords, window_chars)
+        result = extract_number_near_keywords(
+            chunk["text"], keywords, window_chars, line_must_contain
+        )
         if result is not None:
             return dataclasses.replace(result, source_chunk_id=chunk.get("chunk_id"))
     return None
@@ -383,10 +392,15 @@ def verify_numeric_claim(
             f"Add keyword + (optionally) an XBRL fetcher to extend."
         )
 
+    line_req = _CONCEPT_LINE_REQUIRES.get(concept)
     if filing_chunks is not None:
-        path_a = extract_number_near_keywords_from_chunks(filing_chunks, keywords)
+        path_a = extract_number_near_keywords_from_chunks(
+            filing_chunks, keywords, line_must_contain=line_req
+        )
     elif filing_text is not None:
-        path_a = extract_number_near_keywords(filing_text, keywords)
+        path_a = extract_number_near_keywords(
+            filing_text, keywords, line_must_contain=line_req
+        )
     else:
         raise NumericVerifierError(
             "verify_numeric_claim requires either filing_text or filing_chunks"

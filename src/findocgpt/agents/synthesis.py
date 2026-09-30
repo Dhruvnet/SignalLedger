@@ -53,6 +53,8 @@ Rules:
   from XBRL only and not confirmed against the filing text.
 - If you use a STRUCTURED_XBRL_FACTS value, cite it as [xbrl: <concept>
   FY<fiscal_year>] instead of a chunk_id.
+- Use plain ASCII square brackets [ ] for every citation. Never use 【 】 or
+  any other bracket character.
 - Every sentence that makes a factual claim MUST end with an inline citation
   in the exact form [chunk_id: <id>], using the chunk_id from the tag it
   came from.
@@ -77,6 +79,7 @@ _CLAIM_RE = re.compile(
     rf"\[(?:chunk_id:\s*)?({_CHUNK_ID_SHAPE})\]"
     rf"|【(?:chunk_id:\s*)?({_CHUNK_ID_SHAPE})】"
     r"|\[xbrl:\s*([^\]]+)\]"
+    r"|【xbrl:\s*([^】]+)】"
     r")\.?"
 )
 
@@ -107,7 +110,10 @@ def _format_synthesis_prompt(
             if v.get("path_b_value") is not None:
                 lines.append(
                     f"- {v['concept']} FY{v['fiscal_year']}: "
-                    f"${v['path_b_value']:,.0f} (status={v['status']})"
+                    f"${v['path_b_value']:,.0f} (status={v['status']}, "
+                    f"tag=us-gaap:{v.get('path_b_tag')}, "
+                    f"period={v.get('path_b_period')}, "
+                    f"form={v.get('path_b_form')}, accn={v.get('path_b_accession')})"
                 )
         if len(lines) > 1:
             prompt += "\n".join(lines)
@@ -120,7 +126,7 @@ def _extract_claims(answer: str) -> list[ProseClaim]:
     for i, m in enumerate(_CLAIM_RE.finditer(answer)):
         claim_text = m.group(1).strip()
         chunk_id = (m.group(2) or m.group(3) or "").strip()
-        xbrl_ref = (m.group(4) or "").strip()
+        xbrl_ref = (m.group(4) or m.group(5) or "").strip()
         if xbrl_ref:
             # xbrl-sourced claim -- no chunk_id, use a synthetic id so it
             # survives as a citation without going through chunk-lookup
@@ -208,6 +214,8 @@ def _override_xbrl_citations_with_verified_chunks(
             answer = answer.replace(old_ascii, new_tag)
         elif old_ascii_nospace in answer:
             answer = answer.replace(old_ascii_nospace, new_tag)
+        elif f"【xbrl: {xbrl_ref}】" in answer:
+            answer = answer.replace(f"【xbrl: {xbrl_ref}】", new_tag)
         # if neither matched, the citation list still gets corrected below
         # even though the visible answer text won't reflect it -- flagged,
         # not silently accepted, see caveat.

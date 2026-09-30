@@ -13,6 +13,61 @@ from findocgpt.verification.citation_checker import (
     check_citations_batch,
     citation_accuracy,
 )
+from findocgpt.verification.citation_checker import (
+    LLMJudgeEntailmentChecker,
+    number_grounding_gate,
+)
+
+_DEBT_NOTE = (
+    "Operating lease liabilities | $1,671 | $1,254\n"
+    "Total debt | 1,088 | 4,254 | $5,380 | $1,108\n"
+    "Credit Agreement | — | 1,250 | 1,250 | 920 | 3.3% | July 2023"
+)
+
+
+def test_number_gate_blocks_ungrounded_figure():
+    ok, missing = number_grounding_gate(
+        _DEBT_NOTE, "Tesla capitalized $53 million of interest in 2021."
+    )
+    assert ok is False and missing == [53.0]
+
+
+def test_number_gate_accepts_scaled_figure():
+    premise = "(in millions)\nInterest capitalized | 53"
+    ok, _ = number_grounding_gate(premise, "Tesla capitalized $53 million of interest.")
+    assert ok is True
+
+
+def test_judge_entail_with_fabricated_quote_is_downgraded():
+    premise = "Interest was capitalized on construction of certain assets by Tesla."
+
+    def fake_llm(system, user):
+        return (
+            '{"label":"entail","confidence":0.9,"rationale":"x",'
+            '"evidence_quote":"Tesla capitalized interest during the year"}'
+        )
+
+    claim = ProseClaim("c1", "Tesla capitalized interest during the year.", "cid")
+    r = check_citations_batch(
+        [claim], {"cid": premise}.get, LLMJudgeEntailmentChecker(call_llm=fake_llm)
+    )[0]
+    assert r.passed is False and r.label == EntailmentLabel.NEUTRAL
+
+
+def test_judge_entail_with_real_quote_passes():
+    premise = "Interest was capitalized on construction of certain assets by Tesla."
+
+    def fake_llm(system, user):
+        return (
+            '{"label":"entail","confidence":0.9,"rationale":"x",'
+            '"evidence_quote":"Interest was capitalized on construction"}'
+        )
+
+    claim = ProseClaim("c1", "Tesla capitalized interest on construction.", "cid")
+    r = check_citations_batch(
+        [claim], {"cid": premise}.get, LLMJudgeEntailmentChecker(call_llm=fake_llm)
+    )[0]
+    assert r.passed is True
 
 _CHUNKS = {
     "chunk_1a_2023": (

@@ -26,7 +26,7 @@ from rank_bm25 import BM25Okapi
 
 from findocgpt.retrieval.dense import RetrievalHit
 from findocgpt.storage.bm25_store import BM25Store
-
+from findocgpt.storage.postgres_store import PostgresStore
 
 import re
 
@@ -41,6 +41,63 @@ def _tokenize(text: str) -> list[str]:
     return _TOKEN_RE.findall(text.lower())
 
 
+def concept_search(
+    concept: str,
+    pg,
+    filing_ids: set[int],
+):
+    """
+    ILIKE search for concept keywords in child chunks.
+    Numeric queries MUST find the sentence even if embeddings fail.
+    """
+    kw_map = {
+        "interest_capitalized": ["capitalized interest"],
+        "interest_income": ["interest income", "investment income"],
+        "interest_expense": ["interest expense", "interest paid"],
+        "revenue": ["revenue", "net sales", "total revenue"],
+        "net_income": ["net income", "net earnings"],
+        "total_assets": ["total assets"],
+        "total_liabilities": ["total liabilities"],
+        "stockholders_equity": ["stockholders' equity", "shareholders' equity"],
+        "cash_equivalents": ["cash and cash equivalents"],
+        "operating_cash_flow": ["operating activities", "cash from operations"],
+        "shares_outstanding": ["shares outstanding", "common stock outstanding"],
+    }
+    keywords = kw_map.get(concept, [])
+    if not keywords or not filing_ids:
+        return []
+    
+    import os
+    import psycopg
+    from psycopg import sql
+    from dotenv import load_dotenv
+    load_dotenv()
+    
+    # Use sql.SQL with sql.Literal to avoid % interpretation
+    conditions = []
+    for kw in keywords:
+        pattern = f"%{kw}%"
+        conditions.append(
+            sql.SQL("LOWER(c.content) LIKE LOWER({})").format(sql.Literal(pattern))
+        )
+    
+    conditions_clause = sql.SQL(" OR ").join(conditions)
+    
+    query = sql.SQL("""
+        SELECT c.chunk_id, c.filing_id, c.content
+        FROM chunks c
+        WHERE c.chunk_type = 'child'
+          AND c.filing_id = ANY({filing_ids})
+          AND ({conditions})
+    """).format(
+        filing_ids=sql.Literal(list(filing_ids)),
+        conditions=conditions_clause
+    )
+    
+    with psycopg.connect(os.environ["POSTGRES_DSN"], connect_timeout=5) as conn:
+        rows = conn.execute(query).fetchall()
+    
+    return [RetrievalHit(chunk_id=r[0], filing_id=r[1], score=10.0, source="concept") for r in rows]
 class BM25Index:
     def __init__(self, bm25: BM25Okapi, chunk_ids: list[str], filing_ids: list[int]):
         self._bm25 = bm25
@@ -94,7 +151,6 @@ def build_bm25_index(bm25: BM25Store, force_rebuild: bool = False) -> BM25Index:
         _cached_index = BM25Index(BM25Okapi(corpus), chunk_ids, filing_ids)
     _cached_row_count = len(rows)
     return _cached_index
-
 
 def sparse_search(
     query: str,

@@ -13,7 +13,7 @@ should never re-hit SEC for a filing it's already fetched (DESIGN.md §3).
 import os
 import time
 from pathlib import Path
-
+from dotenv import load_dotenv
 import requests
 from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type  # pyright: ignore[reportMissingImports]
 
@@ -21,12 +21,17 @@ _MIN_DELAY_SECONDS = 0.12  # ~120ms, stays under 10 req/sec/IP with margin
 _last_request_time = 0.0
 
 _ARCHIVES_BASE = "https://www.sec.gov/Archives/edgar/data"
-_CACHE_DIR = Path("data/raw")
+# .env is at project root (src/findocgpt/ingestion/ -> 3 parents up).
+# Does not override variables already set in the shell.
+load_dotenv(Path(__file__).resolve().parents[3] / ".env")
 
 
 class SECClientError(Exception):
     """Raised when SEC returns a non-retryable error (e.g. missing User-Agent, 404)."""
 
+    def __init__(self, message, status_code=None):
+        super().__init__(message)
+        self.status_code = status_code
 
 def _user_agent() -> str:
     ua = os.environ.get("SEC_USER_AGENT", "").strip()
@@ -49,7 +54,13 @@ def _throttle() -> None:
 @retry(
     stop=stop_after_attempt(5),
     wait=wait_exponential(multiplier=2, min=2, max=30),
-    retry=retry_if_exception_type(requests.exceptions.HTTPError),
+    retry=retry_if_exception_type(
+        (
+            requests.exceptions.HTTPError,
+            requests.exceptions.ConnectionError,
+            requests.exceptions.Timeout,
+        )
+    ),
     reraise=True,
 )
 def _get(url: str) -> requests.Response:
@@ -65,10 +76,13 @@ def _get(url: str) -> requests.Response:
 
     if resp.status_code == 403:
         raise SECClientError(
-            f"403 from {url} — check SEC_USER_AGENT is a real name+email, not a placeholder."
+            f"403 from {url} — check SEC_USER_AGENT is a real name+email, not a placeholder.",
+            status_code=403,
         )
     if resp.status_code == 404:
-        raise SECClientError(f"404 from {url} — check CIK/accession number/filename.")
+        raise SECClientError(
+            f"404 from {url} — check CIK/accession number/filename.", status_code=404
+        )
 
     resp.raise_for_status()  # 429/5xx -> HTTPError -> tenacity retries; 2xx -> no-op
     return resp

@@ -278,7 +278,14 @@ class DriftAgent:
             return state
 
         try:
-            raw_findings = json.loads(raw.strip())
+            cleaned = re.sub(
+                r"^```(?:json)?|```$", "", raw.strip(), flags=re.MULTILINE
+            ).strip()
+            raw_findings = json.loads(cleaned)
+            if not isinstance(raw_findings, list) or not all(
+                isinstance(i, dict) for i in raw_findings
+            ):
+                raise json.JSONDecodeError("expected list of objects", cleaned, 0)
         except json.JSONDecodeError as exc:
             print("\n=== DRIFT AGENT RAW LLM OUTPUT ===")
             print(raw)
@@ -395,6 +402,7 @@ class DriftAgent:
                         passed=result.label == EntailmentLabel.ENTAIL,
                         confidence=result.confidence,
                         rationale=result.rationale,
+                        evidence_quote=result.evidence_quote,
                     )
                 )
         except CitationCheckerError as exc:

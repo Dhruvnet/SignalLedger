@@ -35,7 +35,6 @@ computing and applying xbrl marking BEFORE that early return, not after.
 
 from __future__ import annotations
 
-import re
 from typing import Callable
 
 from findocgpt.agents.state import FinDocState, log_trace
@@ -45,9 +44,7 @@ from findocgpt.verification.citation_checker import (
     LLMJudgeEntailmentChecker,
     check_citations_batch,
 )
-
-_XBRL_TAG_RE = re.compile(r"^(.+?)\s+FY(\d{4})$")
-
+from findocgpt.verification.xbrl_verdict import xbrl_claim_verdict
 
 def _verification_report_from_drift_report(report: dict) -> list[dict]:
     all_findings = report.get("findings_passed", []) + report.get(
@@ -63,19 +60,9 @@ def _verification_report_from_drift_report(report: dict) -> list[dict]:
         for i, f in enumerate(all_findings)
     ]
 
-
-def _xbrl_status(cited_chunk_id: str, status_by_key: dict[tuple[str, int], str]) -> str | None:
-    if cited_chunk_id.startswith("numeric_verified:"):
-        return "VERIFIED"  # override only fires when status was already VERIFIED
-    xbrl_ref = cited_chunk_id[len("xbrl:"):].strip()
-    m = _XBRL_TAG_RE.match(xbrl_ref)
-    if not m:
-        return None
-    concept, year = m.group(1).strip(), int(m.group(2))
-    return status_by_key.get((concept, year))
-
-
-def _apply_xbrl_markers(answer: str, xbrl_claims: list, xbrl_verification_entries: list[dict]) -> str:
+def _apply_xbrl_markers(
+    answer: str, xbrl_claims: list, xbrl_verification_entries: list[dict]
+) -> str:
     """Inline-flag any failed xbrl/numeric_verified claim, same v1 policy
     as the chunk-claim loop below. Search target differs by claim type:
     numeric_verified claims appear in the answer already rewritten to
@@ -87,12 +74,12 @@ def _apply_xbrl_markers(answer: str, xbrl_claims: list, xbrl_verification_entrie
         if c.cited_chunk_id.startswith("numeric_verified:"):
             search_ref = c.cited_chunk_id.removeprefix("numeric_verified:")
         else:
-            search_ref = c.cited_chunk_id[len("xbrl:"):].strip()
+            search_ref = c.cited_chunk_id[len("xbrl:") :].strip()
         marker = f" [unverified: {entry['label']}]"
         idx = answer.find(search_ref)
         if idx != -1:
-            close = answer.find("]", idx)
-            insert_at = close + 1 if close != -1 else idx + len(search_ref)
+            closers = [x for x in (answer.find("]", idx), answer.find("】", idx)) if x != -1]
+            insert_at = min(closers) + 1 if closers else idx + len(search_ref)
             answer = answer[:insert_at] + marker + answer[insert_at:]
         else:
             answer += marker
@@ -126,31 +113,33 @@ def answer_verifier_node(
         # against numeric_verifier's own status, never re-run through
         # entailment -- see module docstring.
         xbrl_claims = [
-            c for c in claims
+            c
+            for c in claims
             if c.cited_chunk_id.startswith("xbrl:")
             or c.cited_chunk_id.startswith("numeric_verified:")
         ]
         claims = [
-            c for c in claims
+            c
+            for c in claims
             if not c.cited_chunk_id.startswith("xbrl:")
             and not c.cited_chunk_id.startswith("numeric_verified:")
         ]
 
         numeric_verifications = state.get("numeric_verifications") or []
-        status_by_key: dict[tuple[str, int], str] = {
-            (v["concept"], v["fiscal_year"]): v.get("status")
-            for v in numeric_verifications
-        }
 
         xbrl_verification_entries = []
         for c in xbrl_claims:
-            status = _xbrl_status(c.cited_chunk_id, status_by_key)
+            label, passed = xbrl_claim_verdict(
+                c.cited_chunk_id, c.claim_text, numeric_verifications
+            )
             xbrl_verification_entries.append(
                 {
                     "claim_id": c.claim_id,
-                    "cited_chunk_id": c.cited_chunk_id.removeprefix("numeric_verified:"),
-                    "label": status or "xbrl_status_unknown",
-                    "passed": status == "VERIFIED",
+                    "cited_chunk_id": c.cited_chunk_id.removeprefix(
+                        "numeric_verified:"
+                    ),
+                    "label": label,
+                    "passed": passed,
                 }
             )
 
@@ -160,6 +149,15 @@ def answer_verifier_node(
         answer = state.get("answer") or ""
         answer = _apply_xbrl_markers(answer, xbrl_claims, xbrl_verification_entries)
         state["answer"] = answer  # type: ignore[typeddict-item]
+        
+        if xbrl_verification_entries and not any(e["passed"] for e in xbrl_verification_entries) and not [
+            c for c in claims
+        ]:
+            state["partial_result"] = True
+            state["partial_result_reason"] = (
+                "answer rests only on unverified single-source XBRL data "
+                "(no filing-text confirmation)"
+            )
 
         if not claims:
             # either no evidence (synthesis already set partial_result) or
@@ -177,6 +175,7 @@ def answer_verifier_node(
 
         checker = entailment_checker or LLMJudgeEntailmentChecker(call_llm=call_llm)
         chunk_text_by_id = {c["chunk_id"]: c["text"] for c in chunks}
+        parent_by_id = {c["chunk_id"]: c.get("parent_chunk_id") for c in chunks}
 
         try:
             results = check_citations_batch(
@@ -202,6 +201,8 @@ def answer_verifier_node(
                 "cited_chunk_id": r.cited_chunk_id,
                 "label": r.label.value,  # confirmed: matches eval/metrics.py::citation_accuracy's expected strings
                 "passed": r.passed,
+                "evidence_quote": r.evidence_quote,
+                "parent_chunk_id": parent_by_id.get(r.cited_chunk_id),
             }
             for r in results
         ]

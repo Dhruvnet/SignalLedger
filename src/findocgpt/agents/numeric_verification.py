@@ -29,13 +29,14 @@ from findocgpt.verification.numeric_verifier import (
     NumericVerifierError,
     verify_numeric_claim,
 )
+import sys
 
 
 def numeric_verification_node(state: FinDocState) -> FinDocState:
     if state.get("query_type") != "numeric":
         return state
 
-    concept = state.get("numeric_concept")
+    concept = state.get("concept")
     if not concept:
         log_trace(
             state,
@@ -63,6 +64,12 @@ def numeric_verification_node(state: FinDocState) -> FinDocState:
     results = []
     for year in years:
         year_chunks = [c for c in chunks if c.get("fiscal_year") == year]
+        # for c in year_chunks:
+        #     print(f"\n--- chunk {c['chunk_id']} FY{c.get('fiscal_year')} ---", file=sys.stderr)
+        #     for ln in c["text"].split("\n"):
+        #         low = ln.lower()
+        #         if "capitali" in low or "interest" in low:
+        #             print(f"  LINE: {ln[:300]!r}", file=sys.stderr)
         if not year_chunks:
             continue
         try:
@@ -89,6 +96,12 @@ def numeric_verification_node(state: FinDocState) -> FinDocState:
                 "path_a_value": result.path_a.value if result.path_a else None,
                 "path_b_value": result.path_b.value if result.path_b else None,
                 "source_chunk_id": result.path_a.source_chunk_id if result.path_a else None,
+                "path_b_tag": result.path_b.tag if result.path_b else None,
+                "path_b_accession": result.path_b.accession_number if result.path_b else None,
+                "path_b_period": (
+                    f"{result.path_b.start}..{result.path_b.end}" if result.path_b else None
+                ),
+                "path_b_form": result.path_b.form if result.path_b else None,
                 "delta_pct": result.delta_pct,
                 "notes": result.notes,
             }

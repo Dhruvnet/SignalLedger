@@ -289,6 +289,7 @@ async def lifespan(app: FastAPI):
         pc = PineconeStore()
         bm25 = BM25Store()
         reranker = CrossEncoderReranker()
+        reranker._ensure_loaded() 
         call_llm = build_groq_call_llm()
         entailment_checker = LLMJudgeEntailmentChecker(call_llm=call_llm)
     except (

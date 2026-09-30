@@ -27,7 +27,7 @@ class FinDocState(TypedDict, total=False):
     query_type: Literal["drift", "numeric", "general"]
     sub_queries: list[str]
     
-    numeric_concept: str | None
+    concept: str | None
 
     evidence_pack: dict[str, Any] | None
     numeric_verifications: list[dict[str, Any]]
@@ -59,7 +59,7 @@ def new_state(query: str) -> FinDocState:
         resolution_error=None,
         query_type="general",
         sub_queries=[],
-        numeric_concept=None,
+        concept=None,
         evidence_pack=None,
         numeric_verifications=[],
         citation_checks=[],

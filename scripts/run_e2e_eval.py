@@ -34,7 +34,7 @@ from pathlib import Path
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
 
-GOLDEN_QA_PATH = Path("data/eval_sets/golden_qa.jsonl")
+GOLDEN_QA_PATH = Path("data/eval_sets/golden_qa.new.jsonl")
 
 
 def build_dependencies():
@@ -194,9 +194,10 @@ def main():
         action="store_true",
         help="do NOT pass row['ticker'] as company_query (tests entity resolution, costs 1 extra LLM call/question)",
     )
+    ap.add_argument("--golden", type=str, default="data/eval_sets/golden_qa.new.jsonl", help="path to golden QA file")
     args = ap.parse_args()
 
-    rows = load_golden_qa(GOLDEN_QA_PATH)
+    rows = load_golden_qa(Path(args.golden))
     if args.ids:
         want = set(args.ids.split(","))
         rows = [r for r in rows if r.get("question_id") in want]

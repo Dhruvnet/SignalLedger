@@ -247,6 +247,18 @@ class PostgresStore:
             deleted = cur.rowcount
         self._conn.commit()
         return deleted
+    
+    
+    def get_fiscal_years_for_filing_ids(self, filing_ids: set[int]) -> dict[int, int]:
+        if not filing_ids:
+            return {}
+        with self._cursor() as cur:
+            cur.execute(
+                "SELECT id, fiscal_year FROM ingested_filings WHERE id = ANY(%s)",
+                (list(filing_ids),),
+            )
+            rows = cur.fetchall()
+        return {r["id"]: r["fiscal_year"] for r in rows}
 
     # ------------------------------------------------------------------ #
     # reconciliation logging

@@ -29,6 +29,7 @@ from findocgpt.agents.numeric_verification import numeric_verification_node
 from findocgpt.verification.citation_checker import EntailmentChecker
 from concurrent.futures import ThreadPoolExecutor
 import dataclasses
+from findocgpt.tracing.trace_logger import dump_trace
 
 logger = logging.getLogger(__name__)
 
@@ -69,6 +70,7 @@ def _hit_to_chunk_dict(hit, fiscal_year: int) -> dict:
         "chunk_id": hit.chunk_id,
         "filing_id": hit.filing_id,
         "text": hit.parent_text,
+        "parent_chunk_id": hit.parent_chunk_id,
         "score": hit.rerank_score,
         "fiscal_year": fiscal_year,
     }
@@ -119,6 +121,8 @@ def make_retrieval_node(
                 reranker=reranker,
                 config=task_config,
                 filters=filters,
+                concept=state.get("concept"),
+                query_type=state.get("query_type"),
             )
             # general queries: bare year in query text is often the EVENT year,
             # not the FILING year (e.g. "2018 strike price adjustment" disclosed
@@ -135,6 +139,8 @@ def make_retrieval_node(
                     reranker=reranker,
                     config=task_config,
                     filters={"cik": cik},
+                    concept=state.get("concept"),
+                    query_type=state.get("query_type"),
                 )
                 if hits:
                     log_trace(
@@ -164,9 +170,21 @@ def make_retrieval_node(
                 seen.add(c["chunk_id"])
                 deduped_chunks.append(c)
 
-        print(
-            f"[DEBUG] non-drift query_type={state.get('query_type')} final_chunks={len(deduped_chunks)} chunk_ids={[c['chunk_id'] for c in deduped_chunks]}"
+        logger.debug(
+            "retrieval query_type=%s final_chunks=%d chunk_ids=%s",
+            state.get("query_type"),
+            len(deduped_chunks),
+            [c["chunk_id"] for c in deduped_chunks],
         )
+        
+        # stamp each chunk with its filing's REAL fiscal year. The requested
+        # year is wrong for broadened general queries (other years pulled in).
+        if deduped_chunks:
+            fy_by_filing = pg.get_fiscal_years_for_filing_ids(
+                {c["filing_id"] for c in deduped_chunks}
+            )
+            for c in deduped_chunks:
+                c["fiscal_year"] = fy_by_filing.get(c["filing_id"], c["fiscal_year"])
 
         # backstop: every chunk that reaches synthesis must actually belong
         # to the resolved company. This should be unreachable if
@@ -300,4 +318,10 @@ def run_query(
         entailment_checker=entailment_checker,
         trigger_ingest=trigger_ingest,
     ).compile()
-    return compiled.invoke(state)
+    result = compiled.invoke(state)
+    try:
+        trace_path = dump_trace(result)
+        logger.warning("[TRACE] %s", trace_path)
+    except Exception:
+        logger.exception("trace dump failed (non-fatal)")
+    return result

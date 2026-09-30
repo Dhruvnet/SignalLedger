@@ -7,6 +7,7 @@ DESIGN.md section 4 -- runs parallel to entity/year resolution, no data tools.
 from __future__ import annotations
 
 import re
+import sys
 from findocgpt.verification.numeric_verifier import NUMERIC_CONCEPT_KEYWORDS
 from findocgpt.agents.state import FinDocState, log_trace
 
@@ -56,6 +57,7 @@ _CHANGE_RE = re.compile(
     r"introduc(?:e|ed|es)|dropped|evolv(?:e|ed|es|ing)|versus|vs\.?)\b",
     re.IGNORECASE,
 )
+
 _MULTI_WORD_CONCEPTS: dict[str, list[str]] = {
     "interest_capitalized": [
         "interest",
@@ -91,15 +93,17 @@ def _classify_concept(query: str) -> str | None:
     income") — will silently pick revenue. Flag if that case matters;
     not disambiguated here."""
     q = query.lower()
-    for concept, keywords in NUMERIC_CONCEPT_KEYWORDS.items():
-        if any(kw in q for kw in keywords):
-            return concept
-    """needs a second matching mode
-    for concepts whose real-world phrasing scatters across the sentence
-    (verb + noun split by subject), not just fixed phrases like "interest income"."""
+
+    # Check multi-word concepts FIRST (interest + capitalize -> interest_capitalized)
     for concept, required_words in _MULTI_WORD_CONCEPTS.items():
         if all(w in q for w in required_words):
             return concept
+
+    # Then check single-phrase concepts from NUMERIC_CONCEPT_KEYWORDS
+    for concept, keywords in NUMERIC_CONCEPT_KEYWORDS.items():
+        if any(kw in q for kw in keywords):
+            return concept
+
     return None
 
 
@@ -138,10 +142,26 @@ def query_decomposer_node(state: FinDocState) -> FinDocState:
         sub_queries = _decompose_drift(query, years)
     else:
         sub_queries = [query]
+        
+        # DEBUG: Why is concept None?
+    # print(f"\n{'='*80}", file=sys.stderr)
+    # print(f"DEBUG query_decomposer_node:", file=sys.stderr)
+    # print(f"  query = {query!r}", file=sys.stderr)
+    # print(f"  query.lower() = {query.lower()!r}", file=sys.stderr)
+    # print(f"  query_type = {query_type!r}", file=sys.stderr)
+    # print(f"  concept = {concept!r}", file=sys.stderr)
+    
+    # Test the multi-word check manually
+    q_lower = query.lower()
+    for concept_name, required_words in _MULTI_WORD_CONCEPTS.items():
+        matches = [w in q_lower for w in required_words]
+        print(f"  Checking {concept_name}: required={required_words}, matches={matches}", file=sys.stderr)
+    
+    print(f"{'='*80}\n", file=sys.stderr)
 
     state["query_type"] = query_type  # type: ignore[typeddict-item]
     state["sub_queries"] = sub_queries
-    state["numeric_concept"] = concept  # type: ignore[typeddict-item]
+    state["concept"] = concept  # type: ignore[typeddict-item]
     if years:
         state["resolved_years"] = years
 

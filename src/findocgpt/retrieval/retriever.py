@@ -16,15 +16,18 @@ from pathlib import Path
 from typing import Optional
 
 import yaml
-
+import sys
+import logging
 from findocgpt.ingestion.embedder import Embedder
 from findocgpt.retrieval.dense import dense_search
 from findocgpt.retrieval.fusion import rrf_fuse
 from findocgpt.retrieval.rerank import RerankCandidate, Reranker, RerankedHit
-from findocgpt.retrieval.sparse import sparse_search
+from findocgpt.retrieval.sparse import sparse_search, concept_search
 from findocgpt.storage.bm25_store import BM25Store
 from findocgpt.storage.pinecone_store import PineconeStore
 from findocgpt.storage.postgres_store import PostgresStore
+
+log = logging.getLogger(__name__)
 
 _DEFAULT_CONFIG_PATH = Path("configs/retrieval.yaml")
 
@@ -73,6 +76,8 @@ def retrieve(
     reranker: Reranker,
     config: Optional[RetrievalConfig] = None,
     filters: Optional[dict] = None,
+    concept: Optional[str] = None,
+    query_type: Optional[str] = None,
 ) -> list[RerankedHit]:
     config = config or RetrievalConfig()
 
@@ -103,6 +108,39 @@ def retrieve(
         query, bm25, top_k=config.sparse_top_k, filing_ids=allowed_filing_ids
     )
 
+    # Add deterministic concept lookup for numeric queries
+    # Add deterministic concept lookup for numeric queries
+    # concept_hits: list = []
+
+    # FORCE DEBUG OUTPUT
+
+    # print(f"\n{'='*80}", file=sys.stderr)
+    # print(f"DEBUG retriever.py concept_search check:", file=sys.stderr)
+    # print(f"  query_type = {query_type!r}", file=sys.stderr)
+    # print(f"  concept = {concept!r}", file=sys.stderr)
+    # print(f"  allowed_filing_ids = {allowed_filing_ids}", file=sys.stderr)
+    # print(f"  Check result: query_type=='numeric': {query_type=='numeric'}", file=sys.stderr)
+    # print(f"  Check result: concept is not None: {concept is not None}", file=sys.stderr)
+    # print(f"  Check result: allowed_filing_ids is not empty: {bool(allowed_filing_ids)}", file=sys.stderr)
+    # print(f"{'='*80}\n", file=sys.stderr)
+
+    # if query_type == "numeric" and concept and allowed_filing_ids:
+    #     print(f">>> CALLING concept_search with concept={concept}", file=sys.stderr)
+    #     concept_hits = concept_search(concept, pg, allowed_filing_ids)
+    #     print(f">>> concept_search returned {len(concept_hits)} hits", file=sys.stderr)
+    #     log.warning(f"CONCEPT {concept} → {len(concept_hits)} hits")
+
+    # Deterministic concept lookup for numeric queries
+    concept_hits: list = []
+    if query_type == "numeric" and concept and allowed_filing_ids:
+        concept_hits = concept_search(concept, pg, allowed_filing_ids)
+        log.info(
+            "CONCEPT %s -> %d hits: %s",
+            concept,
+            len(concept_hits),
+            [c.chunk_id for c in concept_hits],
+        )
+
     # hard backstop: Pinecone's metadata filter is trusted but not blindly
     if allowed_filing_ids is not None:
         dense_hits = [h for h in dense_hits if h.filing_id in allowed_filing_ids]
@@ -118,7 +156,30 @@ def retrieve(
         sparse_hits = [h for h in sparse_hits if h.chunk_id in allowed_chunk_ids]
 
     fused = rrf_fuse(dense_hits, sparse_hits, k=config.rrf_k)
-    candidates = fused[: config.fusion_candidate_n]
+
+    # Merge concept hits before truncating to fusion_candidate_n
+    from findocgpt.retrieval.fusion import FusedHit
+
+    concept_ids = {c.chunk_id for c in concept_hits}
+    concept_fused = [
+        FusedHit(
+            chunk_id=c.chunk_id,
+            filing_id=c.filing_id,
+            rrf_score=1.0,
+            sources=("concept",),
+        )
+        for c in concept_hits
+    ]
+    # concept hits FIRST so truncation can't cut them; no `if fused` gate
+    all_hits = concept_fused + list(fused)
+
+    seen: set[str] = set()
+    merged = []
+    for h in all_hits:
+        if h.chunk_id not in seen:
+            seen.add(h.chunk_id)
+            merged.append(h)
+    candidates = merged[: config.fusion_candidate_n]
 
     if not candidates:
         return []
@@ -150,24 +211,35 @@ def retrieve(
             continue
         parent = parent_records.get(child.parent_chunk_id)
         parent_text = parent.content if parent is not None else child.content
-        rerank_candidates.append(RerankCandidate(c.chunk_id, c.filing_id, parent_text))
+        rerank_candidates.append(
+            RerankCandidate(
+                c.chunk_id,
+                c.filing_id,
+                parent_text,
+                parent_chunk_id=child.parent_chunk_id,
+                child_text=child.content,
+            )
+        )
+    if not rerank_candidates:
+        return []
 
-    # Dedup by parent: multiple sibling children of the same parent chunk
-    # expand to IDENTICAL text (retriever always uses parent_text for
-    # reranking/synthesis, see above) -- letting 2-3 siblings all survive
-    # into top-5 wastes evidence slots on duplicate content instead of
-    # diverse chunks. Confirmed live: a commercial-paper query got 3/5
-    # slots burned on one parent's text, crowding out the actual relevant
-    # section (balance-sheet commercial paper line item never surfaced).
-    # Keep only the FIRST (highest-fused-rank) child per parent.
+    # Rerank every child on its OWN text, THEN keep best child per parent.
+    ranked = reranker.rerank(query, rerank_candidates, top_k=len(rerank_candidates))
+    final: list[RerankedHit] = []
     seen_parents: set[str] = set()
-    deduped_candidates: list[RerankCandidate] = []
-    for rc in rerank_candidates:
-        parent_id = child_records.get(rc.chunk_id)
-        parent_key = parent_id.parent_chunk_id if parent_id else rc.chunk_id
-        if parent_key in seen_parents:
-            continue
-        seen_parents.add(parent_key)
-        deduped_candidates.append(rc)
 
-    return reranker.rerank(query, deduped_candidates, top_k=config.final_top_k)
+    def _take(hit) -> None:
+        key = hit.parent_chunk_id or hit.chunk_id
+        if key in seen_parents:
+            return
+        seen_parents.add(key)
+        final.append(hit)
+
+    for hit in ranked:  # pin deterministic concept hits first
+        if hit.chunk_id in concept_ids:
+            _take(hit)
+    for hit in ranked:  # then fill remaining slots by rerank score
+        if len(final) >= config.final_top_k:
+            break
+        _take(hit)
+    return final

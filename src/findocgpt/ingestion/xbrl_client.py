@@ -112,7 +112,7 @@ def fetch_company_concept(cik: str, tag: str, taxonomy: str = "us-gaap") -> Opti
     try:
         return get_json(url)
     except SECClientError as exc:
-        if "404" in str(exc):
+        if getattr(exc, "status_code", None) == 404:
             return None
         raise
 
