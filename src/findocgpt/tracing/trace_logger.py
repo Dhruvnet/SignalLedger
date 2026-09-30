@@ -1,4 +1,4 @@
-"""Per-query JSON trace. Answers 'what exact text did the checker judge?'"""
+"""Per-query JSON trace. Answers 'what exact text did the checker judge? not committed"""
 from __future__ import annotations
 
 import dataclasses
