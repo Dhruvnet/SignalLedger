@@ -24,7 +24,7 @@ _ARCHIVES_BASE = "https://www.sec.gov/Archives/edgar/data"
 # .env is at project root (src/findocgpt/ingestion/ -> 3 parents up).
 # Does not override variables already set in the shell.
 load_dotenv(Path(__file__).resolve().parents[3] / ".env")
-
+_CACHE_DIR = Path(__file__).resolve().parents[3] / "data" / "raw"
 
 class SECClientError(Exception):
     """Raised when SEC returns a non-retryable error (e.g. missing User-Agent, 404)."""

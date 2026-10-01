@@ -43,7 +43,7 @@ class PostgresStore:
     def __init__(self, config: Optional[PostgresConfig] = None):
         self.config = config or PostgresConfig.from_env()
         self._conn = psycopg2.connect(self.config.dsn)
-        self._conn.autocommit = False
+        self._conn.autocommit = True
 
     def close(self) -> None:
         self._conn.close()
@@ -78,6 +78,7 @@ class PostgresStore:
     # ------------------------------------------------------------------ #
     # ingested_filings
     # ------------------------------------------------------------------ #
+
     def upsert_ingested_filing(
         self,
         cik: str,
@@ -93,7 +94,10 @@ class PostgresStore:
                 INSERT INTO ingested_filings (cik, accession_number, ticker, fiscal_year, form, status, updated_at)
                 VALUES (%s, %s, %s, %s, %s, %s, now())
                 ON CONFLICT (cik, accession_number)
-                DO UPDATE SET status = EXCLUDED.status, updated_at = now()
+                DO UPDATE SET status = EXCLUDED.status,
+                            chunk_count = 0,
+                            error = NULL,
+                            updated_at = now()
                 RETURNING id
                 """,
                 (cik, accession_number, ticker, fiscal_year, form, status),
@@ -103,19 +107,24 @@ class PostgresStore:
         return row["id"]
 
     def update_filing_status(
-        self, filing_id: int, status: str, chunk_count: Optional[int] = None
+        self,
+        filing_id: int,
+        status: str,
+        chunk_count: Optional[int] = None,
+        error: Optional[str] = None,
     ) -> None:
         with self._cursor() as cur:
-            if chunk_count is not None:
-                cur.execute(
-                    "UPDATE ingested_filings SET status = %s, chunk_count = %s, updated_at = now() WHERE id = %s",
-                    (status, chunk_count, filing_id),
-                )
-            else:
-                cur.execute(
-                    "UPDATE ingested_filings SET status = %s, updated_at = now() WHERE id = %s",
-                    (status, filing_id),
-                )
+            cur.execute(
+                """
+                UPDATE ingested_filings
+                SET status = %s,
+                    chunk_count = COALESCE(%s, chunk_count),
+                    error = %s,
+                    updated_at = now()
+                WHERE id = %s
+                """,
+                (status, chunk_count, error, filing_id),
+            )
         self._conn.commit()
 
     def get_filing_status(self, cik: str, accession_number: str) -> Optional[dict]:
@@ -236,8 +245,7 @@ class PostgresStore:
             )
             for r in rows
         }
-    
-    
+
     def delete_chunks_for_filing(self, filing_id: int) -> int:
         """Remove every chunk row for a filing. Called before a re-write so
         stale chunk_ids from an older chunker/parser run cannot linger in
@@ -247,8 +255,7 @@ class PostgresStore:
             deleted = cur.rowcount
         self._conn.commit()
         return deleted
-    
-    
+
     def get_fiscal_years_for_filing_ids(self, filing_ids: set[int]) -> dict[int, int]:
         if not filing_ids:
             return {}

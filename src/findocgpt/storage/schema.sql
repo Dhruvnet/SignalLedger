@@ -41,3 +41,5 @@ CREATE TABLE IF NOT EXISTS reconciliation_log (
     bm25_count        INTEGER NOT NULL,
     details           JSONB NOT NULL DEFAULT '{}'::jsonb
 );
+
+ALTER TABLE ingested_filings ADD COLUMN IF NOT EXISTS error TEXT;
