@@ -14,7 +14,7 @@ import json
 from dataclasses import dataclass
 from typing import Any, Callable
 import tiktoken
-
+import re 
 from findocgpt.agents.state import FinDocState, log_trace
 from findocgpt.agents.tool_bindings import get_tools_for_agent, register_tool
 from findocgpt.verification.citation_checker import (

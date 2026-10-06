@@ -152,10 +152,10 @@ def query_decomposer_node(state: FinDocState) -> FinDocState:
     # print(f"  concept = {concept!r}", file=sys.stderr)
     
     # Test the multi-word check manually
-    q_lower = query.lower()
-    for concept_name, required_words in _MULTI_WORD_CONCEPTS.items():
-        matches = [w in q_lower for w in required_words]
-        print(f"  Checking {concept_name}: required={required_words}, matches={matches}", file=sys.stderr)
+    # q_lower = query.lower()
+    # for concept_name, required_words in _MULTI_WORD_CONCEPTS.items():
+    #     matches = [w in q_lower for w in required_words]
+    #     print(f"  Checking {concept_name}: required={required_words}, matches={matches}", file=sys.stderr)
     
     print(f"{'='*80}\n", file=sys.stderr)
 
