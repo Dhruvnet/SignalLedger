@@ -37,6 +37,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Callable, Optional, Protocol
 import os
+from concurrent.futures import ThreadPoolExecutor
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -536,12 +537,26 @@ def check_citation(
     )
 
 
+# def check_citations_batch(
+#     claims: list[ProseClaim],
+#     get_chunk_text: Callable[[str], Optional[str]],
+#     checker: EntailmentChecker,
+# ) -> list[CitationCheckResult]:
+#     return [check_citation(c, get_chunk_text, checker) for c in claims]
+
 def check_citations_batch(
     claims: list[ProseClaim],
     get_chunk_text: Callable[[str], Optional[str]],
     checker: EntailmentChecker,
 ) -> list[CitationCheckResult]:
-    return [check_citation(c, get_chunk_text, checker) for c in claims]
+    if not claims:
+        return []
+    with ThreadPoolExecutor(max_workers=min(len(claims), 4)) as pool:
+        futures = [
+            pool.submit(check_citation, c, get_chunk_text, checker)
+            for c in claims
+        ]
+        return [f.result() for f in futures]
 
 
 def citation_accuracy(results: list[CitationCheckResult]) -> float:

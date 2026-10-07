@@ -38,6 +38,8 @@ _NUMERIC_KEYWORDS = (
     "dollar amount",
     "expense",
     "cash flow",
+    "cash and cash equivalents",
+    "cash equivalents",
 )
 _RISK_TOPIC_TERMS = (
     "risk",

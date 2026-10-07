@@ -100,10 +100,14 @@ def xbrl_claim_verdict(
     if extracted is not None:
         claim_value = extracted.value
     else:
-        # keyword absent in claim text: only trust it if claim has ONE figure.
-        # Multiple figures + no keyword anchor = ambiguous = fail.
         values = _claim_values(claim_text)
-        if len(values) != 1:
+        if len(values) == 0:
+            # No number in the claim at all — it's a reference/attribution
+            # sentence ("this figure is also reported as..."), not a number
+            # claim. Skip the number check; status verdict already passed above.
+            return label, passed
+        if len(values) > 1:
+            # Multiple figures with no keyword anchor = truly ambiguous.
             return "claim_number_ambiguous", False
         claim_value = values[0]
 

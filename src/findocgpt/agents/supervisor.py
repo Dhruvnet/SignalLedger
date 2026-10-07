@@ -176,7 +176,7 @@ def make_retrieval_node(
             len(deduped_chunks),
             [c["chunk_id"] for c in deduped_chunks],
         )
-        
+
         # stamp each chunk with its filing's REAL fiscal year. The requested
         # year is wrong for broadened general queries (other years pulled in).
         if deduped_chunks:
@@ -224,7 +224,7 @@ def build_graph(
     reranker,
     retrieval_config: RetrievalConfig | None = None,
     entailment_checker: EntailmentChecker | None = None,
-    trigger_ingest=None,
+    # trigger_ingest=None,
 ) -> StateGraph:
     assert (
         get_tools_for_agent("supervisor") == []
@@ -244,9 +244,13 @@ def build_graph(
         "query_decomposer", _timed("query_decomposer", query_decomposer_node)
     )
     graph.add_node("resolution_failed", _resolution_failed_node)
+    # graph.add_node(
+    #     "year_resolution",
+    #     _timed("year_resolution", make_year_resolution_node(pg, trigger_ingest)),
+    # )
     graph.add_node(
         "year_resolution",
-        _timed("year_resolution", make_year_resolution_node(pg, trigger_ingest)),
+        _timed("year_resolution", make_year_resolution_node(pg)),
     )
     graph.add_node("retrieval", _timed("retrieval", retrieval_node))
     graph.add_node("drift_agent", _timed("drift_agent", drift_agent.run))
@@ -293,32 +297,45 @@ def build_graph(
     return graph
 
 
-def run_query(
-    query: str,
-    call_llm: Callable[[str, str], str],
-    embedder,
-    pg,
-    pc,
-    bm25,
-    reranker,
-    company_query: str | None = None,
-    entailment_checker: EntailmentChecker | None = None,
-    trigger_ingest=None,
-):
+# def run_query(
+#     query: str,
+#     call_llm: Callable[[str, str], str],
+#     embedder,
+#     pg,
+#     pc,
+#     bm25,
+#     reranker,
+#     company_query: str | None = None,
+#     entailment_checker: EntailmentChecker | None = None,
+#     trigger_ingest=None,
+# ):
+#     state = new_state(query)
+#     if company_query:
+#         state["company_query"] = company_query
+#     compiled = build_graph(
+#         call_llm,
+#         embedder,
+#         pg,
+#         pc,
+#         bm25,
+#         reranker,
+#         entailment_checker=entailment_checker,
+#         trigger_ingest=trigger_ingest,
+#     ).compile()
+#     result = compiled.invoke(state)
+#     try:
+#         trace_path = dump_trace(result)
+#         logger.warning("[TRACE] %s", trace_path)
+#     except Exception:
+#         logger.exception("trace dump failed (non-fatal)")
+#     return result
+def run_query(query, compiled_graph, company_query=None, trigger_ingest=None):
     state = new_state(query)
     if company_query:
         state["company_query"] = company_query
-    compiled = build_graph(
-        call_llm,
-        embedder,
-        pg,
-        pc,
-        bm25,
-        reranker,
-        entailment_checker=entailment_checker,
-        trigger_ingest=trigger_ingest,
-    ).compile()
-    result = compiled.invoke(state)
+    if trigger_ingest:
+        state["trigger_ingest_fn"] = trigger_ingest
+    result = compiled_graph.invoke(state)
     try:
         trace_path = dump_trace(result)
         logger.warning("[TRACE] %s", trace_path)

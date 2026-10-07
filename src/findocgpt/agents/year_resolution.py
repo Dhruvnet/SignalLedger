@@ -20,7 +20,8 @@ from __future__ import annotations
 from findocgpt.agents.state import FinDocState, log_trace
 
 
-def make_year_resolution_node(pg, trigger_ingest=None):
+# def make_year_resolution_node(pg, trigger_ingest=None):
+def make_year_resolution_node(pg):
     """trigger_ingest: Optional[Callable[[str, int], dict]] — cik, fiscal_year
     -> {"status": "pending"|"ingesting"|"complete"|"error", "filing_id": int|None, "detail": str|None}
     Injected from api/main.py, closes over that request's BackgroundTasks +
@@ -47,8 +48,11 @@ def make_year_resolution_node(pg, trigger_ingest=None):
                 if y in ingested:
                     confirmed.append(y)
                 else:
+                    trigger_ingest = state.get("trigger_ingest_fn")
                     if trigger_ingest is not None:
                         result = trigger_ingest(cik, y)
+                    # if trigger_ingest is not None:
+                    #     result = trigger_ingest(cik, y)
                         ingest_triggers[y] = result
                         if result.get("status") == "error":
                             errors.append(

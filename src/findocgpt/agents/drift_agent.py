@@ -14,7 +14,8 @@ import json
 from dataclasses import dataclass
 from typing import Any, Callable
 import tiktoken
-import re 
+import re
+
 from findocgpt.agents.state import FinDocState, log_trace
 from findocgpt.agents.tool_bindings import get_tools_for_agent, register_tool
 from findocgpt.verification.citation_checker import (
@@ -36,6 +37,7 @@ from findocgpt.agents.synthesis import _budget_chunks
 import logging
 
 logger = logging.getLogger(__name__)
+
 
 @dataclass
 class DriftFinding:
@@ -135,9 +137,9 @@ class DriftAgent:
         current_chunks = [c for c in chunks if c.get("fiscal_year") == current_year]
         prior_data = get_prior_year_filing(state, current_year)
         prior_chunks = prior_data["chunks"] if prior_data else []
-        print(
-            f"[DEBUG] current_year={current_year} chunks={len(current_chunks)} | prior_year={prior_year} chunks={len(prior_chunks)}"
-        )
+        # print(
+        #     f"[DEBUG] current_year={current_year} chunks={len(current_chunks)} | prior_year={prior_year} chunks={len(prior_chunks)}"
+        # )
 
         if not current_chunks or not prior_chunks:
             state["partial_result"] = True
@@ -208,11 +210,11 @@ class DriftAgent:
             current=wrap_chunks(current_chunks_budgeted),
             prior=wrap_chunks(prior_chunks_budgeted),
         )
-        print(
-            f"[DEBUG] after budget: current={len(current_chunks_budgeted)} prior={len(prior_chunks_budgeted)}"
-        )
-        print(f"[DEBUG] current chunk_ids: {[c['chunk_id'] for c in current_chunks]}")
-        print(f"[DEBUG] prior chunk_ids: {[c['chunk_id'] for c in prior_chunks]}")
+        # print(
+        #     f"[DEBUG] after budget: current={len(current_chunks_budgeted)} prior={len(prior_chunks_budgeted)}"
+        # )
+        # print(f"[DEBUG] current chunk_ids: {[c['chunk_id'] for c in current_chunks]}")
+        # print(f"[DEBUG] prior chunk_ids: {[c['chunk_id'] for c in prior_chunks]}")
 
         est_tokens = _estimate_tokens(_DRIFT_SYSTEM_PROMPT) + _estimate_tokens(
             user_prompt
@@ -227,7 +229,7 @@ class DriftAgent:
                 f"(~{est_tokens_with_output} tokens incl. output budget, cap 8000) -- "
                 f"reduce max_chunks_per_year in run_eval.py"
             )
-             # NOTE: a stray log_trace here used to reference `passing`,
+            # NOTE: a stray log_trace here used to reference `passing`,
             # `flagged`, `findings` -- none exist yet on this early-return
             # path, so any over-budget request raised UnboundLocalError and
             # surfaced from the API as a 500 instead of a clean partial_result.
@@ -258,7 +260,7 @@ class DriftAgent:
         raw = self._call_llm(_DRIFT_SYSTEM_PROMPT, user_prompt)
 
         state["_debug_raw_llm_output"] = raw
-        print(f"[DEBUG] raw LLM output:\n{raw}\n[END DEBUG]")
+        # print(f"[DEBUG] raw LLM output:\n{raw}\n[END DEBUG]")
 
         # Fail clearly if the provider returned no usable content.
         if not raw or not raw.strip():
@@ -355,56 +357,114 @@ class DriftAgent:
                 claims, get_chunk_text=chunk_text_by_id.get, checker=self._entailment
             )
 
-            current_full_budgeted = _budget_chunks(current_chunks, max_chunks=6, max_chars_per_chunk=2000)
-            prior_full_budgeted = _budget_chunks(prior_chunks, max_chunks=6, max_chars_per_chunk=2000)
+            current_full_budgeted = _budget_chunks(
+                current_chunks, max_chunks=6, max_chars_per_chunk=2000
+            )
+            prior_full_budgeted = _budget_chunks(
+                prior_chunks, max_chunks=6, max_chars_per_chunk=2000
+            )
 
-            current_year_full_text = "\n\n".join(c["text"] for c in current_full_budgeted)
+            current_year_full_text = "\n\n".join(
+                c["text"] for c in current_full_budgeted
+            )
             prior_year_full_text = "\n\n".join(c["text"] for c in prior_full_budgeted)
-            
-            comparison_prompt_tokens = _estimate_tokens(current_year_full_text) + _estimate_tokens(prior_year_full_text)
-            if comparison_prompt_tokens > 7000:
-                logger.warning(f"[drift_agent] comparison check text still large: {comparison_prompt_tokens} tokens")
 
-            for claim_id, cited_id, compared_id, claim_text in comparison_claims:
+            comparison_prompt_tokens = _estimate_tokens(
+                current_year_full_text
+            ) + _estimate_tokens(prior_year_full_text)
+            if comparison_prompt_tokens > 7000:
+                logger.warning(
+                    f"[drift_agent] comparison check text still large: {comparison_prompt_tokens} tokens"
+                )
+
+            # for claim_id, cited_id, compared_id, claim_text in comparison_claims:
+            #     item = raw_by_claim_id[claim_id]
+            #     category = item.get("category")
+
+            #     if category == "removed":
+            #         prior_text = chunk_text_by_id.get(cited_id)
+            #         current_text = current_year_full_text  # ALL current chunks, not one
+            #     else:  # "new"
+            #         prior_text = prior_year_full_text  # ALL prior chunks, not one
+            #         current_text = chunk_text_by_id.get(cited_id)
+
+            #     if prior_text is None or current_text is None:
+            #         check_results.append(
+            #             CitationCheckResult(
+            #                 claim_id=claim_id,
+            #                 cited_chunk_id=cited_id,
+            #                 label=EntailmentLabel.CONTRADICT,
+            #                 passed=False,
+            #                 confidence=1.0,
+            #                 rationale="prior or compared chunk not found in storage",
+            #             )
+            #         )
+            #         continue
+
+            #     result = self._entailment.check_comparison(
+            #         prior_premise=prior_text,
+            #         current_premise=current_text,
+            #         hypothesis=claim_text,
+            #     )
+            #     check_results.append(
+            #         CitationCheckResult(
+            #             claim_id=claim_id,
+            #             cited_chunk_id=cited_id,
+            #             label=result.label,
+            #             passed=result.label == EntailmentLabel.ENTAIL,
+            #             confidence=result.confidence,
+            #             rationale=result.rationale,
+            #             evidence_quote=result.evidence_quote,
+            #         )
+            #     )
+            def _run_comparison(args):
+                claim_id, cited_id, compared_id, claim_text = args
                 item = raw_by_claim_id[claim_id]
                 category = item.get("category")
 
                 if category == "removed":
                     prior_text = chunk_text_by_id.get(cited_id)
-                    current_text = current_year_full_text  # ALL current chunks, not one
-                else:  # "new"
-                    prior_text = prior_year_full_text  # ALL prior chunks, not one
+                    current_text = current_year_full_text
+                else:
+                    prior_text = prior_year_full_text
                     current_text = chunk_text_by_id.get(cited_id)
 
                 if prior_text is None or current_text is None:
-                    check_results.append(
-                        CitationCheckResult(
-                            claim_id=claim_id,
-                            cited_chunk_id=cited_id,
-                            label=EntailmentLabel.CONTRADICT,
-                            passed=False,
-                            confidence=1.0,
-                            rationale="prior or compared chunk not found in storage",
-                        )
+                    return CitationCheckResult(
+                        claim_id=claim_id,
+                        cited_chunk_id=cited_id,
+                        label=EntailmentLabel.CONTRADICT,
+                        passed=False,
+                        confidence=1.0,
+                        rationale="prior or compared chunk not found in storage",
                     )
-                    continue
 
                 result = self._entailment.check_comparison(
                     prior_premise=prior_text,
                     current_premise=current_text,
                     hypothesis=claim_text,
                 )
-                check_results.append(
-                    CitationCheckResult(
-                        claim_id=claim_id,
-                        cited_chunk_id=cited_id,
-                        label=result.label,
-                        passed=result.label == EntailmentLabel.ENTAIL,
-                        confidence=result.confidence,
-                        rationale=result.rationale,
-                        evidence_quote=result.evidence_quote,
-                    )
+                return CitationCheckResult(
+                    claim_id=claim_id,
+                    cited_chunk_id=cited_id,
+                    label=result.label,
+                    passed=result.label == EntailmentLabel.ENTAIL,
+                    confidence=result.confidence,
+                    rationale=result.rationale,
+                    evidence_quote=result.evidence_quote,
                 )
+
+            if comparison_claims:
+                from concurrent.futures import ThreadPoolExecutor
+
+                with ThreadPoolExecutor(
+                    max_workers=min(len(comparison_claims), 4)
+                ) as pool:
+                    comparison_results = list(
+                        pool.map(_run_comparison, comparison_claims)
+                    )
+                check_results.extend(comparison_results)
+
         except CitationCheckerError as exc:
             state["partial_result"] = True
             state["partial_result_reason"] = (

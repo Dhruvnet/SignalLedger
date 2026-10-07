@@ -26,6 +26,8 @@ from findocgpt.retrieval.sparse import sparse_search, concept_search
 from findocgpt.storage.bm25_store import BM25Store
 from findocgpt.storage.pinecone_store import PineconeStore
 from findocgpt.storage.postgres_store import PostgresStore
+from concurrent.futures import ThreadPoolExecutor as _TPool
+from concurrent.futures import ThreadPoolExecutor
 
 log = logging.getLogger(__name__)
 
@@ -101,12 +103,17 @@ def retrieve(
         if not allowed_chunk_ids:
             return []  # no chunks match the requested section(s) at all
 
-    dense_hits = dense_search(
-        query, embedder, pc, top_k=config.dense_top_k, filters=filters
-    )
-    sparse_hits = sparse_search(
-        query, bm25, top_k=config.sparse_top_k, filing_ids=allowed_filing_ids
-    )
+    # dense_hits = dense_search(
+    #     query, embedder, pc, top_k=config.dense_top_k, filters=filters
+    # )
+    # sparse_hits = sparse_search(
+    #     query, bm25, top_k=config.sparse_top_k, filing_ids=allowed_filing_ids
+    # )
+    with _TPool(max_workers=2) as _pool:
+        _dense_f = _pool.submit(dense_search, query, embedder, pc, config.dense_top_k, filters)
+        _sparse_f = _pool.submit(sparse_search, query, bm25, config.sparse_top_k, allowed_filing_ids)
+        dense_hits = _dense_f.result()
+        sparse_hits = _sparse_f.result()
 
     # Add deterministic concept lookup for numeric queries
     # Add deterministic concept lookup for numeric queries
@@ -225,6 +232,7 @@ def retrieve(
 
     # Rerank every child on its OWN text, THEN keep best child per parent.
     ranked = reranker.rerank(query, rerank_candidates, top_k=len(rerank_candidates))
+    # ranked = reranker.rerank(query, rerank_candidates, top_k=min(len(rerank_candidates), 10))
     final: list[RerankedHit] = []
     seen_parents: set[str] = set()
 

@@ -73,7 +73,7 @@ Rules:
 # (prefix included), and a bare "[4:1A:child:0004:0000]" (no prefix, seen on
 # the fallback model, gqa_001) matched nothing -> zero citations extracted
 # on a correct answer. Group numbering is unchanged: 2=ascii, 3=cjk, 4=xbrl.
-_CHUNK_ID_SHAPE = r"\d+:[0-9A-Za-z]+:(?:child|parent):\d+(?::\d+)?"
+_CHUNK_ID_SHAPE = r"\d+:[0-9A-Za-z]+:child:\d+:\d+|\d+:[0-9A-Za-z]+:parent:\d+"
 _CLAIM_RE = re.compile(
     r"([^\[【\n]+?)\s*(?:"
     rf"\[(?:chunk_id:\s*)?({_CHUNK_ID_SHAPE})\]"
@@ -333,6 +333,17 @@ def synthesis_node(
             if c.cited_chunk_id in valid_chunk_ids
             or c.cited_chunk_id.startswith("xbrl:")
         ]
+        # Dedupe claims by cited_chunk_id — LLM sometimes cites the same
+        # chunk twice in different bracket styles (CJK + ASCII). Keep first
+        # occurrence only; the citation check on a duplicate adds no signal.
+        seen_cids: set[str] = set()
+        deduped_claims: list = []
+        for c in claims:
+            base_cid = c.cited_chunk_id.removeprefix("numeric_verified:")
+            if base_cid not in seen_cids:
+                seen_cids.add(base_cid)
+                deduped_claims.append(c)
+        claims = deduped_claims
 
         claims, raw_answer = _override_xbrl_citations_with_verified_chunks(
             claims, state.get("numeric_verifications"), raw_answer

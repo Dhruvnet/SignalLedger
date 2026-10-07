@@ -58,7 +58,7 @@ from typing import Any, Optional
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException
 from pydantic import BaseModel, Field
-
+from findocgpt.retrieval.rerank import RerankCandidate
 from findocgpt.agents.groq_client import GroqClientError, build_groq_call_llm
 from findocgpt.agents.supervisor import run_query
 from findocgpt.ingestion.cik_resolver import ResolutionError
@@ -75,6 +75,7 @@ from findocgpt.storage.bm25_store import BM25Store, BM25StoreError
 from findocgpt.storage.pinecone_store import PineconeStore, PineconeStoreError
 from findocgpt.storage.postgres_store import PostgresStore, PostgresStoreError
 from findocgpt.verification.citation_checker import LLMJudgeEntailmentChecker
+from findocgpt.agents.supervisor import build_graph
 
 logger = logging.getLogger(__name__)
 logging.basicConfig(
@@ -285,11 +286,23 @@ async def lifespan(app: FastAPI):
 
     try:
         embedder = SentenceTransformerEmbedder()
+        # Warmup embedder — forces model weights to load now, not on first request
+        embedder.embed_query("warmup")
+        logger.info("startup: embedder warmup complete")
         pg = PostgresStore()
         pc = PineconeStore()
         bm25 = BM25Store()
         reranker = CrossEncoderReranker()
-        reranker._ensure_loaded() 
+        reranker._ensure_loaded()
+        # Force a real inference pass so weights are fully loaded and any JIT
+        # compilation happens now, not on the first real request.
+
+        _dummy = reranker.rerank(
+            "warmup",
+            [RerankCandidate("warmup", 0, "warmup text", None, "warmup text")],
+            top_k=1,
+        )
+        logger.info("startup: reranker warmup complete")
         call_llm = build_groq_call_llm()
         entailment_checker = LLMJudgeEntailmentChecker(call_llm=call_llm)
     except (
@@ -310,6 +323,15 @@ async def lifespan(app: FastAPI):
     app.state.reranker = reranker
     app.state.call_llm = call_llm
     app.state.entailment_checker = entailment_checker
+    app.state.compiled_graph = build_graph(
+        call_llm=call_llm,
+        embedder=embedder,
+        pg=pg,
+        pc=pc,
+        bm25=bm25,
+        reranker=reranker,
+        entailment_checker=entailment_checker,
+    ).compile()
 
     _fail_orphaned_ingests(pg)
 
@@ -453,16 +475,22 @@ def research(body: ResearchRequest, background_tasks: BackgroundTasks) -> Any:
         )
 
     try:
+        # state = run_query(
+        #     query=body.query,
+        #     call_llm=app.state.call_llm,
+        #     embedder=app.state.embedder,
+        #     pg=app.state.pg,
+        #     pc=app.state.pc,
+        #     bm25=app.state.bm25,
+        #     reranker=app.state.reranker,
+        #     company_query=body.company_query,
+        #     entailment_checker=app.state.entailment_checker,
+        #     trigger_ingest=_make_trigger_ingest(background_tasks),
+        # )
         state = run_query(
             query=body.query,
-            call_llm=app.state.call_llm,
-            embedder=app.state.embedder,
-            pg=app.state.pg,
-            pc=app.state.pc,
-            bm25=app.state.bm25,
-            reranker=app.state.reranker,
+            compiled_graph=app.state.compiled_graph,
             company_query=body.company_query,
-            entailment_checker=app.state.entailment_checker,
             trigger_ingest=_make_trigger_ingest(background_tasks),
         )
     except GroqClientError as exc:

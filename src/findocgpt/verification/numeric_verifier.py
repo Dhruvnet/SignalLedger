@@ -86,6 +86,11 @@ _CONCEPT_KEYWORDS = {
         "interest costs capitalized",
         "capitalization of interest",
     ],
+    "cash_equivalents": [
+        "cash and cash equivalents",
+        "cash equivalents",
+        "cash and equivalents",
+    ],
 }
 
 _CONCEPT_LINE_REQUIRES = {"interest_capitalized": ["interest"]}
