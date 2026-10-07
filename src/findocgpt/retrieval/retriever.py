@@ -80,6 +80,7 @@ def retrieve(
     filters: Optional[dict] = None,
     concept: Optional[str] = None,
     query_type: Optional[str] = None,
+    section_hint: Optional[str] = None,
 ) -> list[RerankedHit]:
     config = config or RetrievalConfig()
 
@@ -110,8 +111,12 @@ def retrieve(
     #     query, bm25, top_k=config.sparse_top_k, filing_ids=allowed_filing_ids
     # )
     with _TPool(max_workers=2) as _pool:
-        _dense_f = _pool.submit(dense_search, query, embedder, pc, config.dense_top_k, filters)
-        _sparse_f = _pool.submit(sparse_search, query, bm25, config.sparse_top_k, allowed_filing_ids)
+        _dense_f = _pool.submit(
+            dense_search, query, embedder, pc, config.dense_top_k, filters
+        )
+        _sparse_f = _pool.submit(
+            sparse_search, query, bm25, config.sparse_top_k, allowed_filing_ids
+        )
         dense_hits = _dense_f.result()
         sparse_hits = _sparse_f.result()
 
@@ -140,7 +145,13 @@ def retrieve(
     # Deterministic concept lookup for numeric queries
     concept_hits: list = []
     if query_type == "numeric" and concept and allowed_filing_ids:
-        concept_hits = concept_search(concept, pg, allowed_filing_ids)
+        section_hint = filters.get("item_key", {}).get("$in") if filters else None
+        concept_hits = concept_search(
+            concept,
+            pg,
+            allowed_filing_ids,
+            preferred_sections=[section_hint] if section_hint else None,
+        )
         log.info(
             "CONCEPT %s -> %d hits: %s",
             concept,

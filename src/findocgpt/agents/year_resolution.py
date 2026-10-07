@@ -91,7 +91,10 @@ def make_year_resolution_node(pg):
         else:
             years = pg.get_ingested_years(cik)
             if years:
-                confirmed = [years[0]]
+                if state.get("search_all_years"):
+                    confirmed = years
+                else:
+                    confirmed = [years[0]]
             log_trace(
                 state,
                 "year_resolution",

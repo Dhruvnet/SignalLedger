@@ -45,6 +45,7 @@ def concept_search(
     concept: str,
     pg,
     filing_ids: set[int],
+    preferred_sections: list[str] | None = None,
 ):
     """
     ILIKE search for concept keywords in child chunks.
@@ -83,17 +84,26 @@ def concept_search(
     
     conditions_clause = sql.SQL(" OR ").join(conditions)
     
+    if preferred_sections:
+        order_clause = sql.SQL(
+            "ORDER BY CASE WHEN c.item_key = ANY({preferred}) THEN 0 ELSE 1 END, c.chunk_id LIMIT 5"
+        ).format(preferred=sql.Literal(preferred_sections))
+    else:
+        order_clause = sql.SQL("ORDER BY c.chunk_id LIMIT 20")
+
     query = sql.SQL("""
         SELECT c.chunk_id, c.filing_id, c.content
         FROM chunks c
         WHERE c.chunk_type = 'child'
           AND c.filing_id = ANY({filing_ids})
           AND ({conditions})
+        {order_clause}
     """).format(
         filing_ids=sql.Literal(list(filing_ids)),
-        conditions=conditions_clause
+        conditions=conditions_clause,
+        order_clause=order_clause,
     )
-    
+
     with psycopg.connect(os.environ["POSTGRES_DSN"], connect_timeout=5) as conn:
         rows = conn.execute(query).fetchall()
     

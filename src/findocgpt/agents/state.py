@@ -28,6 +28,8 @@ class FinDocState(TypedDict, total=False):
     sub_queries: list[str]
     
     concept: str | None
+    section_hint: str | None
+    search_all_years: bool
 
     evidence_pack: dict[str, Any] | None
     numeric_verifications: list[dict[str, Any]]
@@ -60,6 +62,8 @@ def new_state(query: str) -> FinDocState:
         query_type="general",
         sub_queries=[],
         concept=None,
+        section_hint=None,
+        search_all_years=False,
         evidence_pack=None,
         numeric_verifications=[],
         citation_checks=[],

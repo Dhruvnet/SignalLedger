@@ -13,7 +13,7 @@ from langgraph.graph import END, StateGraph
 
 from findocgpt.agents.drift_agent import DriftAgent
 from findocgpt.agents.entity_resolution import make_entity_resolution_node
-from findocgpt.agents.query_decomposer import query_decomposer_node
+from findocgpt.agents.query_decomposer import make_query_decomposer_node
 from findocgpt.agents.state import FinDocState, new_state
 from findocgpt.agents.synthesis import synthesis_node
 from findocgpt.agents.answer_verifier import answer_verifier_node
@@ -98,18 +98,37 @@ def make_retrieval_node(
         def _run(task):
             year, sub_q = task
             query_type = state.get("query_type")
+            section_hint = state.get("section_hint")
             if query_type == "drift":
                 filters = {
                     "cik": cik,
                     "fiscal_year": year,
                     "item_key": {"$in": ["1A", "1C"]},
                 }
+            elif section_hint and query_type == "general":
+                # Use section_hint as a Pinecone metadata filter for dense search
+                # to focus on the right section, while BM25 sparse search remains
+                # unfiltered (it already scopes by filing_id).
+                filters = {
+                    "cik": cik,
+                    "fiscal_year": year,
+                    "item_key": {"$in": [section_hint]},
+                }
             else:
+                # For numeric queries, don't filter by section — financial
+                # figures appear across Item 7, 8, and notes with inconsistent
+                # item_key labeling across filings. Let retrieval search all
+                # sections and rely on the reranker to surface the right chunk.
                 filters = {"cik": cik, "fiscal_year": year}
 
             effective_top_k = config.final_top_k_by_query_type.get(
                 query_type, config.final_top_k
             )
+            # When searching all years, reduce per-year chunk count so total
+            # evidence stays within synthesis budget (MAX_SYNTHESIS_CHUNKS=8).
+            # 3 years × 3 chunks = 9, still fits; 3 years × 5 = 15, gets cut.
+            if state.get("search_all_years") and years:
+                effective_top_k = max(2, 8 // len(years))
             task_config = dataclasses.replace(config, final_top_k=effective_top_k)
 
             hits = retrieve(
@@ -123,6 +142,7 @@ def make_retrieval_node(
                 filters=filters,
                 concept=state.get("concept"),
                 query_type=state.get("query_type"),
+                section_hint=state.get("section_hint"),
             )
             # general queries: bare year in query text is often the EVENT year,
             # not the FILING year (e.g. "2018 strike price adjustment" disclosed
@@ -141,6 +161,7 @@ def make_retrieval_node(
                     filters={"cik": cik},
                     concept=state.get("concept"),
                     query_type=state.get("query_type"),
+                    section_hint=state.get("section_hint"),
                 )
                 if hits:
                     log_trace(
@@ -241,7 +262,7 @@ def build_graph(
         _timed("entity_resolution", make_entity_resolution_node(call_llm)),
     )
     graph.add_node(
-        "query_decomposer", _timed("query_decomposer", query_decomposer_node)
+        "query_decomposer", _timed("query_decomposer", make_query_decomposer_node(call_llm))
     )
     graph.add_node("resolution_failed", _resolution_failed_node)
     # graph.add_node(

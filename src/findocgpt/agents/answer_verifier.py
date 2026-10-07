@@ -549,7 +549,14 @@ def answer_verifier_node(
                 else:
                     answer += marker
         state["answer"] = answer  # type: ignore[typeddict-item]
-
+        
+        # If every claim failed verification, the answer is unreliable.
+        if results and not any(r.passed for r in results):
+            state["partial_result"] = True
+            state["partial_result_reason"] = (
+                "all claims failed citation verification"
+            )
+            
         log_trace(
             state,
             "answer_verifier",
