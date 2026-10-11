@@ -33,3 +33,5 @@ data/traces/
 # removed at end 
 *.md
 *.txt
+
+*.log

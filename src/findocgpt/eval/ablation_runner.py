@@ -132,9 +132,11 @@ def run_dense_ablation(
     pc: PineconeStore,
     config: RetrievalConfig,
     filters_by_question_id: dict[str, dict] | None = None,
+    name: str = "dense",
 ) -> AblationResult:
+    filters_by_question_id = filters_by_question_id or {}
     return _evaluate(
-        name="dense",
+        name=name,
         questions=questions,
         retrieve_ids=lambda q: [
             hit.chunk_id
@@ -154,7 +156,8 @@ def run_sparse_ablation(
     questions: list[GoldenQuestion],
     bm25: BM25Store,
     config: RetrievalConfig,
-    filters_by_question_id: dict[str, dict] | None = None,  # NEW param
+    filters_by_question_id: dict[str, dict] | None = None,
+    name: str = "sparse",
 ) -> AblationResult:
     filters_by_question_id = filters_by_question_id or {}  # NEW
 
@@ -171,7 +174,7 @@ def run_sparse_ablation(
         ]
 
     return _evaluate(
-        name="sparse",
+        name=name,
         questions=questions,
         retrieve_ids=retrieve_ids,
         k=config.final_top_k,
@@ -185,6 +188,7 @@ def run_hybrid_rrf_ablation(
     bm25: BM25Store,
     config: RetrievalConfig,
     filters_by_question_id: dict[str, dict] | None = None,
+    name: str = "hybrid_rrf",
 ) -> AblationResult:
     """
     filters_by_question_id: optional per-question Pinecone filter, e.g.
@@ -210,9 +214,8 @@ def run_hybrid_rrf_ablation(
         fused = rrf_fuse(dense_hits, sparse_hits, k=config.rrf_k)
         return [hit.chunk_id for hit in fused[: config.final_top_k]]
 
-    stage_name = "metadata_filtered" if filters_by_question_id else "hybrid_rrf"
     return _evaluate(
-        name=stage_name,
+        name=name,
         questions=questions,
         retrieve_ids=retrieve_ids,
         k=config.final_top_k,
@@ -270,6 +273,7 @@ def run_full_ablation(
     reranker: Reranker,
     config: RetrievalConfig,
     filters_by_question_id: dict[str, dict] | None = None,
+    name: str = "full_pipeline",
 ) -> AblationResult:
     filters_by_question_id = filters_by_question_id or {}
 
@@ -317,7 +321,7 @@ def run_full_ablation(
         return [hit.chunk_id for hit in reranked]
 
     return _evaluate(
-        name="full_pipeline",
+        name=name,
         questions=questions,
         retrieve_ids=retrieve_ids,
         k=config.final_top_k,

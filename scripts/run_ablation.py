@@ -30,7 +30,7 @@ from findocgpt.eval.ablation_runner import (
     run_full_ablation,
     run_hybrid_rrf_ablation,
     run_naive_baseline_ablation,
-    run_parent_expansion_ablation,
+    # run_parent_expansion_ablation,
     run_sparse_ablation,
 )
 from findocgpt.eval.golden_qa import (
@@ -49,6 +49,8 @@ from findocgpt.retrieval.retriever import load_retrieval_config
 from findocgpt.storage.bm25_store import BM25Store
 from findocgpt.storage.pinecone_store import PineconeStore
 from findocgpt.storage.postgres_store import PostgresStore
+import json
+from findocgpt.eval.significance import paired_permutation_test
 
 
 def _known_chunk_ids(pg: PostgresStore) -> set[str]:
@@ -72,11 +74,15 @@ def _filters_by_question_id(pg: PostgresStore, questions) -> dict[str, dict]:
     for q in questions:
         if not q.gold_chunk_ids:
             continue
-        filing_ids = {records[cid].filing_id for cid in q.gold_chunk_ids if cid in records}
+        filing_ids = {
+            records[cid].filing_id for cid in q.gold_chunk_ids if cid in records
+        }
         if len(filing_ids) == 1:
             filters[q.question_id] = {"filing_id": {"$eq": filing_ids.pop()}}
         elif len(filing_ids) > 1:
-            filters[q.question_id] = {"filing_id": {"$in": list(filing_ids)}}  # needs $in support in dense_search/Pinecone filter builder — check PineconeStore.query() handles this operator
+            filters[q.question_id] = {
+                "filing_id": {"$in": list(filing_ids)}
+            }  # needs $in support in dense_search/Pinecone filter builder — check PineconeStore.query() handles this operator
     return filters
 
 
@@ -86,8 +92,8 @@ def main(golden_qa_path: str, out_path: str) -> int:
     except (FileNotFoundError, GoldenQAError) as exc:
         print(f"Cannot run ablation: {exc}", file=sys.stderr)
         return 2
-    
-     # NEW — exclude questions whose gold chunks reference filings not in
+
+    # NEW — exclude questions whose gold chunks reference filings not in
     # the current corpus (JPM/KO/other-company FY2020 never re-ingested)
     EXCLUDED_IDS = {"gqa_035", "gqa_036"}
     questions = [q for q in questions if q.question_id not in EXCLUDED_IDS]
@@ -108,27 +114,65 @@ def main(golden_qa_path: str, out_path: str) -> int:
             return 2
 
         filters_by_qid = _filters_by_question_id(pg, questions)
+        NO_FILTER: dict[str, dict] = {}
 
         print(f"Running ablation over {len(questions)} questions...")
 
         results: list[AblationResult] = [
-            run_naive_baseline_ablation(
-                questions, embedder, pc, config
-            ),  # unfiltered by design — it's the floor
+            # --- honest rows: no oracle filter ---
+            run_naive_baseline_ablation(questions, embedder, pc, config),
             run_dense_ablation(
-                questions, embedder, pc, config, filters_by_qid
-            ),  # CHANGED: added filters_by_qid
+                questions, embedder, pc, config, NO_FILTER, name="dense_unfiltered"
+            ),
             run_sparse_ablation(
-                questions, bm25, config, filters_by_qid
-            ),  # CHANGED: added filters_by_qid
+                questions, bm25, config, NO_FILTER, name="sparse_unfiltered"
+            ),
             run_hybrid_rrf_ablation(
-                questions, embedder, pc, bm25, config, filters_by_qid
-            ),  # CHANGED: was called twice before, now once
-            run_parent_expansion_ablation(
-                questions, embedder, pc, bm25, pg, config, filters_by_qid
+                questions,
+                embedder,
+                pc,
+                bm25,
+                config,
+                NO_FILTER,
+                name="hybrid_unfiltered",
             ),
             run_full_ablation(
-                questions, embedder, pc, bm25, pg, reranker, config, filters_by_qid
+                questions,
+                embedder,
+                pc,
+                bm25,
+                pg,
+                reranker,
+                config,
+                NO_FILTER,
+                name="full_unfiltered",
+            ),
+            # --- oracle rows: filing scoped from gold chunk ---
+            run_dense_ablation(
+                questions, embedder, pc, config, filters_by_qid, name="dense_oracle"
+            ),
+            run_sparse_ablation(
+                questions, bm25, config, filters_by_qid, name="sparse_oracle"
+            ),
+            run_hybrid_rrf_ablation(
+                questions,
+                embedder,
+                pc,
+                bm25,
+                config,
+                filters_by_qid,
+                name="hybrid_oracle",
+            ),
+            run_full_ablation(
+                questions,
+                embedder,
+                pc,
+                bm25,
+                pg,
+                reranker,
+                config,
+                filters_by_qid,
+                name="full_oracle",
             ),
         ]
 
@@ -142,10 +186,57 @@ def main(golden_qa_path: str, out_path: str) -> int:
         r.name: bootstrap_confidence_interval(r.precision_at_5_values) for r in results
     }
 
+    by = {r.name: r for r in results}
+
+    def vals(name: str, attr: str) -> list[float]:
+        return [getattr(e.metrics, attr) for e in by[name].evaluations]
+
+    PAIRS = [
+        ("naive_baseline", "dense_unfiltered"),
+        ("dense_unfiltered", "sparse_unfiltered"),
+        ("sparse_unfiltered", "hybrid_unfiltered"),
+        ("hybrid_unfiltered", "full_unfiltered"),
+        ("sparse_unfiltered", "full_unfiltered"),
+        ("dense_oracle", "sparse_oracle"),
+        ("sparse_oracle", "hybrid_oracle"),
+        ("hybrid_oracle", "full_oracle"),
+        ("sparse_oracle", "full_oracle"),
+    ]
+
     comparisons = {}
-    for prev, curr in zip(results, results[1:]):
-        comparisons[(prev.name, curr.name)] = paired_permutation_test(
-            prev.precision_at_5_values, curr.precision_at_5_values
+    for a, b in PAIRS:
+        comparisons[(a, b)] = paired_permutation_test(
+            by[a].precision_at_5_values, by[b].precision_at_5_values
+        )
+
+    print("\nPaired tests on the metrics that matter (MRR, Recall@5):")
+    for a, b in PAIRS:
+        for m in ("mrr", "recall_at_5"):
+            t = paired_permutation_test(vals(a, m), vals(b, m))
+            print(
+                f"  {a} -> {b} | {m:11s} d={t.mean_difference:+.4f} "
+                f"p={t.p_value:.4f} CI=[{t.confidence_interval.lower:+.3f}, "
+                f"{t.confidence_interval.upper:+.3f}] sig={t.significant}"
+            )
+
+    import json
+
+    with open("data/eval_sets/ablation_per_question.json", "w") as f:
+        json.dump(
+            {
+                r.name: [
+                    {
+                        "qid": e.question_id,
+                        "ids": list(e.retrieved_chunk_ids),
+                        "mrr": e.metrics.mrr,
+                        "recall": e.metrics.recall_at_5,
+                    }
+                    for e in r.evaluations
+                ]
+                for r in results
+            },
+            f,
+            indent=1,
         )
 
     report_path = generate_ablation_report(
@@ -157,7 +248,9 @@ def main(golden_qa_path: str, out_path: str) -> int:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--golden-qa", default="data/eval_sets/golden_qa.remapped.jsonl")
-    parser.add_argument("--out", default="docs/v1_eval_methodology_report.md")
+    parser.add_argument(
+        "--golden-qa", default="data/eval_sets/golden_qa.v2.jsonl"
+    )
+    parser.add_argument("--out", default="docs/ablation_v3.md")
     args = parser.parse_args()
     sys.exit(main(args.golden_qa, args.out))

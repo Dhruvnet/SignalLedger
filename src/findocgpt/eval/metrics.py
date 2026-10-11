@@ -272,13 +272,19 @@ def retrieval_scores(retrieved, gold, ks=(1, 3, 5, 10)):
 
 
 def retrieval_metrics_parent(retrieved, gold, k=5):
-    top = list(retrieved[:k])
     gk = {parent_key(g) for g in gold} - {None}
-    tk = [parent_key(c) for c in top]
-    uniq = {t for t in tk if t}
-    rr = next((1 / r for r, c in enumerate(retrieved, 1) if parent_key(c) in gk), 0.0)
+    seen, top = set(), []
+    for c in retrieved:
+        p = parent_key(c)
+        if p and p not in seen:
+            seen.add(p)
+            top.append(p)
+        if len(top) == k:
+            break
+    hits = sum(1 for p in top if p in gk)
+    rr = next((1 / r for r, p in enumerate(top, 1) if p in gk), 0.0)
     return RetrievalMetricReport(
-        precision_at_5=len(uniq & gk) / len(uniq) if uniq else 0.0,
-        recall_at_5=len(uniq & gk) / len(gk) if gk else 0.0,
+        precision_at_5=hits / k,
+        recall_at_5=hits / len(gk) if gk else 0.0,
         mrr=rr,
     )
