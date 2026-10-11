@@ -65,11 +65,21 @@ def _resolution_failed_node(state: FinDocState) -> FinDocState:
     return state
 
 
+def _focus_text(parent, child):
+    if not child or not parent:
+        return None
+    i = parent.find(child[:80])
+    if i < 0:
+        return child
+    return parent[max(0, i - 150) : i + len(child)]
+
+
 def _hit_to_chunk_dict(hit, fiscal_year: int) -> dict:
     return {
         "chunk_id": hit.chunk_id,
         "filing_id": hit.filing_id,
         "text": hit.parent_text,
+        "focus_text": _focus_text(hit.parent_text, getattr(hit, "child_text", None)),
         "parent_chunk_id": hit.parent_chunk_id,
         "score": hit.rerank_score,
         "fiscal_year": fiscal_year,
@@ -262,7 +272,8 @@ def build_graph(
         _timed("entity_resolution", make_entity_resolution_node(call_llm)),
     )
     graph.add_node(
-        "query_decomposer", _timed("query_decomposer", make_query_decomposer_node(call_llm))
+        "query_decomposer",
+        _timed("query_decomposer", make_query_decomposer_node(call_llm)),
     )
     graph.add_node("resolution_failed", _resolution_failed_node)
     # graph.add_node(

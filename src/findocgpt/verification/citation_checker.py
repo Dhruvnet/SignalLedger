@@ -20,24 +20,19 @@ retrieval/rerank.py's CrossEncoderReranker vs FakeReranker:
     same caveat FakeReranker carries. Uses token-overlap + explicit negation-
     cue detection, good enough to prove the pass/fail wiring, not to measure
     real citation_accuracy.
-
-Untested live, same as CrossEncoderReranker (PROGRESS.md): no Groq API
-access in this restricted dev environment. LLMJudgeEntailmentChecker's
-prompt/parsing logic needs a live smoke test before its output is trusted
-for the eval harness's citation_accuracy metric (Batch 11).
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import os
 import re
-import string
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from enum import Enum
 from typing import Callable, Optional, Protocol
-import os
-from concurrent.futures import ThreadPoolExecutor
+
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -175,9 +170,7 @@ class LLMJudgeEntailmentChecker:
 
     @staticmethod
     def _norm(text: str) -> str:
-        return re.sub(
-            r"\s+", " ", text.replace("\u202f", " ").replace("\u00a0", " ")
-        ).strip().lower()
+        return re.sub(r"[^a-z0-9]", "", text.lower())
 
     def check(self, premise: str, hypothesis: str) -> EntailmentResult:
         user_prompt = f'PREMISE:\n"""{premise}"""\n\nHYPOTHESIS:\n"""{hypothesis}"""'
@@ -225,7 +218,10 @@ class LLMJudgeEntailmentChecker:
             ) from exc
         quote = str(data.get("evidence_quote", ""))
         return EntailmentResult(
-            label=label, confidence=confidence, rationale=rationale, evidence_quote=quote
+            label=label,
+            confidence=confidence,
+            rationale=rationale,
+            evidence_quote=quote,
         )
 
     def check_comparison(
@@ -409,9 +405,6 @@ class FakeEntailmentChecker:
         # that the hypothesis does NOT carry, over substantially overlapping
         # subject matter — asymmetric polarity on the same topic is the
         # simplest reliable "contradict" tell without a real NLI model.
-        # (Checking premise-only, not "hypothesis claims an addition",
-        # catches both "hyp: added X" vs "premise: no X" AND "hyp:
-        # experienced X" vs "premise: have not experienced X".)
         premise_negation_cues = {cue for cue in _NEGATION_CUES if cue in premise_lower}
         hypothesis_has_matching_negation = any(
             cue in hypothesis_lower for cue in premise_negation_cues
@@ -447,18 +440,7 @@ class FakeEntailmentChecker:
         """Fake two-premise comparison check. Plumbing-only, same caveat as
         check() -- proves the EntailmentChecker Protocol is fully satisfied
         (drift_agent.py calls this for "new"/"removed" findings that have a
-        compared_chunk_id), not a stand-in for real comparison judgment.
-
-        Heuristic: concatenate both premises, run the same overlap+negation
-        logic as check(). This is deliberately crude -- it cannot actually
-        tell whether a concept is present in one year and absent in the
-        other, it just checks whether the hypothesis text overlaps with
-        SOMETHING in either premise. Good enough to exercise the code path
-        without crashing (this method's entire reason for existing --
-        FakeEntailmentChecker previously didn't implement it at all, which
-        crashed any test/eval exercising the comparison path), not good
-        enough to trust for real comparison accuracy signal.
-        """
+        compared_chunk_id), not a stand-in for real comparison judgment."""
         combined_premise = f"{prior_premise}\n{current_premise}"
         return self.check(premise=combined_premise, hypothesis=hypothesis)
 
@@ -479,9 +461,8 @@ def check_citation(
             rationale="cited_chunk_id not found in storage",
         )
 
-    # Gate BEFORE the judge call — cheap, catches hallucinated/mismatched
-    # citations that an LLM judge can (and, per your Apple example,
-    # sometimes did) let through as a false "entail".
+    # Gate BEFORE the judge call: cheap, catches hallucinated/mismatched
+    # citations that an LLM judge can let through as a false "entail".
     gate_passed, shared = content_overlap_gate(premise, claim.claim_text)
     if not gate_passed:
         logger.warning(
@@ -500,7 +481,6 @@ def check_citation(
                 "auto-failed pre-judge: near-zero lexical/topical overlap "
                 "between claim and cited chunk text"
             ),
-            evidence_quote=result.evidence_quote,
         )
 
     num_ok, missing = number_grounding_gate(premise, claim.claim_text)
@@ -527,6 +507,14 @@ def check_citation(
         premise,
     )
     result = checker.check(premise=premise, hypothesis=claim.claim_text)
+    if result.label != EntailmentLabel.ENTAIL:
+        logger.warning(
+            "citation NOT entail | %s | label=%s | why=%s | quote=%r",
+            claim.cited_chunk_id,
+            result.label.value,
+            result.rationale,
+            result.evidence_quote[:120],
+        )
     return CitationCheckResult(
         claim_id=claim.claim_id,
         cited_chunk_id=claim.cited_chunk_id,
@@ -534,15 +522,9 @@ def check_citation(
         passed=result.label == EntailmentLabel.ENTAIL,
         confidence=result.confidence,
         rationale=result.rationale,
+        evidence_quote=result.evidence_quote,
     )
 
-
-# def check_citations_batch(
-#     claims: list[ProseClaim],
-#     get_chunk_text: Callable[[str], Optional[str]],
-#     checker: EntailmentChecker,
-# ) -> list[CitationCheckResult]:
-#     return [check_citation(c, get_chunk_text, checker) for c in claims]
 
 def check_citations_batch(
     claims: list[ProseClaim],
@@ -553,8 +535,7 @@ def check_citations_batch(
         return []
     with ThreadPoolExecutor(max_workers=min(len(claims), 4)) as pool:
         futures = [
-            pool.submit(check_citation, c, get_chunk_text, checker)
-            for c in claims
+            pool.submit(check_citation, c, get_chunk_text, checker) for c in claims
         ]
         return [f.result() for f in futures]
 

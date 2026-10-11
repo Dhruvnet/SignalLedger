@@ -37,6 +37,10 @@ from findocgpt.retrieval.sparse import sparse_search
 from findocgpt.storage.bm25_store import BM25Store
 from findocgpt.storage.pinecone_store import PineconeStore
 from findocgpt.storage.postgres_store import PostgresStore
+import dataclasses
+from itertools import zip_longest
+from findocgpt.retrieval.retriever import retrieve
+from findocgpt.eval.metrics import RetrievalMetricReport, retrieval_metrics_parent
 
 
 @dataclass(frozen=True)
@@ -85,9 +89,13 @@ def _evaluate(
     print(f"  [{name}] starting, {len(questions)} questions")
 
     for question in questions:
+        if (
+            not question.gold_chunk_ids
+        ):  # unanswerable: scored by abstention, not retrieval
+            continue
         print(f"    [{name}] q={question.question_id}", flush=True)
         retrieved_ids = retrieve_ids(question)
-        metrics = retrieval_metrics(retrieved_ids, question.gold_chunk_ids, k=k)
+        metrics = retrieval_metrics_parent(retrieved_ids, question.gold_chunk_ids, k=k)
         evaluations.append(
             QuestionEvaluation(
                 question_id=question.question_id,
@@ -123,7 +131,7 @@ def run_dense_ablation(
     embedder: Embedder,
     pc: PineconeStore,
     config: RetrievalConfig,
-    filters_by_question_id: dict[str, dict] | None = None,  
+    filters_by_question_id: dict[str, dict] | None = None,
 ) -> AblationResult:
     return _evaluate(
         name="dense",
@@ -131,8 +139,11 @@ def run_dense_ablation(
         retrieve_ids=lambda q: [
             hit.chunk_id
             for hit in dense_search(
-                q.query, embedder, pc, top_k=config.final_top_k,
-                filters=filters_by_question_id.get(q.question_id),   # NEW
+                q.query,
+                embedder,
+                pc,
+                top_k=config.final_top_k,
+                filters=filters_by_question_id.get(q.question_id),  # NEW
             )
         ],
         k=config.final_top_k,
@@ -143,19 +154,28 @@ def run_sparse_ablation(
     questions: list[GoldenQuestion],
     bm25: BM25Store,
     config: RetrievalConfig,
-    filters_by_question_id: dict[str, dict] | None = None,   # NEW param
+    filters_by_question_id: dict[str, dict] | None = None,  # NEW param
 ) -> AblationResult:
-    filters_by_question_id = filters_by_question_id or {}    # NEW
+    filters_by_question_id = filters_by_question_id or {}  # NEW
 
-    def retrieve_ids(question: GoldenQuestion) -> list[str]:   # NEW: was a lambda, now a function
+    def retrieve_ids(
+        question: GoldenQuestion,
+    ) -> list[str]:  # NEW: was a lambda, now a function
         filters = filters_by_question_id.get(question.question_id)
         filing_ids = {filters["filing_id"]["$eq"]} if filters else None
         return [
             hit.chunk_id
-            for hit in sparse_search(question.query, bm25, top_k=config.final_top_k, filing_ids=filing_ids)
+            for hit in sparse_search(
+                question.query, bm25, top_k=config.final_top_k, filing_ids=filing_ids
+            )
         ]
 
-    return _evaluate(name="sparse", questions=questions, retrieve_ids=retrieve_ids, k=config.final_top_k)
+    return _evaluate(
+        name="sparse",
+        questions=questions,
+        retrieve_ids=retrieve_ids,
+        k=config.final_top_k,
+    )
 
 
 def run_hybrid_rrf_ablation(
@@ -177,12 +197,15 @@ def run_hybrid_rrf_ablation(
 
     def retrieve_ids(question: GoldenQuestion) -> list[str]:
         filters = filters_by_question_id.get(question.question_id)
-        filing_ids = {filters["filing_id"]["$eq"]} if filters else None   # NEW
+        filing_ids = {filters["filing_id"]["$eq"]} if filters else None  # NEW
         dense_hits = dense_search(
             question.query, embedder, pc, top_k=config.dense_top_k, filters=filters
         )
         sparse_hits = sparse_search(
-            question.query, bm25, top_k=config.sparse_top_k, filing_ids=filing_ids   # CHANGED: added filing_ids
+            question.query,
+            bm25,
+            top_k=config.sparse_top_k,
+            filing_ids=filing_ids,  # CHANGED: added filing_ids
         )
         fused = rrf_fuse(dense_hits, sparse_hits, k=config.rrf_k)
         return [hit.chunk_id for hit in fused[: config.final_top_k]]
@@ -209,14 +232,19 @@ def run_parent_expansion_ablation(
 
     def retrieve_ids(question: GoldenQuestion) -> list[str]:
         filters = filters_by_question_id.get(question.question_id)
-        filing_ids = {filters["filing_id"]["$eq"]} if filters else None   # NEW
+        filing_ids = {filters["filing_id"]["$eq"]} if filters else None  # NEW
         dense_hits = dense_search(
             question.query, embedder, pc, top_k=config.dense_top_k, filters=filters
         )
         sparse_hits = sparse_search(
-            question.query, bm25, top_k=config.sparse_top_k, filing_ids=filing_ids   # CHANGED
+            question.query,
+            bm25,
+            top_k=config.sparse_top_k,
+            filing_ids=filing_ids,  # CHANGED
         )
-        fused = rrf_fuse(dense_hits, sparse_hits, k=config.rrf_k)[: config.fusion_candidate_n]
+        fused = rrf_fuse(dense_hits, sparse_hits, k=config.rrf_k)[
+            : config.fusion_candidate_n
+        ]
 
         records = pg.get_chunks_by_ids([hit.chunk_id for hit in fused])
         parent_ids = {r.parent_chunk_id for r in records.values() if r.parent_chunk_id}
@@ -247,14 +275,19 @@ def run_full_ablation(
 
     def retrieve_ids(question: GoldenQuestion) -> list[str]:
         filters = filters_by_question_id.get(question.question_id)
-        filing_ids = {filters["filing_id"]["$eq"]} if filters else None   # NEW
+        filing_ids = {filters["filing_id"]["$eq"]} if filters else None  # NEW
         dense_hits = dense_search(
             question.query, embedder, pc, top_k=config.dense_top_k, filters=filters
         )
         sparse_hits = sparse_search(
-            question.query, bm25, top_k=config.sparse_top_k, filing_ids=filing_ids   # CHANGED
+            question.query,
+            bm25,
+            top_k=config.sparse_top_k,
+            filing_ids=filing_ids,  # CHANGED
         )
-        fused = rrf_fuse(dense_hits, sparse_hits, k=config.rrf_k)[: config.fusion_candidate_n]
+        fused = rrf_fuse(dense_hits, sparse_hits, k=config.rrf_k)[
+            : config.fusion_candidate_n
+        ]
 
         # child_records = pg.get_chunks_by_ids([hit.chunk_id for hit in fused])
         # parent_ids = {
@@ -264,7 +297,7 @@ def run_full_ablation(
         #     and child_records[hit.chunk_id].parent_chunk_id
         # }
         # parent_records = pg.get_chunks_by_ids(list(parent_ids)) if parent_ids else {}
-        
+
         child_records = pg.get_chunks_by_ids([hit.chunk_id for hit in fused])
 
         candidates: list[RerankCandidate] = []
@@ -289,3 +322,30 @@ def run_full_ablation(
         retrieve_ids=retrieve_ids,
         k=config.final_top_k,
     )
+
+
+def run_production_ablation(questions, embedder, pg, pc, bm25, reranker, config):
+    def retrieve_ids(q):
+        qt = "numeric" if q.category.startswith("numeric") else "general"
+        k = config.final_top_k_by_query_type.get(qt, config.final_top_k)
+        cfg = dataclasses.replace(config, final_top_k=k)
+        per_year = []
+        for y in q.fiscal_years or [None]:
+            f = {"cik": q.cik, "fiscal_year": y} if y else {"cik": q.cik}
+            hits = retrieve(
+                q.query,
+                embedder,
+                pg,
+                pc,
+                bm25,
+                reranker,
+                cfg,
+                filters=f,
+                concept=getattr(q, "concept", None),
+                query_type=qt,
+            )
+            per_year.append([h.chunk_id for h in hits])
+        # interleave years so top-k sees every year
+        return [c for grp in zip_longest(*per_year) for c in grp if c]
+
+    return _evaluate("production", questions, retrieve_ids, config.final_top_k)

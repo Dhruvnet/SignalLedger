@@ -32,8 +32,9 @@ import re as _re
 
 logger = logging.getLogger(__name__)
 
-MAX_SYNTHESIS_CHUNKS = 12  # tune against real avg parent-chunk size
-MAX_CHUNK_CHARS = 3000  # ~750 tokens/chunk ballpark, truncate outliers
+MAX_SYNTHESIS_CHUNKS = 6
+MAX_CHUNK_CHARS = 2600
+MAX_EVIDENCE_CHARS = 14000  # ~3-4k tokens, leaves room for system prompt + answer
 
 # v1 wording kept intentionally: status=VERIFIED explanation steers the LLM
 # to prefer filing-text-confirmed values and flag unconfirmed ones inline,
@@ -115,14 +116,20 @@ _CLAIM_RE = re.compile(
 def _format_synthesis_prompt(
     query: str, chunks: list[dict], numeric_verifications: list[dict] | None = None
 ) -> str:
+    # capped, used = [], 0
+    # for c in chunks[:MAX_SYNTHESIS_CHUNKS]:
+    #     t = c["text"][:MAX_CHUNK_CHARS]
+    #     room = MAX_EVIDENCE_CHARS - used
+    #     if room < 500:
+    #         break
+    #     t = t[:room]
+    #     capped.append({**c, "text": t})
+    #     used += len(t)
     capped = [
-        (
-            {**c, "text": c["text"][:MAX_CHUNK_CHARS] + " [...truncated]"}
-            if len(c["text"]) > MAX_CHUNK_CHARS
-            else c
-        )
+        {**c, "text": (c.get("focus_text") or c["text"])[:MAX_CHUNK_CHARS]}
         for c in chunks[:MAX_SYNTHESIS_CHUNKS]
     ]
+
     prompt = f"QUESTION:\n{query}\n\nEVIDENCE:\n{wrap_chunks(capped)}"
 
     if numeric_verifications:
@@ -348,13 +355,11 @@ def synthesis_node(
             state["query"], chunks, state.get("numeric_verifications")
         )
         raw_answer = call_llm(SYNTHESIS_SYSTEM_PROMPT, user_prompt)
-        
+
         # Remove duplicate consecutive citation tags the LLM sometimes emits
         # e.g. "[chunk_id: X] [chunk_id: X]" → "[chunk_id: X]"
         raw_answer = _re.sub(
-            r'(\[(?:chunk_id:\s*)?[\w:]+\])(\s*\1)+',
-            r'\1',
-            raw_answer
+            r"(\[(?:chunk_id:\s*)?[\w:]+\])(\s*\1)+", r"\1", raw_answer
         )
 
         state["_debug_raw_llm_output"] = raw_answer  # type: ignore[typeddict-item]
@@ -393,9 +398,11 @@ def synthesis_node(
         # reaches the user -- prose_claims keeps the prefixed form (needed
         # by answer_verifier_node to route around re-entailment), citations
         # shown externally should just be the real chunk_id.
-        state["citations"] = list(dict.fromkeys(  # type: ignore[typeddict-item]
-            c.cited_chunk_id.removeprefix("numeric_verified:") for c in claims
-        ))
+        state["citations"] = list(
+            dict.fromkeys(  # type: ignore[typeddict-item]
+                c.cited_chunk_id.removeprefix("numeric_verified:") for c in claims
+            )
+        )
         state["prose_claims"] = claims  # type: ignore[typeddict-item]
 
         if not claims and raw_answer.strip():

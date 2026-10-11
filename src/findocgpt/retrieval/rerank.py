@@ -111,6 +111,7 @@ class RerankedHit:
     parent_text: str
     rerank_score: float
     parent_chunk_id: str | None = None
+    child_text: str | None = None
 
 
 def _score_text(c: RerankCandidate) -> str:
@@ -145,7 +146,12 @@ class CrossEncoderReranker:
         scores = self._model.predict(pairs)
         scored = [
             RerankedHit(
-                c.chunk_id, c.filing_id, c.parent_text, float(s), c.parent_chunk_id
+                c.chunk_id,
+                c.filing_id,
+                c.parent_text,
+                float(s),
+                c.parent_chunk_id,
+                c.child_text,
             )
             for c, s in zip(candidates, scores)
         ]
@@ -176,6 +182,7 @@ class FakeReranker:
                     c.parent_text,
                     overlap + tiebreak,
                     c.parent_chunk_id,
+                    c.child_text,
                 )
             )
         scored.sort(key=lambda h: h.rerank_score, reverse=True)

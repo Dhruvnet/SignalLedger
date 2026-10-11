@@ -158,6 +158,6 @@ def main(golden_qa_path: str, out_path: str) -> int:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--golden-qa", default="data/eval_sets/golden_qa.remapped.jsonl")
-    parser.add_argument("--out", default="docs/eval_methodology_report.md")
+    parser.add_argument("--out", default="docs/v1_eval_methodology_report.md")
     args = parser.parse_args()
     sys.exit(main(args.golden_qa, args.out))

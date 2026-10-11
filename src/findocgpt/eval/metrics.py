@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Sequence
-
+from findocgpt.eval.gold_matching import parent_key
 
 NUMERIC_VERIFIER_LABELS = (
     "VERIFIED",
@@ -250,4 +250,35 @@ def abstention_accuracy(e2e_results: list[dict]) -> AbstentionReport:
         correctly_abstained=correct,
         incorrectly_answered=len(unanswerable) - correct,
         abstention_accuracy=correct / len(unanswerable) if unanswerable else 0.0,
+    )
+    
+from findocgpt.eval.gold_matching import parent_key
+
+
+def hit_rank(retrieved: list[str], gold: list[str]):
+    """1-based rank of first retrieved chunk sharing a parent with any gold chunk."""
+    gk = {parent_key(g) for g in gold} - {None}
+    for r, c in enumerate(retrieved, 1):
+        if parent_key(c) in gk:
+            return r
+    return None
+
+
+def retrieval_scores(retrieved, gold, ks=(1, 3, 5, 10)):
+    r = hit_rank(retrieved, gold)
+    out = {f"hit@{k}": float(r is not None and r <= k) for k in ks}
+    out["mrr"] = 1 / r if r else 0.0
+    return out
+
+
+def retrieval_metrics_parent(retrieved, gold, k=5):
+    top = list(retrieved[:k])
+    gk = {parent_key(g) for g in gold} - {None}
+    tk = [parent_key(c) for c in top]
+    uniq = {t for t in tk if t}
+    rr = next((1 / r for r, c in enumerate(retrieved, 1) if parent_key(c) in gk), 0.0)
+    return RetrievalMetricReport(
+        precision_at_5=len(uniq & gk) / len(uniq) if uniq else 0.0,
+        recall_at_5=len(uniq & gk) / len(gk) if gk else 0.0,
+        mrr=rr,
     )

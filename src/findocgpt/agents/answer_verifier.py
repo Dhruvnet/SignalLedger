@@ -468,7 +468,7 @@ def answer_verifier_node(
             return state
 
         checker = entailment_checker or LLMJudgeEntailmentChecker(call_llm=call_llm)
-        chunk_text_by_id = {c["chunk_id"]: c["text"] for c in chunks}
+        chunk_text_by_id = {c["chunk_id"]: (c.get("focus_text") or c["text"]) for c in chunks}
         parent_by_id = {c["chunk_id"]: c.get("parent_chunk_id") for c in chunks}
 
         # Run relevance check and citation batch concurrently — they are
@@ -527,6 +527,7 @@ def answer_verifier_node(
                 "cited_chunk_id": r.cited_chunk_id,
                 "label": r.label.value,
                 "passed": r.passed,
+                "rationale": r.rationale,
                 "evidence_quote": r.evidence_quote,
                 "parent_chunk_id": parent_by_id.get(r.cited_chunk_id),
             }

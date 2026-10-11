@@ -23,7 +23,7 @@ from __future__ import annotations
 from typing import Optional
 
 from rank_bm25 import BM25Okapi
-
+import numpy as np
 from findocgpt.retrieval.dense import RetrievalHit
 from findocgpt.storage.bm25_store import BM25Store
 from findocgpt.storage.postgres_store import PostgresStore
@@ -67,13 +67,14 @@ def concept_search(
     keywords = kw_map.get(concept, [])
     if not keywords or not filing_ids:
         return []
-    
+
     import os
     import psycopg
     from psycopg import sql
     from dotenv import load_dotenv
+
     load_dotenv()
-    
+
     # Use sql.SQL with sql.Literal to avoid % interpretation
     conditions = []
     for kw in keywords:
@@ -81,9 +82,9 @@ def concept_search(
         conditions.append(
             sql.SQL("LOWER(c.content) LIKE LOWER({})").format(sql.Literal(pattern))
         )
-    
+
     conditions_clause = sql.SQL(" OR ").join(conditions)
-    
+
     if preferred_sections:
         order_clause = sql.SQL(
             "ORDER BY CASE WHEN c.item_key = ANY({preferred}) THEN 0 ELSE 1 END, c.chunk_id LIMIT 5"
@@ -106,61 +107,54 @@ def concept_search(
 
     with psycopg.connect(os.environ["POSTGRES_DSN"], connect_timeout=5) as conn:
         rows = conn.execute(query).fetchall()
-    
-    return [RetrievalHit(chunk_id=r[0], filing_id=r[1], score=10.0, source="concept") for r in rows]
+
+    return [
+        RetrievalHit(chunk_id=r[0], filing_id=r[1], score=10.0, source="concept")
+        for r in rows
+    ]
+
+
 class BM25Index:
-    def __init__(self, bm25: BM25Okapi, chunk_ids: list[str], filing_ids: list[int]):
+    def __init__(self, bm25, chunk_ids, filing_ids):
         self._bm25 = bm25
         self._chunk_ids = chunk_ids
         self._filing_ids = filing_ids
+        self._fid = np.asarray(filing_ids)
 
-    def search(
-        self,
-        query: str,
-        top_k: int,
-        filing_ids: Optional[set[int]] = None,
-    ) -> list[RetrievalHit]:
+    def search(self, query, top_k, filing_ids=None):
         if self._bm25 is None:
             return []
-        scores = self._bm25.get_scores(_tokenize(query))
-        ranked = sorted(range(len(scores)), key=lambda i: scores[i], reverse=True)
-
-        hits: list[RetrievalHit] = []
-        for i in ranked:
-            if scores[i] <= 0:
-                # scores are sorted descending -- once we hit a non-positive
-                # score nothing further in `ranked` can qualify either
-                break
-            if filing_ids is not None and self._filing_ids[i] not in filing_ids:
-                continue
-            hits.append(
-                RetrievalHit(self._chunk_ids[i], self._filing_ids[i], float(scores[i]), "sparse")
+        scores = np.asarray(self._bm25.get_scores(_tokenize(query)))
+        if filing_ids is not None:
+            scores = np.where(np.isin(self._fid, list(filing_ids)), scores, 0.0)
+        top = np.argsort(-scores)[:top_k]
+        return [
+            RetrievalHit(
+                self._chunk_ids[i], self._filing_ids[i], float(scores[i]), "sparse"
             )
-            if len(hits) >= top_k:
-                break
-        return hits
+            for i in top
+            if scores[i] > 0
+        ]
 
 
-_cached_index: Optional[BM25Index] = None
-_cached_row_count: int = -1
+_cached_index = None
 
 
-def build_bm25_index(bm25: BM25Store, force_rebuild: bool = False) -> BM25Index:
-    global _cached_index, _cached_row_count
-    rows = bm25.get_all_chunks()
-    if not force_rebuild and _cached_index is not None and _cached_row_count == len(rows):
+def build_bm25_index(bm25, force_rebuild=False):
+    global _cached_index
+    if _cached_index is not None and not force_rebuild:
         return _cached_index
-
-    corpus = [row.tokens for row in rows]
-    chunk_ids = [row.chunk_id for row in rows]
-    filing_ids = [row.filing_id for row in rows]
-
-    if not corpus:
-        _cached_index = BM25Index(None, [], [])
-    else:
-        _cached_index = BM25Index(BM25Okapi(corpus), chunk_ids, filing_ids)
-    _cached_row_count = len(rows)
+    rows = bm25.get_all_chunks()
+    corpus = [r.tokens for r in rows]
+    _cached_index = (
+        BM25Index(
+            BM25Okapi(corpus), [r.chunk_id for r in rows], [r.filing_id for r in rows]
+        )
+        if corpus
+        else BM25Index(None, [], [])
+    )
     return _cached_index
+
 
 def sparse_search(
     query: str,
