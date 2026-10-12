@@ -84,7 +84,7 @@ MIN_SECTION_CHARS = (
 MAX_HEADER_LINE_CHARS = (
     160  # real headers are short; longer lines are prose, not headings
 )
-MAX_HEADER_TITLE_WORDS = 12  # "Item 7A. Quantitative and Qualitative Disclosures About Market Risk" ~ 9 words
+MAX_HEADER_TITLE_WORDS = 20  # "Item 7A. Quantitative and Qualitative Disclosures About Market Risk" ~ 9 words
 
 # Block-level tags that represent real visual line breaks in a rendered
 # filing. Only these get an explicit \n inserted before/after them.
@@ -268,6 +268,8 @@ def _looks_like_real_header(raw_line: str, title: str) -> bool:
         return False
     if not title:
         return False
+    if title[0].isalpha() and title[0].islower():
+        return False  # prose like "Item 1C of this report..." has no title-case heading
     if len(title.split()) > MAX_HEADER_TITLE_WORDS:
         return False
     return True
@@ -295,17 +297,34 @@ def _find_item_matches(lines: list[str]) -> list[ItemMatch]:
     return matches
 
 
-def _resolve_final_matches(matches: list[ItemMatch]) -> list[ItemMatch]:
-    """Collapse duplicates per item key: prefer a non-TOC-shaped match; if none
-    exists, take the last occurrence — the real heading always follows the TOC."""
-    by_key: dict[str, list[ItemMatch]] = {}
-    for m in matches:
-        by_key.setdefault(m.item_key, []).append(m)
+def _resolve_final_matches(
+    matches: list[ItemMatch], lines: list[str]
+) -> list[ItemMatch]:
+    """Per item key, pick the first non-TOC occurrence whose body is
+    substantial. TOC entries have near-empty bodies (next entry follows
+    immediately); running page headers repeat INSIDE the body, so the first
+    substantial occurrence is the real heading. If none qualifies (a
+    legitimately short section like 'None.'), fall back to the last
+    non-TOC occurrence."""
+    ordered = sorted(matches, key=lambda m: m.line_no)
+
+    def body_chars(i: int) -> int:
+        key = ordered[i].item_key
+        j = i + 1
+        while j < len(ordered) and ordered[j].item_key == key:
+            j += 1
+        end = ordered[j].line_no if j < len(ordered) else len(lines)
+        return sum(len(t) for t in lines[ordered[i].line_no + 1 : end])
+
+    by_key: dict[str, list[int]] = {}
+    for i, m in enumerate(ordered):
+        by_key.setdefault(m.item_key, []).append(i)
 
     resolved = []
-    for group in by_key.values():
-        heading_shaped = [g for g in group if not g.is_toc_like]
-        resolved.append(heading_shaped[-1] if heading_shaped else group[-1])
+    for idxs in by_key.values():
+        pool = [i for i in idxs if not ordered[i].is_toc_like] or idxs
+        substantial = [i for i in pool if body_chars(i) >= MIN_SECTION_CHARS]
+        resolved.append(ordered[substantial[0] if substantial else pool[-1]])
 
     resolved.sort(key=lambda m: m.line_no)
     return resolved
@@ -364,7 +383,7 @@ def parse_filing_sections(html: str, cik: str, accession_number: str) -> ParsedF
             fallback_used=True,
         )
 
-    resolved = _resolve_final_matches(raw_matches)
+    resolved = _resolve_final_matches(raw_matches, lines)
     sections = _build_sections(lines, resolved)
 
     return ParsedFiling(

@@ -30,6 +30,7 @@ from findocgpt.verification.citation_checker import EntailmentChecker
 from concurrent.futures import ThreadPoolExecutor
 import dataclasses
 from findocgpt.tracing.trace_logger import dump_trace
+from findocgpt.verification.answer_relevance import check_answer_relevance
 
 logger = logging.getLogger(__name__)
 
@@ -154,33 +155,58 @@ def make_retrieval_node(
                 query_type=state.get("query_type"),
                 section_hint=state.get("section_hint"),
             )
-            # general queries: bare year in query text is often the EVENT year,
-            # not the FILING year (e.g. "2018 strike price adjustment" disclosed
-            # in a later 10-K's litigation section). If the year-scoped filter
-            # starved retrieval, retry once across every ingested year for this
-            # cik before giving up -- cik-only, no year filter.
-            if not hits and query_type == "general":
-                hits = retrieve(
-                    query=sub_q,
-                    embedder=embedder,
-                    pg=pg,
-                    pc=pc,
-                    bm25=bm25,
-                    reranker=reranker,
-                    config=task_config,
-                    filters={"cik": cik},
-                    concept=state.get("concept"),
-                    query_type=state.get("query_type"),
-                    section_hint=state.get("section_hint"),
-                )
-                if hits:
-                    log_trace(
-                        state,
-                        "retrieval",
-                        "retrieval",
-                        sub_q,
-                        f"FY{year} filter starved this query -- broadened to all ingested years for cik={cik}",
+            # general queries: the section hint is a guess, so also search the
+            # whole filing and merge. If the year-scoped search still finds
+            # nothing, retry across every ingested year for this cik (a bare
+            # year in the query is often the event year, not the filing year).
+            if query_type == "general":
+                # section_hint is a guess, not a fact: also search the whole
+                # filing for this year and let the reranker pick the best chunks.
+                if section_hint:
+                    broad = retrieve(
+                        query=sub_q,
+                        embedder=embedder,
+                        pg=pg,
+                        pc=pc,
+                        bm25=bm25,
+                        reranker=reranker,
+                        config=task_config,
+                        filters={"cik": cik, "fiscal_year": year},
+                        concept=state.get("concept"),
+                        query_type=state.get("query_type"),
+                        section_hint=None,
                     )
+                    merged = {h.chunk_id: h for h in hits}
+                    for h in broad:
+                        old = merged.get(h.chunk_id)
+                        if old is None or h.rerank_score > old.rerank_score:
+                            merged[h.chunk_id] = h
+                    hits = sorted(
+                        merged.values(), key=lambda h: h.rerank_score, reverse=True
+                    )[:effective_top_k]
+
+                if not hits:
+                    hits = retrieve(
+                        query=sub_q,
+                        embedder=embedder,
+                        pg=pg,
+                        pc=pc,
+                        bm25=bm25,
+                        reranker=reranker,
+                        config=task_config,
+                        filters={"cik": cik},
+                        concept=state.get("concept"),
+                        query_type=state.get("query_type"),
+                        section_hint=state.get("section_hint"),
+                    )
+                    if hits:
+                        log_trace(
+                            state,
+                            "retrieval",
+                            "retrieval",
+                            sub_q,
+                            f"FY{year} filter starved this query -- broadened to all ingested years for cik={cik}",
+                        )
             return year, hits
 
         all_chunks = []

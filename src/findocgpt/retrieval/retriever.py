@@ -145,7 +145,6 @@ def retrieve(
     # Deterministic concept lookup for numeric queries
     concept_hits: list = []
     if query_type == "numeric" and concept and allowed_filing_ids:
-        section_hint = filters.get("item_key", {}).get("$in") if filters else None
         concept_hits = concept_search(
             concept,
             pg,

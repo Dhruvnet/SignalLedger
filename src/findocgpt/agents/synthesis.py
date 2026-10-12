@@ -59,7 +59,8 @@ EVIDENCE
 
 ANSWER ALIGNMENT
 - Answer the question actually asked. Do not substitute a related fact for the
-  requested fact just because it appears in the evidence.
+  requested fact unless you state plainly that it differs in scope from what
+  was asked.
 - State only what the evidence supports. Do not infer causation, payment,
   funding, financing, ownership, control, or responsibility from an obligation,
   requirement, lease, agreement, or expense. Report such facts as what the
@@ -72,9 +73,14 @@ ANSWER ALIGNMENT
   reporting period. Calculate only when the question requires it.
 - If evidence conflicts, prefer the more specific chunk, keep reporting periods
   distinct, and do not resolve conflicts with outside knowledge.
-- If the evidence does not support an answer to the question, say exactly:
-  "Not found in the provided filings." Do not guess, extrapolate, or answer
-  partially from unrelated evidence.
+- Say exactly "Not found in the provided filings." only when the evidence has
+  nothing relevant to the topic asked. If the evidence covers the topic but at
+  a different period, granularity, or scope than the question requested, answer
+  from what the evidence does cover, and state its actual basis inside the
+  first cited sentence. Never refuse solely because the scope differs. Do not
+  guess or extrapolate beyond the evidence.
+- A figure belongs to the entity and scope it is reported for. Never attribute
+  a figure reported for one sub-entity or segment to the whole, or the reverse.
 
 CITATIONS
 - Use plain ASCII square brackets [ ] only. Never use 【 】 or other brackets.
@@ -86,8 +92,17 @@ CITATIONS
   The chunk must support the claim itself, not merely a related topic, entity,
   or number. When a figure comes from a narrative paragraph, cite that chunk,
   not a financial statement table in a different chunk.
-- If one sentence needs several chunks, split it so each sentence has the
-  citation that supports it.
+- One fact per sentence. A sentence with several figures is allowed only if a
+  single chunk supports all of them; otherwise split it. Each sentence gets
+  exactly one citation.
+- Every sentence must end with a citation. Do not write a concluding or
+  summarizing sentence unless it is itself supported by and cites a chunk.
+  If a sentence makes a judgment ("strong", "robust", "improved"), it must
+  restate the cited figures that justify it.
+- Every figure in a sentence must appear in the chunk that sentence cites.
+  If a figure comes from a different chunk, give it its own sentence with
+  that chunk's citation, or leave it out. Do not compute new figures that
+  are not stated in the evidence.
 
 OUTPUT
 - Be concise. Return only the final answer. No preamble, methodology, markdown
@@ -377,12 +392,15 @@ def synthesis_node(
         # Dedupe claims by cited_chunk_id — LLM sometimes cites the same
         # chunk twice in different bracket styles (CJK + ASCII). Keep first
         # occurrence only; the citation check on a duplicate adds no signal.
-        seen_cids: set[str] = set()
+        seen_keys: set[tuple[str, str]] = set()
         deduped_claims: list = []
         for c in claims:
-            base_cid = c.cited_chunk_id.removeprefix("numeric_verified:")
-            if base_cid not in seen_cids:
-                seen_cids.add(base_cid)
+            key = (
+                c.cited_chunk_id.removeprefix("numeric_verified:"),
+                " ".join(c.claim_text.lower().split()),
+            )
+            if key not in seen_keys:
+                seen_keys.add(key)
                 deduped_claims.append(c)
         claims = deduped_claims
 

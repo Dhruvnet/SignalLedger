@@ -278,16 +278,16 @@
 
 #     return _node
 #
-# 
-# 
-# 
-# 
-# 
+#
+#
+#
+#
+#
 # #
-# 
-# 
-# 
-# 
+#
+#
+#
+#
 """Answer Verifier node — ADDITION.md §3.2. Wires the citation-accuracy
 guardrail into the live pipeline (previously eval-only per Progress.md).
 
@@ -324,7 +324,7 @@ computing and applying xbrl marking BEFORE that early return, not after.
 """
 
 from __future__ import annotations
-
+import re
 from concurrent.futures import ThreadPoolExecutor
 from typing import Callable
 
@@ -368,11 +368,13 @@ def _apply_xbrl_markers(
         if c.cited_chunk_id.startswith("numeric_verified:"):
             search_ref = c.cited_chunk_id.removeprefix("numeric_verified:")
         else:
-            search_ref = c.cited_chunk_id[len("xbrl:"):].strip()
+            search_ref = c.cited_chunk_id[len("xbrl:") :].strip()
         marker = f" [unverified: {entry['label']}]"
         idx = answer.find(search_ref)
         if idx != -1:
-            closers = [x for x in (answer.find("]", idx), answer.find("】", idx)) if x != -1]
+            closers = [
+                x for x in (answer.find("]", idx), answer.find("】", idx)) if x != -1
+            ]
             insert_at = min(closers) + 1 if closers else idx + len(search_ref)
             answer = answer[:insert_at] + marker + answer[insert_at:]
         else:
@@ -444,9 +446,11 @@ def answer_verifier_node(
         answer = _apply_xbrl_markers(answer, xbrl_claims, xbrl_verification_entries)
         state["answer"] = answer  # type: ignore[typeddict-item]
 
-        if xbrl_verification_entries and not any(e["passed"] for e in xbrl_verification_entries) and not [
-            c for c in claims
-        ]:
+        if (
+            xbrl_verification_entries
+            and not any(e["passed"] for e in xbrl_verification_entries)
+            and not [c for c in claims]
+        ):
             state["partial_result"] = True
             state["partial_result_reason"] = (
                 "answer rests only on unverified single-source XBRL data "
@@ -468,7 +472,9 @@ def answer_verifier_node(
             return state
 
         checker = entailment_checker or LLMJudgeEntailmentChecker(call_llm=call_llm)
-        chunk_text_by_id = {c["chunk_id"]: (c.get("focus_text") or c["text"]) for c in chunks}
+        chunk_text_by_id = {
+            c["chunk_id"]: (c.get("focus_text") or c["text"]) for c in chunks
+        }
         parent_by_id = {c["chunk_id"]: c.get("parent_chunk_id") for c in chunks}
 
         # Run relevance check and citation batch concurrently — they are
@@ -476,8 +482,10 @@ def answer_verifier_node(
         # check claims vs chunks. Running them in parallel saves the full
         # relevance check time (~3-5s) on every non-drift query.
         with ThreadPoolExecutor(max_workers=2) as pool:
+            years = sorted({c["fiscal_year"] for c in chunks if c.get("fiscal_year")})
+            scope = f"SEC 10-K annual filings only; fiscal years in evidence: {years}"
             relevance_future = pool.submit(
-                check_answer_relevance, state["query"], answer, call_llm
+                check_answer_relevance, state["query"], answer, call_llm, scope
             )
             citations_future = pool.submit(
                 check_citations_batch,
@@ -485,7 +493,7 @@ def answer_verifier_node(
                 chunk_text_by_id.get,
                 checker,
             )
-            is_relevant, relevance_reason = relevance_future.result()
+            is_relevant, scope_mismatch = relevance_future.result()
             try:
                 results = citations_future.result()
             except CitationCheckerError as exc:
@@ -505,19 +513,20 @@ def answer_verifier_node(
         # Relevance gate: if the answer is off-topic, discard it regardless
         # of whether citations technically passed.
         if not is_relevant:
+            reason = scope_mismatch or "answer off-topic for the question"
             state["answer"] = (
                 f"Not found in the provided filings. "
-                f"(The retrieved evidence did not contain the requested information: {relevance_reason})"
+                f"(The retrieved evidence did not contain the requested information: {reason})"
             )
             state["partial_result"] = True
-            state["partial_result_reason"] = f"answer relevance check failed: {relevance_reason}"
+            state["partial_result_reason"] = f"answer relevance check failed: {reason}"
             state["verification_report"] = []
             log_trace(
                 state,
                 "answer_verifier",
                 "answer_verifier",
                 state["query"],
-                f"RELEVANCE FAILED: {relevance_reason}",
+                f"RELEVANCE FAILED: {reason}",
             )
             return state
 
@@ -536,28 +545,42 @@ def answer_verifier_node(
 
         # v1 policy: flag inline, don't regenerate (ADDITION.md §3.2)
         answer = state.get("answer") or ""
+        cursor = 0
         for claim, result in zip(claims, results):
+            cid = claim.cited_chunk_id
+            idx = answer.find(cid, cursor)
+            if idx == -1:
+                if not result.passed:
+                    answer += f" [unverified: {result.label.value}]"
+                continue
+            closers = [
+                x for x in (answer.find("]", idx), answer.find("】", idx)) if x != -1
+            ]
+            end = (min(closers) + 1) if closers else idx + len(cid)
             if not result.passed:
                 marker = f" [unverified: {result.label.value}]"
-                cid = claim.cited_chunk_id
-                idx = answer.find(cid)
-                if idx != -1:
-                    close = answer.find("]", idx)
-                    close_cjk = answer.find("】", idx)
-                    candidates = [c for c in (close, close_cjk) if c != -1]
-                    insert_at = min(candidates) + 1 if candidates else idx + len(cid)
-                    answer = answer[:insert_at] + marker + answer[insert_at:]
-                else:
-                    answer += marker
+                answer = answer[:end] + marker + answer[end:]
+                end += len(marker)
+            cursor = end
+
+        # flag sentences that carry no citation tag at all
+        body = answer.split("\n\n", 1)[-1] if answer.startswith("Note:") else answer
+        for sent in re.split(r"(?<=[.!?])\s+", body.strip()):
+            if sent and not re.search(r"\[(?:chunk_id|xbrl|unverified)|【", sent):
+                answer = answer.replace(sent, f"{sent} [unverified: uncited]", 1)
         state["answer"] = answer  # type: ignore[typeddict-item]
-        
+
         # If every claim failed verification, the answer is unreliable.
         if results and not any(r.passed for r in results):
             state["partial_result"] = True
-            state["partial_result_reason"] = (
-                "all claims failed citation verification"
+            state["partial_result_reason"] = "all claims failed citation verification"
+
+        if scope_mismatch:
+            state["answer"] = f"Note: {scope_mismatch}\n\n{state['answer']}"
+            log_trace(
+                state, "answer_verifier", "scope_note", state["query"], scope_mismatch
             )
-            
+
         log_trace(
             state,
             "answer_verifier",
@@ -569,14 +592,3 @@ def answer_verifier_node(
         return state
 
     return _node
-
-
-
-
-
-
-
-
-
-
-
