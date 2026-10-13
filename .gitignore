@@ -28,10 +28,7 @@ venv/
 
 data/traces/
 
+ 
+archive
 
-
-# removed at end 
 *.md
-*.txt
-
-*.log

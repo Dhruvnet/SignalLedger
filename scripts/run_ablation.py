@@ -18,6 +18,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 
 from dotenv import load_dotenv
@@ -38,7 +39,11 @@ from findocgpt.eval.golden_qa import (
     load_golden_qa,
     validate_gold_chunk_ids,
 )
-from findocgpt.eval.report_generator import generate_ablation_report
+from findocgpt.eval.report_generator import (
+    METRICS,
+    generate_ablation_report,
+    values,
+)
 from findocgpt.eval.significance import (
     bootstrap_confidence_interval,
     paired_permutation_test,
@@ -49,8 +54,7 @@ from findocgpt.retrieval.retriever import load_retrieval_config
 from findocgpt.storage.bm25_store import BM25Store
 from findocgpt.storage.pinecone_store import PineconeStore
 from findocgpt.storage.postgres_store import PostgresStore
-import json
-from findocgpt.eval.significance import paired_permutation_test
+from pathlib import Path
 
 
 def _known_chunk_ids(pg: PostgresStore) -> set[str]:
@@ -86,12 +90,16 @@ def _filters_by_question_id(pg: PostgresStore, questions) -> dict[str, dict]:
     return filters
 
 
-def main(golden_qa_path: str, out_path: str) -> int:
+def main(golden_qa_path: str, out_path: str, limit: int | None = None) -> int:
     try:
         questions = load_golden_qa(golden_qa_path)
     except (FileNotFoundError, GoldenQAError) as exc:
         print(f"Cannot run ablation: {exc}", file=sys.stderr)
         return 2
+
+    if limit is not None:
+        questions = questions[:limit]
+        print(f"Limited ablation to {len(questions)} questions.")
 
     # NEW — exclude questions whose gold chunks reference filings not in
     # the current corpus (JPM/KO/other-company FY2020 never re-ingested)
@@ -182,14 +190,12 @@ def main(golden_qa_path: str, out_path: str) -> int:
                 f"R@5={r.mean_recall_at_5:.3f}  MRR={r.mean_mrr:.3f}"
             )
 
-    precision_cis = {
-        r.name: bootstrap_confidence_interval(r.precision_at_5_values) for r in results
+    cis = {
+        r.name: {m: bootstrap_confidence_interval(values(r, m)) for m in METRICS}
+        for r in results
     }
 
     by = {r.name: r for r in results}
-
-    def vals(name: str, attr: str) -> list[float]:
-        return [getattr(e.metrics, attr) for e in by[name].evaluations]
 
     PAIRS = [
         ("naive_baseline", "dense_unfiltered"),
@@ -203,25 +209,26 @@ def main(golden_qa_path: str, out_path: str) -> int:
         ("sparse_oracle", "full_oracle"),
     ]
 
-    comparisons = {}
-    for a, b in PAIRS:
-        comparisons[(a, b)] = paired_permutation_test(
-            by[a].precision_at_5_values, by[b].precision_at_5_values
-        )
+    comparisons = {
+        m: {
+            (a, b): paired_permutation_test(values(by[a], m), values(by[b], m))
+            for a, b in PAIRS
+        }
+        for m in METRICS
+    }
 
-    print("\nPaired tests on the metrics that matter (MRR, Recall@5):")
-    for a, b in PAIRS:
-        for m in ("mrr", "recall_at_5"):
-            t = paired_permutation_test(vals(a, m), vals(b, m))
+    print("\nPaired tests (raw p, Holm applied in report):")
+    for m in METRICS:
+        for (a, b), t in comparisons[m].items():
             print(
-                f"  {a} -> {b} | {m:11s} d={t.mean_difference:+.4f} "
+                f"  {a} -> {b} | {m:4s} d={t.mean_difference:+.4f} "
                 f"p={t.p_value:.4f} CI=[{t.confidence_interval.lower:+.3f}, "
-                f"{t.confidence_interval.upper:+.3f}] sig={t.significant}"
+                f"{t.confidence_interval.upper:+.3f}]"
             )
 
-    import json
-
-    with open("data/eval_sets/ablation_per_question.json", "w") as f:
+    per_q_path = Path("data/eval_sets/ablation_per_question.json")
+    per_q_path.parent.mkdir(parents=True, exist_ok=True)
+    with per_q_path.open("w") as f:
         json.dump(
             {
                 r.name: [
@@ -239,18 +246,15 @@ def main(golden_qa_path: str, out_path: str) -> int:
             indent=1,
         )
 
-    report_path = generate_ablation_report(
-        results, precision_cis, comparisons, out_path
-    )
+    report_path = generate_ablation_report(results, cis, comparisons, out_path)
     print(f"\nReport written: {report_path}")
     return 0
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--golden-qa", default="data/eval_sets/golden_qa.v2.jsonl"
-    )
-    parser.add_argument("--out", default="docs/ablation_v3.md")
+    parser.add_argument("--golden-qa", default="data/eval_sets/golden_qa.v2.jsonl")
+    parser.add_argument("--out", default="docs/ablation_v3_delete_later.md")
+    parser.add_argument("--limit", type=int, default=None)
     args = parser.parse_args()
-    sys.exit(main(args.golden_qa, args.out))
+    sys.exit(main(args.golden_qa, args.out, args.limit))
