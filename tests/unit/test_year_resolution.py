@@ -1,134 +1,112 @@
 from __future__ import annotations
 
-from datetime import date
-
-import pytest
-
-from findocgpt.agents import year_resolution
 from findocgpt.agents.state import new_state
-from findocgpt.ingestion.fiscal_year_matcher import FilingMatch, NoMatchingFilingError
+from findocgpt.agents.year_resolution import make_year_resolution_node
 
 
-def _fake_filing(year: int, cik="0000320193", amendment=False) -> FilingMatch:
-    return FilingMatch(
-        cik=cik,
-        accession_number=f"acc-{year}",
-        form="10-K/A" if amendment else "10-K",
-        report_date=date(year, 9, 30),
-        filing_date=date(year + 1, 1, 15),
-        primary_document=f"doc-{year}.htm",
-        is_amendment=amendment,
-    )
+class FakePG:
+    """get_ingested_years returns DESCENDING (most recent first), matching
+    what year_resolution's [:2] and years[0] logic assumes."""
+
+    def __init__(self, years):
+        self._years = sorted(years, reverse=True)
+
+    def get_ingested_years(self, cik):
+        return list(self._years)
 
 
-def test_requested_years_confirmed_when_filing_exists(monkeypatch):
-    monkeypatch.setattr(year_resolution, "match_fiscal_year", lambda cik, y: _fake_filing(y))
-
-    state = new_state("compare risk factors 2022 vs 2023")
-    state["resolved_cik"] = "0000320193"
-    state["query_type"] = "drift"
-    state["resolved_years"] = [2022, 2023]
-
-    result = year_resolution.year_resolution_node(state)
-
-    assert result["resolved_years"] == [2022, 2023]
-    assert not result.get("partial_result")
-
-
-def test_requested_year_with_no_filing_is_dropped_not_crashed(monkeypatch):
-    def fake_match(cik, y):
-        if y == 1999:
-            raise NoMatchingFilingError(f"no 10-K for {y}")
-        return _fake_filing(y)
-
-    monkeypatch.setattr(year_resolution, "match_fiscal_year", fake_match)
-
+def _run(years_ingested, *, requested, kind="fiscal", qtype="general",
+         trigger=None, search_all=False):
     state = new_state("q")
-    state["resolved_cik"] = "0000320193"
-    state["query_type"] = "general"
-    state["resolved_years"] = [2023, 1999]
-
-    result = year_resolution.year_resolution_node(state)
-
-    assert result["resolved_years"] == [2023]
-    assert result.get("year_resolution_error")
-    assert not result.get("partial_result")  # 1 confirmed year is enough for non-drift
-
-
-def test_drift_query_no_years_defaults_to_most_recent_two(monkeypatch):
-    filings = [_fake_filing(2021), _fake_filing(2022), _fake_filing(2023)]
-    monkeypatch.setattr(year_resolution, "get_10k_filings", lambda cik: filings)
-
-    state = new_state("how did risk language change")
-    state["resolved_cik"] = "0000320193"
-    state["query_type"] = "drift"
-    state["resolved_years"] = []
-
-    result = year_resolution.year_resolution_node(state)
-
-    assert result["resolved_years"] == [2022, 2023]
-    assert not result.get("partial_result")
+    state["resolved_cik"] = "0001045810"
+    state["query_type"] = qtype
+    state["year_kind"] = kind
+    state["resolved_years"] = requested
+    state["search_all_years"] = search_all
+    if trigger is not None:
+        state["trigger_ingest_fn"] = trigger
+    return make_year_resolution_node(FakePG(years_ingested))(state)
 
 
-def test_drift_query_fewer_than_two_filings_sets_partial_result(monkeypatch):
-    monkeypatch.setattr(year_resolution, "get_10k_filings", lambda cik: [_fake_filing(2023)])
-
-    state = new_state("how did risk language change")
-    state["resolved_cik"] = "0000320193"
-    state["query_type"] = "drift"
-    state["resolved_years"] = []
-
-    result = year_resolution.year_resolution_node(state)
-
-    assert result["resolved_years"] == [2023]
-    assert result["partial_result"] is True
+def test_fiscal_year_confirmed_when_ingested():
+    r = _run([2022, 2023], requested=[2022])
+    assert r["resolved_years"] == [2022]
+    assert not r["partial_result"]
 
 
-def test_no_cik_is_noop_not_crash():
+def test_fiscal_does_not_widen():
+    """REGRESSION GUARD: fiscal must never pull FY+1 (comparative-year risk)."""
+    r = _run([2022, 2023], requested=[2022], kind="fiscal")
+    assert r["resolved_years"] == [2022]
+
+
+def test_calendar_widens_to_next_fy():
+    """The NVDA 'November 2022 Green500' bug."""
+    r = _run([2022, 2023], requested=[2022], kind="calendar")
+    assert r["resolved_years"] == [2022, 2023]
+
+
+def test_calendar_only_y_ingested_no_error():
+    r = _run([2022], requested=[2022], kind="calendar")
+    assert r["resolved_years"] == [2022]
+    assert not r.get("year_resolution_error")
+    assert not r["partial_result"]
+
+
+def test_calendar_none_ingested_triggers_ingest():
+    calls = []
+
+    def trig(cik, y):
+        calls.append((cik, y))
+        return {"status": "pending", "filing_id": None}
+
+    r = _run([], requested=[2022], kind="calendar", trigger=trig)
+    assert calls == [("0001045810", 2022)]
+    assert r["resolved_years"] == []
+    assert r["partial_result"] is True
+    assert 2022 in r["ingest_triggers"]
+
+
+def test_unfiled_year_sets_partial_even_for_non_drift():
+    """BUG B regression."""
+    r = _run([2023], requested=[2025], qtype="numeric")
+    assert r["resolved_years"] == []
+    assert r["partial_result"] is True
+    assert "2025" in r["partial_result_reason"]
+
+
+def test_drift_with_one_stated_year_sets_partial():
+    """BUG A regression."""
+    r = _run([2021, 2022, 2023], requested=[2023], qtype="drift")
+    assert r["resolved_years"] == [2023]
+    assert r["partial_result"] is True
+    assert "need" in r["partial_result_reason"].lower()
+
+
+def test_drift_no_years_defaults_to_most_recent_two():
+    r = _run([2021, 2022, 2023], requested=[], qtype="drift")
+    assert r["resolved_years"] == [2022, 2023]
+    assert not r["partial_result"]
+
+
+def test_drift_fewer_than_two_ingested_sets_partial():
+    r = _run([2023], requested=[], qtype="drift")
+    assert r["resolved_years"] == [2023]
+    assert r["partial_result"] is True
+
+
+def test_no_year_defaults_to_most_recent():
+    r = _run([2021, 2022, 2023], requested=[])
+    assert r["resolved_years"] == [2023]
+
+
+def test_no_year_search_all_years():
+    r = _run([2021, 2022, 2023], requested=[], search_all=True)
+    assert r["resolved_years"] == [2023, 2022, 2021]
+
+
+def test_no_cik_is_noop():
     state = new_state("q")
     state["resolved_cik"] = None
-
-    result = year_resolution.year_resolution_node(state)
-
-    assert result is state
-
-
-# --- new: regression tests for the two bugs found in audit ---
-
-def test_drift_with_exactly_one_stated_year_sets_partial_not_silent(monkeypatch):
-    """BUG A regression. Previously: resolved_years=[2023], no partial_result,
-    drift_agent got a 1-year diff with no warning anywhere."""
-    monkeypatch.setattr(year_resolution, "match_fiscal_year", lambda cik, y: _fake_filing(y))
-
-    state = new_state("how did risk language change since 2023")
-    state["resolved_cik"] = "0000320193"
-    state["query_type"] = "drift"
-    state["resolved_years"] = [2023]
-
-    result = year_resolution.year_resolution_node(state)
-
-    assert result["resolved_years"] == [2023]
-    assert result["partial_result"] is True
-    assert "need" in result["partial_result_reason"].lower()
-
-
-def test_unfiled_year_sets_partial_result_even_when_years_were_requested(monkeypatch):
-    """BUG B regression. FY2025-not-ingested case from ADDITION.md §3.4.
-    Previously: resolved_years=[], year_resolution_error set, but
-    partial_result silently stayed False/unset — pipeline continued as if
-    fine. Applies to non-drift queries too, not just drift."""
-    def fake_match(cik, y):
-        raise NoMatchingFilingError(f"FY{y} not yet ingested for {cik}")
-
-    monkeypatch.setattr(year_resolution, "match_fiscal_year", fake_match)
-
-    state = new_state("what was Apple's net income in fiscal 2025")
-    state["resolved_cik"] = "0000320193"
-    state["query_type"] = "numeric"
-    state["resolved_years"] = [2025]
-
-    result = year_resolution.year_resolution_node(state)
-
-    assert result["resolved_years"] == []
-    assert result["partial_result"] is True
-    assert "2025" in result["partial_result_reason"]
+    out = make_year_resolution_node(FakePG([2023]))(state)
+    assert out is state

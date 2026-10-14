@@ -207,6 +207,12 @@ def make_retrieval_node(
                             sub_q,
                             f"FY{year} filter starved this query -- broadened to all ingested years for cik={cik}",
                         )
+            logger.warning(
+                "[RETR-DEBUG] FY%s sub_q=%r -> %s",
+                year,
+                sub_q[:60],
+                [(h.chunk_id, round(h.rerank_score, 3)) for h in hits],
+            )
             return year, hits
 
         all_chunks = []
@@ -226,7 +232,13 @@ def make_retrieval_node(
             if c["chunk_id"] not in seen:
                 seen.add(c["chunk_id"])
                 deduped_chunks.append(c)
-
+        
+        if state.get("query_type") != "drift":
+            deduped_chunks.sort(key=lambda c: c["score"], reverse=True)
+            
+        logger.warning(
+            "[RETR-DEBUG] merged order=%s", [c["chunk_id"] for c in deduped_chunks]
+        )
         logger.debug(
             "retrieval query_type=%s final_chunks=%d chunk_ids=%s",
             state.get("query_type"),

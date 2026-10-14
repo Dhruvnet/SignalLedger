@@ -30,6 +30,12 @@ class FinDocState(TypedDict, total=False):
     concept: str | None
     section_hint: str | None
     search_all_years: bool
+    year_kind: Literal["fiscal", "calendar"]
+
+    # set/read by year_resolution; were previously untyped (type: ignore)
+    year_resolution_error: str | None
+    ingest_triggers: dict[int, dict[str, Any]]
+    trigger_ingest_fn: Any
 
     evidence_pack: dict[str, Any] | None
     numeric_verifications: list[dict[str, Any]]
@@ -64,6 +70,7 @@ def new_state(query: str) -> FinDocState:
         concept=None,
         section_hint=None,
         search_all_years=False,
+        year_kind="fiscal",
         evidence_pack=None,
         numeric_verifications=[],
         citation_checks=[],

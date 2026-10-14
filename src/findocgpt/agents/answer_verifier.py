@@ -338,6 +338,20 @@ from findocgpt.verification.citation_checker import (
 )
 from findocgpt.verification.xbrl_verdict import xbrl_claim_verdict
 
+_SENT_SPLIT_RE = re.compile(r"(?<=[.!?\]】])\s+(?![\[【])")
+_CITE_TAG_RE = re.compile(r"\[(?:chunk_id|xbrl|unverified)|【")
+
+
+def _flag_uncited(answer: str) -> str:
+    """Append [unverified: uncited] to sentences with no citation tag.
+    Split keeps a trailing '[chunk_id: ...]' glued to its sentence, even
+    when LLM puts it AFTER the period."""
+    body = answer.split("\n\n", 1)[-1] if answer.startswith("Note:") else answer
+    for sent in _SENT_SPLIT_RE.split(body.strip()):
+        if sent and not _CITE_TAG_RE.search(sent):
+            answer = answer.replace(sent, f"{sent} [unverified: uncited]", 1)
+    return answer
+
 
 def _verification_report_from_drift_report(report: dict) -> list[dict]:
     all_findings = report.get("findings_passed", []) + report.get(
@@ -483,7 +497,11 @@ def answer_verifier_node(
         # relevance check time (~3-5s) on every non-drift query.
         with ThreadPoolExecutor(max_workers=2) as pool:
             years = sorted({c["fiscal_year"] for c in chunks if c.get("fiscal_year")})
-            scope = f"SEC 10-K annual filings only; fiscal years in evidence: {years}"
+            scope = (
+                f"Evidence is drawn from SEC 10-K filings (fiscal years in evidence: {years}). "
+                "A claim is in scope when a filing states it, including "
+                "third-party rankings or events that the filing reports."
+            )
             relevance_future = pool.submit(
                 check_answer_relevance, state["query"], answer, call_llm, scope
             )
@@ -564,10 +582,7 @@ def answer_verifier_node(
             cursor = end
 
         # flag sentences that carry no citation tag at all
-        body = answer.split("\n\n", 1)[-1] if answer.startswith("Note:") else answer
-        for sent in re.split(r"(?<=[.!?])\s+", body.strip()):
-            if sent and not re.search(r"\[(?:chunk_id|xbrl|unverified)|【", sent):
-                answer = answer.replace(sent, f"{sent} [unverified: uncited]", 1)
+        answer = _flag_uncited(answer)
         state["answer"] = answer  # type: ignore[typeddict-item]
 
         # If every claim failed verification, the answer is unreliable.

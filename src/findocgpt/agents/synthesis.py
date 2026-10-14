@@ -142,7 +142,9 @@ def _format_synthesis_prompt(
     #     used += len(t)
     capped = [
         {**c, "text": (c.get("focus_text") or c["text"])[:MAX_CHUNK_CHARS]}
-        for c in chunks[:MAX_SYNTHESIS_CHUNKS]
+        for c in sorted(chunks, key=lambda c: c.get("score", 0), reverse=True)[
+            :MAX_SYNTHESIS_CHUNKS
+        ]
     ]
 
     prompt = f"QUESTION:\n{query}\n\nEVIDENCE:\n{wrap_chunks(capped)}"
