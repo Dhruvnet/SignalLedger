@@ -104,12 +104,24 @@ def make_retrieval_node(
             return state
 
         sub_queries = state.get("sub_queries") or [state["query"]]
-        tasks = [(year, sub_q) for year in years for sub_q in sub_queries]
+        if state.get("query_type") == "drift":
+            tasks = [(year, state["query"]) for year in years]
+        else:
+            tasks = [(year, sub_q) for year in years for sub_q in sub_queries]
 
         def _run(task):
             year, sub_q = task
             query_type = state.get("query_type")
             section_hint = state.get("section_hint")
+            hint = state.get("search_hint")
+            use_hint = query_type == "general" or (
+                query_type == "numeric" and not state.get("concept")
+            )
+            retr_q = (
+                f"{sub_q}. {hint}"
+                if (config.use_search_hint and hint and use_hint)
+                else sub_q
+            )
             if query_type == "drift":
                 filters = {
                     "cik": cik,
@@ -143,7 +155,8 @@ def make_retrieval_node(
             task_config = dataclasses.replace(config, final_top_k=effective_top_k)
 
             hits = retrieve(
-                query=sub_q,
+                query=retr_q,
+                rerank_query=sub_q,
                 embedder=embedder,
                 pg=pg,
                 pc=pc,
@@ -164,7 +177,8 @@ def make_retrieval_node(
                 # filing for this year and let the reranker pick the best chunks.
                 if section_hint:
                     broad = retrieve(
-                        query=sub_q,
+                        query=retr_q,
+                        rerank_query=sub_q,
                         embedder=embedder,
                         pg=pg,
                         pc=pc,
@@ -187,7 +201,8 @@ def make_retrieval_node(
 
                 if not hits:
                     hits = retrieve(
-                        query=sub_q,
+                        query=retr_q,
+                        rerank_query=sub_q,
                         embedder=embedder,
                         pg=pg,
                         pc=pc,
@@ -232,10 +247,18 @@ def make_retrieval_node(
             if c["chunk_id"] not in seen:
                 seen.add(c["chunk_id"])
                 deduped_chunks.append(c)
-        
-        if state.get("query_type") != "drift":
-            deduped_chunks.sort(key=lambda c: c["score"], reverse=True)
-            
+
+        if state.get("query_type") != "drift" and deduped_chunks:
+            by_year: dict = {}
+            for c in deduped_chunks:
+                by_year.setdefault(c["fiscal_year"], []).append(c)
+            for lst in by_year.values():
+                lst.sort(key=lambda c: c["score"], reverse=True)
+                for i, c in enumerate(lst):
+                    c["rank_in_year"] = i
+            # interleave: each year's best first, raw score only breaks ties
+            deduped_chunks.sort(key=lambda c: (c["rank_in_year"], -c["score"]))
+
         logger.warning(
             "[RETR-DEBUG] merged order=%s", [c["chunk_id"] for c in deduped_chunks]
         )

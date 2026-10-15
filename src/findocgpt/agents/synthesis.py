@@ -71,6 +71,9 @@ ANSWER ALIGNMENT
   actions, or projections into actual results.
 - Preserve figures exactly: currency, units, magnitude, sign, percentage, and
   reporting period. Calculate only when the question requires it.
+- Never add or change a unit (thousand, million, billion). Use the unit the
+  cited chunk states for that figure. If the cited chunk states no unit,
+  write the figure exactly as printed and append no unit.
 - If evidence conflicts, prefer the more specific chunk, keep reporting periods
   distinct, and do not resolve conflicts with outside knowledge.
 - Say exactly "Not found in the provided filings." only when the evidence has
@@ -103,6 +106,9 @@ CITATIONS
   If a figure comes from a different chunk, give it its own sentence with
   that chunk's citation, or leave it out. Do not compute new figures that
   are not stated in the evidence.
+- A sentence may contain ONLY facts stated in the single chunk it cites. Do
+  not add examples, names, or explanations taken from another chunk or from
+  memory. If two facts come from two chunks, write two sentences.
 
 OUTPUT
 - Be concise. Return only the final answer. No preamble, methodology, markdown
@@ -127,6 +133,34 @@ _CLAIM_RE = re.compile(
     r")\.?"
 )
 
+_CITE_TAG_RE = re.compile(
+    rf"\[(?:chunk_id:\s*)?(?:{_CHUNK_ID_SHAPE})\]|\[xbrl:\s*[^\]]+\]"
+)
+_SENT_SPLIT_RE = re.compile(r"(?<=[.!?\]])[ \t]+(?!\[)")
+
+
+def _propagate_trailing_citation(answer: str) -> str:
+    """LLM often cites once at the end of a block of sentences. Copy that
+    tag onto each preceding uncited sentence so every sentence becomes its
+    own claim and is entailment-checked on its own. Sentences after the
+    last tag stay uncited (verifier flags them)."""
+    out_lines = []
+    for line in answer.split("\n"):
+        out, pending = [], []
+        for piece in _SENT_SPLIT_RE.split(line.strip()):
+            if not piece:
+                continue
+            tags = _CITE_TAG_RE.findall(piece)
+            if tags:
+                out.extend(f"{p} {tags[-1]}" for p in pending)
+                pending = []
+                out.append(piece)
+            else:
+                pending.append(piece)
+        out.extend(pending)
+        out_lines.append(" ".join(out))
+    return "\n".join(out_lines)
+
 
 def _format_synthesis_prompt(
     query: str, chunks: list[dict], numeric_verifications: list[dict] | None = None
@@ -142,9 +176,9 @@ def _format_synthesis_prompt(
     #     used += len(t)
     capped = [
         {**c, "text": (c.get("focus_text") or c["text"])[:MAX_CHUNK_CHARS]}
-        for c in sorted(chunks, key=lambda c: c.get("score", 0), reverse=True)[
-            :MAX_SYNTHESIS_CHUNKS
-        ]
+        for c in sorted(
+            chunks, key=lambda c: (c.get("rank_in_year", 0), -c.get("score", 0))
+        )[:MAX_SYNTHESIS_CHUNKS]
     ]
 
     prompt = f"QUESTION:\n{query}\n\nEVIDENCE:\n{wrap_chunks(capped)}"
@@ -170,6 +204,11 @@ def _format_synthesis_prompt(
         if len(lines) > 1:
             prompt += "\n".join(lines)
 
+    prompt += (
+        "\n\nREMINDER: end EVERY sentence with its own citation "
+        "[chunk_id: <id>] or [xbrl: <concept> FY<year>]. "
+        "No sentence without a citation. One citation per sentence."
+    )
     return prompt
 
 
@@ -373,8 +412,19 @@ def synthesis_node(
         )
         raw_answer = call_llm(SYNTHESIS_SYSTEM_PROMPT, user_prompt)
 
-        # Remove duplicate consecutive citation tags the LLM sometimes emits
-        # e.g. "[chunk_id: X] [chunk_id: X]" → "[chunk_id: X]"
+        raw_answer = (
+            raw_answer.replace("\u2011", "-")
+            .replace("\u2010", "-")
+            .replace("\u202f", " ")
+            .replace("\u00a0", " ")
+        )
+        raw_answer = re.sub(r"【\s*(xbrl:[^】]+?)\s*】", r"[\1]", raw_answer)
+        raw_answer = re.sub(
+            r"【\s*(?:chunk_id:\s*)?([^】]+?)\s*】", r"[chunk_id: \1]", raw_answer
+        )
+        raw_answer = _propagate_trailing_citation(raw_answer)
+
+        # Remove duplicate consecutive citation tags ...
         raw_answer = _re.sub(
             r"(\[(?:chunk_id:\s*)?[\w:]+\])(\s*\1)+", r"\1", raw_answer
         )
@@ -401,10 +451,26 @@ def synthesis_node(
                 c.cited_chunk_id.removeprefix("numeric_verified:"),
                 " ".join(c.claim_text.lower().split()),
             )
-            if key not in seen_keys:
-                seen_keys.add(key)
-                deduped_claims.append(c)
-        claims = deduped_claims
+        # Several sentences citing the same chunk -> ONE claim, so the
+        # verifier makes one judge call per chunk, not one per sentence.
+        # xbrl claims stay separate (they never reach the entailment judge).
+        merged_claims: list = []
+        slot_by_chunk: dict[str, int] = {}
+        for c in claims:
+            if c.cited_chunk_id.startswith("xbrl:"):
+                merged_claims.append(c)
+            elif c.cited_chunk_id in slot_by_chunk:
+                i = slot_by_chunk[c.cited_chunk_id]
+                prev = merged_claims[i]
+                merged_claims[i] = ProseClaim(
+                    claim_id=prev.claim_id,
+                    claim_text=f"{prev.claim_text} {c.claim_text}",
+                    cited_chunk_id=prev.cited_chunk_id,
+                )
+            else:
+                slot_by_chunk[c.cited_chunk_id] = len(merged_claims)
+                merged_claims.append(c)
+        claims = merged_claims
 
         claims, raw_answer = _override_xbrl_citations_with_verified_chunks(
             claims, state.get("numeric_verifications"), raw_answer

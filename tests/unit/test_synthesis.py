@@ -164,3 +164,21 @@ def test_non_drift_path_leaves_xbrl_citation_when_verified_but_no_chunk_pointer(
 
     assert "[xbrl: net_income FY2023]" in result["answer"]
     assert result["prose_claims"][0].cited_chunk_id == "xbrl:net_income FY2023"
+    
+    
+    
+    
+
+def test_propagate_trailing_citation():
+    from findocgpt.agents.synthesis import _propagate_trailing_citation
+    cid = "33:8:child:0002:0001"
+    ans = f"First fact. Second fact. Third fact. [chunk_id: {cid}]"
+    out = _propagate_trailing_citation(ans)
+    assert out.count(f"[chunk_id: {cid}]") == 3
+    assert out.startswith(f"First fact. [chunk_id: {cid}]")
+
+def test_trailing_uncited_stays_uncited():
+    from findocgpt.agents.synthesis import _propagate_trailing_citation
+    ans = "Cited. [chunk_id: 33:8:child:0002:0001] Dangling summary."
+    out = _propagate_trailing_citation(ans)
+    assert out.endswith("Dangling summary.")

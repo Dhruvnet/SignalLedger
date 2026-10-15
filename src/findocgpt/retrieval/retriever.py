@@ -14,7 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
-
+import time
 import yaml
 import sys
 import logging
@@ -41,6 +41,7 @@ class RetrievalConfig:
     sparse_top_k: int = 20
     fusion_candidate_n: int = 20
     final_top_k: int = 5
+    use_search_hint: bool = True
     # default_factory, not None: supervisor.py calls
     # config.final_top_k_by_query_type.get(...) -- None crashed with
     # AttributeError whenever configs/retrieval.yaml was missing/unreadable
@@ -62,6 +63,7 @@ def load_retrieval_config(path: Path = _DEFAULT_CONFIG_PATH) -> RetrievalConfig:
         sparse_top_k=retrieval.get("sparse_top_k", 20),
         fusion_candidate_n=fusion.get("post_fusion_top_n", 20),
         final_top_k=rerank.get("final_top_k", 5),
+        use_search_hint=retrieval.get("use_search_hint", True),
         # or {} catches the case where the key exists but is explicitly null
         # in YAML -- raw.get("rerank_by_query_type", {}) would return None
         # in that case, crashing supervisor.py's .get() call downstream.
@@ -81,6 +83,7 @@ def retrieve(
     concept: Optional[str] = None,
     query_type: Optional[str] = None,
     section_hint: Optional[str] = None,
+    rerank_query: Optional[str] = None,
 ) -> list[RerankedHit]:
     config = config or RetrievalConfig()
 
@@ -110,7 +113,9 @@ def retrieve(
     # sparse_hits = sparse_search(
     #     query, bm25, top_k=config.sparse_top_k, filing_ids=allowed_filing_ids
     # )
+    t0 = time.perf_counter()
     with _TPool(max_workers=2) as _pool:
+
         _dense_f = _pool.submit(
             dense_search, query, embedder, pc, config.dense_top_k, filters
         )
@@ -119,6 +124,8 @@ def retrieve(
         )
         dense_hits = _dense_f.result()
         sparse_hits = _sparse_f.result()
+        log.warning("[T] dense+sparse %.2fs (d=%d s=%d)",
+                time.perf_counter() - t0, len(dense_hits), len(sparse_hits))
 
     # Add deterministic concept lookup for numeric queries
     # Add deterministic concept lookup for numeric queries
@@ -201,6 +208,7 @@ def retrieve(
     if not candidates:
         return []
 
+    t0 = time.perf_counter()
     child_records = pg.get_chunks_by_ids([c.chunk_id for c in candidates])
 
     if allowed_filing_ids is not None:
@@ -220,6 +228,7 @@ def retrieve(
         if c.chunk_id in child_records and child_records[c.chunk_id].parent_chunk_id
     }
     parent_records = pg.get_chunks_by_ids(list(parent_ids)) if parent_ids else {}
+    log.warning("[T] pg fetch %.2fs", time.perf_counter() - t0)
 
     rerank_candidates: list[RerankCandidate] = []
     for c in candidates:
@@ -241,8 +250,19 @@ def retrieve(
         return []
 
     # Rerank every child on its OWN text, THEN keep best child per parent.
+    t0 = time.perf_counter()
     ranked = reranker.rerank(query, rerank_candidates, top_k=len(rerank_candidates))
-    # ranked = reranker.rerank(query, rerank_candidates, top_k=min(len(rerank_candidates), 10))
+    log.warning(
+        "[T] rerank n=%d %.2fs", len(rerank_candidates), time.perf_counter() - t0
+    )
+    _tgt = "39:1:child:0002:0003"
+    log.warning(
+        "[DBG] dense_rank=%s sparse_rank=%s fused_rank=%s q=%r",
+        next((i for i, h in enumerate(dense_hits) if h.chunk_id == _tgt), None),
+        next((i for i, h in enumerate(sparse_hits) if h.chunk_id == _tgt), None),
+        next((i for i, h in enumerate(fused) if h.chunk_id == _tgt), None),
+        query[:90],
+    )
     final: list[RerankedHit] = []
     seen_parents: set[str] = set()
 

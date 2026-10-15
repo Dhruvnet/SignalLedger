@@ -231,7 +231,9 @@ Respond with ONLY a JSON object, no other text:
   "section_hint": null | "<item_key>",
   "years": [],
   "search_all_years": true | false,
+  "search_hint": null | "<keywords>",
   "sub_queries": ["<query1>", ...]
+
 }
 
 Rules for query_type:
@@ -255,13 +257,16 @@ Rules for concept (only when query_type is "numeric", otherwise null):
 - Do not map a verb or loosely related word to a concept. The query must be
   asking for that specific figure.
 
-Rules for section_hint (the 10-K Item most likely to contain the answer):
-- Set it ONLY when the question clearly belongs to exactly one Item:
-  "1" business description, "1A" risk factors, "1C" cybersecurity,
-  "2" properties, "7" MD&A and liquidity narrative, "8" financial statements and notes.
-- The same topic can appear in several Items (business overview, MD&A, and notes).
-  If the topic could plausibly be discussed in more than one Item, or you are
-  not sure, return null. A wrong hint blocks the correct answer; null never does.
+Rules for search_hint:
+- Only for "general" queries, or "numeric" queries whose concept is null. Otherwise null.
+- Questions are often phrased abstractly ("how does X work", "what drives Y")
+  while the filing answers them in concrete, technical language. Write 8 to 15
+  keywords or short phrases that a filing passage ANSWERING the question would
+  literally contain: the mechanism, the accounting or business terms, the
+  nouns and verbs a company would use to describe it.
+- Use only vocabulary implied by the question's own topic. Do not add numbers,
+  company names, years, or claims about what the answer is.
+- If the question already uses precise filing vocabulary, return null.
 
 Rules for years:
 - Extract every four-digit year the query mentions, exactly as written.
@@ -328,6 +333,7 @@ def make_query_decomposer_node(call_llm: Callable[[str, str], str]):
         query_type = "general"
         concept = None
         section_hint = None
+        search_hint = None
         years = years_fallback
         sub_queries = [query]
         search_all_years = False
@@ -345,6 +351,10 @@ def make_query_decomposer_node(call_llm: Callable[[str, str], str]):
 
             concept = data.get("concept") or None
             section_hint = data.get("section_hint") or None
+            
+            search_hint = str(data.get("search_hint") or "").strip()[:200] or None
+            if query_type == "drift" or (query_type == "numeric" and concept):
+                search_hint = None
 
             llm_years = data.get("years") or []
             years = (
@@ -374,6 +384,7 @@ def make_query_decomposer_node(call_llm: Callable[[str, str], str]):
         state["sub_queries"] = sub_queries
         state["concept"] = concept
         state["section_hint"] = section_hint
+        state["search_hint"] = search_hint
         state["search_all_years"] = search_all_years  # type: ignore[typeddict-item]
         if years:
             state["resolved_years"] = years
@@ -383,7 +394,7 @@ def make_query_decomposer_node(call_llm: Callable[[str, str], str]):
             "query_decomposer",
             "query_decomposer",
             query,
-            f"type={query_type} concept={concept} section_hint={section_hint} "
+            f"type={query_type} concept={concept} section_hint={section_hint} search_hint={search_hint} "
             f"years={years} year_kind={year_kind}",
         )
         return state

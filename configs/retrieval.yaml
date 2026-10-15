@@ -4,11 +4,12 @@
 retrieval:
   dense_top_k: 40 # candidates pulled from Pinecone before fusion
   sparse_top_k: 40 # candidates pulled from BM25 before fusion
+  use_search_hint: true   # A/B switch: set false to disable query hint
 
 fusion:
   method: "rrf"
   rrf_k: 60 # score = sum(1 / (rrf_k + rank_i)) per DESIGN.md §6.1
-  post_fusion_top_n: 40      # was 20, gives reranker more to work with before its own top_k cut
+  post_fusion_top_n: 20      # was 20, gives reranker more to work with before its own top_k cut
 
 rerank:
   final_top_k: 5              # default for general/numeric queries
