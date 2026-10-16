@@ -55,7 +55,7 @@ import time
 from fastapi import Query
 from contextlib import asynccontextmanager
 from typing import Any, Optional
-
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi import BackgroundTasks, FastAPI, HTTPException
 from pydantic import BaseModel, Field
 from findocgpt.retrieval.rerank import RerankCandidate
@@ -76,6 +76,8 @@ from findocgpt.storage.pinecone_store import PineconeStore, PineconeStoreError
 from findocgpt.storage.postgres_store import PostgresStore, PostgresStoreError
 from findocgpt.verification.citation_checker import LLMJudgeEntailmentChecker
 from findocgpt.agents.supervisor import build_graph
+import queue
+from fastapi.responses import StreamingResponse
 
 logger = logging.getLogger(__name__)
 logging.basicConfig(
@@ -343,7 +345,12 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="FinDocGPT API", lifespan=lifespan)
-
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173"],  # Vite. CRA = 3000
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 # --------------------------------------------------------------------------
 # Ingest helpers (shared by /ingest and /research auto-ingest)
@@ -463,6 +470,28 @@ def _make_trigger_ingest(background_tasks: BackgroundTasks):
     return _trigger_ingest
 
 
+class _ProgressGraph:
+    """Looks like compiled graph to run_query. invoke() streams, reports nodes."""
+
+    def __init__(self, graph, on_node):
+        self._graph = graph
+        self._on_node = on_node
+
+    def invoke(self, state, *args, **kwargs):
+        final = None
+        for mode, data in self._graph.stream(
+            state, *args, stream_mode=["updates", "values"], **kwargs
+        ):
+            if mode == "updates":
+                for node in data:
+                    self._on_node(node)
+            else:  # "values" = full state snapshot
+                final = data
+        return final
+
+    def __getattr__(self, name):  # everything else pass through
+        return getattr(self._graph, name)
+
 # --------------------------------------------------------------------------
 # Routes
 # --------------------------------------------------------------------------
@@ -523,6 +552,74 @@ def research(body: ResearchRequest, background_tasks: BackgroundTasks) -> Any:
 
     return response
 
+
+@app.post("/research/stream")
+def research_stream(body: ResearchRequest, background_tasks: BackgroundTasks):
+    if body.company_query and _looks_like_multi_company(body.company_query):
+        raise HTTPException(
+            status_code=422,
+            detail=_MULTI_COMPANY_ERROR.format(company_query=body.company_query),
+        )
+
+    q: queue.Queue = queue.Queue()
+    trigger = _make_trigger_ingest(background_tasks)
+
+    def worker() -> None:
+        try:
+            graph = _ProgressGraph(
+                app.state.compiled_graph, lambda n: q.put(("progress", n))
+            )
+            state = run_query(
+                query=body.query,
+                compiled_graph=graph,
+                company_query=body.company_query,
+                trigger_ingest=trigger,
+            )
+            result = ResearchResponse(
+                answer=state.get("answer"),
+                citations=state.get("citations") or [],
+                verification=state.get("verification_report") or [],
+                partial_result=bool(state.get("partial_result")),
+                partial_result_reason=state.get("partial_result_reason"),
+            )
+            payload = result.model_dump()
+            if body.debug:
+                payload["_debug"] = {
+                    "raw_llm_output": state.get("_debug_raw_llm_output"),
+                    "synthesis_prompt": state.get("_debug_synthesis_prompt"),
+                    "agent_trace": state.get("agent_trace"),
+                    "numeric_verifications": state.get("numeric_verifications"),
+                    "ingest_triggers": state.get("ingest_triggers"),
+                }
+            q.put(("done", payload))
+        except GroqClientError as exc:
+            logger.error("stream: LLM call failed: %s", exc)
+            q.put(("error", f"LLM call failed: {exc}"))
+        except Exception as exc:  # noqa: BLE001
+            logger.exception("stream: run_query failed")
+            q.put(("error", f"internal error: {exc}"))
+        finally:
+            q.put((None, None))
+
+    def events():
+        threading.Thread(target=worker, daemon=True).start()
+        while True:
+            kind, payload = q.get()
+            if kind is None:
+                break
+            if kind == "progress":
+                msg = {"type": "progress", "node": payload}
+            elif kind == "done":
+                msg = {"type": "done", "result": payload}
+            else:
+                msg = {"type": "error", "detail": payload}
+            yield f"data: {json.dumps(msg, default=str)}\n\n"
+
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 @app.post("/ingest", status_code=202, response_model=IngestAcceptedResponse)
 def ingest(
@@ -593,3 +690,20 @@ def ingest_status(
         chunk_count=row.get("chunk_count"),
         error=row.get("error"),
     )
+
+
+@app.get("/")
+def root() -> dict:
+    return {
+        "status": "ok",
+        "service": "SignalLedger API",
+    }
+
+
+@app.get("/health")
+def health() -> dict:
+    try:
+        app.state.pg.list_filings()
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=503, detail=f"postgres down: {exc}")
+    return {"status": "ok"}
