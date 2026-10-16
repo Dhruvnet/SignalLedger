@@ -161,3 +161,40 @@ def test_verified_when_table_declares_unit_in_header_not_inline(monkeypatch):
     assert result.status == nv.VerificationStatus.VERIFIED
     assert result.path_a is not None
     assert result.path_a.value == 99_803_000_000.0
+    
+
+
+from findocgpt.verification.numeric_verifier import (
+    _CONCEPT_KEYWORDS,
+    extract_number_near_keywords_from_chunks,
+)
+
+
+def test_table_unit_header_far_above_row():
+    padding = "Cost of revenue:\nProduct | 17,804 | 19,064 | 18,219\n" * 20
+    text = (
+        "INCOME STATEMENTS\n(In millions, except per share amounts)\n"
+        + padding
+        + "Net income | $72,361 | $72,738 | $61,271\n"
+    )
+    res = extract_number_near_keywords_from_chunks(
+        [{"chunk_id": "a", "text": text}], _CONCEPT_KEYWORDS["net_income"]
+    )
+    assert res.value == 72_361_000_000.0
+
+
+def test_table_row_beats_prose_tax_benefit_mention():
+    prose = {
+        "chunk_id": "a",
+        "text": "We recorded a $3.3 billion net income tax benefit in the first quarter.",
+    }
+    table = {
+        "chunk_id": "b",
+        "text": "(In millions)\nNet income | $72,738 | $61,271 | 19%\n"
+        "Net income tax benefit related to transfer | (3,291) | 0 | *",
+    }
+    res = extract_number_near_keywords_from_chunks(
+        [prose, table], _CONCEPT_KEYWORDS["net_income"]
+    )
+    assert res.value == 72_738_000_000.0
+    assert res.source_chunk_id == "b"

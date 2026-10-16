@@ -29,6 +29,7 @@ from findocgpt.security.provenance_wrapper import (
 )
 from findocgpt.verification.citation_checker import ProseClaim
 import re as _re
+from findocgpt.verification.xbrl_verdict import derived_change_lines
 
 logger = logging.getLogger(__name__)
 
@@ -84,6 +85,10 @@ ANSWER ALIGNMENT
   guess or extrapolate beyond the evidence.
 - A figure belongs to the entity and scope it is reported for. Never attribute
   a figure reported for one sub-entity or segment to the whole, or the reverse.
+- The question's filing, fiscal year, and company scope is already enforced
+  by retrieval. Do NOT restate it in a sentence unless the cited chunk text itself states that
+  year or filing. A sentence may contain only what the cited chunk's text
+  says.
 
 CITATIONS
 - Use plain ASCII square brackets [ ] only. Never use 【 】 or other brackets.
@@ -105,7 +110,9 @@ CITATIONS
 - Every figure in a sentence must appear in the chunk that sentence cites.
   If a figure comes from a different chunk, give it its own sentence with
   that chunk's citation, or leave it out. Do not compute new figures that
-  are not stated in the evidence.
+  are not stated in the evidence. Exception: a change or difference between
+  periods may be stated using the DERIVED_FACTS lines only; cite the chunk
+  that states the underlying figures.
 - A sentence may contain ONLY facts stated in the single chunk it cites. Do
   not add examples, names, or explanations taken from another chunk or from
   memory. If two facts come from two chunks, write two sentences.
@@ -174,12 +181,31 @@ def _format_synthesis_prompt(
     #     t = t[:room]
     #     capped.append({**c, "text": t})
     #     used += len(t)
-    capped = [
-        {**c, "text": (c.get("focus_text") or c["text"])[:MAX_CHUNK_CHARS]}
-        for c in sorted(
-            chunks, key=lambda c: (c.get("rank_in_year", 0), -c.get("score", 0))
-        )[:MAX_SYNTHESIS_CHUNKS]
+    pinned_ctx = {
+        v["source_chunk_id"]: v.get("path_a_context")
+        for v in (numeric_verifications or [])
+        if v.get("source_chunk_id")
+    }
+    ranked = sorted(
+        chunks, key=lambda c: (c.get("rank_in_year", 0), -c.get("score", 0))
+    )
+    picked = ranked[:MAX_SYNTHESIS_CHUNKS] + [
+        c for c in ranked[MAX_SYNTHESIS_CHUNKS:] if c["chunk_id"] in pinned_ctx
     ]
+
+    def _view(c: dict) -> str:
+        full = c["text"]
+        ctx = pinned_ctx.get(c["chunk_id"])
+        if ctx:
+            idx = full.find(ctx[:60])
+            if idx != -1:
+                # window around the verified row; start early to keep the
+                # "(In millions...)" table header in view
+                start = max(0, idx - 1500)
+                return full[start : start + MAX_CHUNK_CHARS]
+        return (c.get("focus_text") or full)[:MAX_CHUNK_CHARS]
+
+    capped = [{**c, "text": _view(c)} for c in picked]
 
     prompt = f"QUESTION:\n{query}\n\nEVIDENCE:\n{wrap_chunks(capped)}"
 
@@ -203,6 +229,14 @@ def _format_synthesis_prompt(
                 )
         if len(lines) > 1:
             prompt += "\n".join(lines)
+
+    derived = derived_change_lines(numeric_verifications)
+    if derived:
+        prompt += (
+            "\n\nDERIVED_FACTS (computed in code from verified values; use "
+            "these for any change or difference, never calculate your own):\n"
+            + "\n".join(f"- {d}" for d in derived)
+        )
 
     prompt += (
         "\n\nREMINDER: end EVERY sentence with its own citation "

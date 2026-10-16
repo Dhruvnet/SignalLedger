@@ -96,6 +96,7 @@ def numeric_verification_node(state: FinDocState) -> FinDocState:
                 "path_a_value": result.path_a.value if result.path_a else None,
                 "path_b_value": result.path_b.value if result.path_b else None,
                 "source_chunk_id": result.path_a.source_chunk_id if result.path_a else None,
+                "path_a_context": result.path_a.context_snippet if result.path_a else None,
                 "path_b_tag": result.path_b.tag if result.path_b else None,
                 "path_b_accession": result.path_b.accession_number if result.path_b else None,
                 "path_b_period": (

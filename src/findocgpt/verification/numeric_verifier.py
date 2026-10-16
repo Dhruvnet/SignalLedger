@@ -122,7 +122,7 @@ _TABLE_UNIT_RE = re.compile(
 
 
 def _detect_table_unit_multiplier(
-    text: str, match_start: int, lowered_keywords: list[str], lookback_chars: int = 400
+    text: str, match_start: int, lowered_keywords: list[str], lookback_chars: int = 6000
 ) -> int:
     """Scan backward from a matched number's position for a table-level
     unit declaration (e.g. "in millions") within a bounded window, and pick
@@ -232,11 +232,20 @@ def _find_keyword_positions(line_lower: str, lowered_keywords: list[str]) -> lis
     return positions
 
 
+def _is_table_row_for(line_lower: str, lowered_keywords: list[str]) -> bool:
+    s = line_lower.lstrip()
+    return any(
+        s.startswith(kw) and s[len(kw):].lstrip().startswith("|")
+        for kw in lowered_keywords
+    )
+
+
 def extract_number_near_keywords(
     text: str,
     keywords: list[str],
     window_chars: int = 200,
     line_must_contain: Optional[list[str]] = None,
+    row_label_only: bool = False,
 ) -> Optional[ExtractedNumber]:
     """Path A. Scans line-by-line (filings are line-broken by the html_parser
     into one logical line per paragraph fragment) for a line containing one
@@ -266,13 +275,15 @@ def extract_number_near_keywords(
         line_lower = line.lower()
         if line_must_contain and not all(r in line_lower for r in line_must_contain):
             continue
+        if row_label_only and not _is_table_row_for(line_lower, lowered_keywords):
+            continue
         keyword_positions = _find_keyword_positions(line_lower, lowered_keywords)
         if not keyword_positions:
             continue
 
         candidates: list[tuple[int, re.Match]] = []
         for m in _DOLLAR_RE.finditer(line):
-            if not _requires_dollar_sign_or_scale(m):
+            if not row_label_only and not _requires_dollar_sign_or_scale(m):
                 continue
             distance = min(abs(m.start() - kp) for kp in keyword_positions)
             candidates.append((distance, m))
@@ -322,12 +333,19 @@ def extract_number_near_keywords_from_chunks(
     """Same as extract_number_near_keywords, but runs per-chunk instead of
     on one flattened string, so the winning match keeps its chunk_id.
     Tries chunks in the given order; first chunk that yields a match wins."""
-    for chunk in chunks:
-        result = extract_number_near_keywords(
-            chunk["text"], keywords, window_chars, line_must_contain
-        )
-        if result is not None:
-            return dataclasses.replace(result, source_chunk_id=chunk.get("chunk_id"))
+    for row_only in (True, False):
+        for chunk in chunks:
+            result = extract_number_near_keywords(
+                chunk["text"],
+                keywords,
+                window_chars,
+                line_must_contain,
+                row_label_only=row_only,
+            )
+            if result is not None:
+                return dataclasses.replace(
+                    result, source_chunk_id=chunk.get("chunk_id")
+                )
     return None
 
 

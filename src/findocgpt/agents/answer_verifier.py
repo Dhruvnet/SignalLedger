@@ -336,7 +336,11 @@ from findocgpt.verification.citation_checker import (
     LLMJudgeEntailmentChecker,
     check_citations_batch,
 )
-from findocgpt.verification.xbrl_verdict import xbrl_claim_verdict
+from findocgpt.verification.xbrl_verdict import (
+    derived_change_lines,
+    xbrl_claim_verdict,
+)
+
 
 _SENT_SPLIT_RE = re.compile(r"(?<=[.!?\]】])\s+(?![\[【])")
 _CITE_TAG_RE = re.compile(r"\[(?:chunk_id|xbrl|unverified)|【")
@@ -486,9 +490,26 @@ def answer_verifier_node(
             return state
 
         checker = entailment_checker or LLMJudgeEntailmentChecker(call_llm=call_llm)
-        chunk_text_by_id = {
-            c["chunk_id"]: (c.get("focus_text") or c["text"]) for c in chunks
+        # Chunks that Path A verified must be checked against their FULL text
+        # (the table row lives there, not in focus_text) plus code-computed
+        # change lines, so derived figures like "decreased by $377 million"
+        # can be grounded. Same text synthesis showed the LLM.
+        pinned = {
+            v["source_chunk_id"]
+            for v in numeric_verifications
+            if v.get("source_chunk_id")
         }
+        derived = "\n".join(
+            "[computed from XBRL-verified values] " + ln
+            for ln in derived_change_lines(numeric_verifications)
+        )
+        chunk_text_by_id = {}
+        for c in chunks:
+            if c["chunk_id"] in pinned:
+                text = c["text"] + (f"\n{derived}" if derived else "")
+            else:
+                text = c.get("focus_text") or c["text"]
+            chunk_text_by_id[c["chunk_id"]] = text
         parent_by_id = {c["chunk_id"]: c.get("parent_chunk_id") for c in chunks}
 
         # Run relevance check and citation batch concurrently — they are

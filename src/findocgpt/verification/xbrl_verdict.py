@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import re
 from typing import Optional
-
+from itertools import combinations
 from findocgpt.verification.numeric_verifier import (
     _CONCEPT_KEYWORDS,
     _DOLLAR_RE,
@@ -111,10 +111,53 @@ def xbrl_claim_verdict(
             return "claim_number_ambiguous", False
         claim_value = values[0]
 
-    if fact == 0:
-        ok = abs(claim_value) <= 100_000  # same absolute floor as numeric_verifier
-    else:
-        ok = abs(claim_value - fact) / abs(fact) * 100 <= tolerance_pct
-    if not ok:
+    # Claim may quote this fact, a same-concept VERIFIED peer year, or the
+    # difference between two of them (a derived "changed by $X" claim).
+    peers = [
+        r["path_b_value"]
+        for r in (numeric_verifications or [])
+        if r.get("concept") == record["concept"]
+        and r.get("status") == "VERIFIED"
+        and r.get("path_b_value") is not None
+    ]
+    base = {fact, *peers}
+    allowed = base | {abs(a - b) for a, b in combinations(base, 2)}
+
+    def _close(x: float, ref: float) -> bool:
+        if ref == 0:
+            return abs(x) <= 100_000  # same absolute floor as numeric_verifier
+        return abs(x - ref) / abs(ref) * 100 <= tolerance_pct
+
+    if not any(_close(claim_value, ref) for ref in allowed):
         return "claim_number_mismatch", False
     return label, True
+
+
+def derived_change_lines(numeric_verifications: Optional[list[dict]]) -> list[str]:
+    """Deterministic year-over-year change lines, computed only from VERIFIED
+    XBRL values. Used (a) in the synthesis prompt so the LLM never does its
+    own arithmetic and (b) as extra premise text in answer_verifier so the
+    number gate can ground a derived figure."""
+    by_concept: dict[str, dict[int, float]] = {}
+    for v in numeric_verifications or []:
+        if v.get("status") == "VERIFIED" and v.get("path_b_value") is not None:
+            by_concept.setdefault(v["concept"], {})[v["fiscal_year"]] = v["path_b_value"]
+
+    lines: list[str] = []
+    for concept, by_year in by_concept.items():
+        years = sorted(by_year)
+        for y0, y1 in zip(years, years[1:]):
+            a, b = by_year[y0], by_year[y1]
+            diff = b - a
+            direction = (
+                "increase" if diff > 0 else "decrease" if diff < 0 else "no change"
+            )
+            line = (
+                f"{concept} change FY{y0} to FY{y1}: {direction} of "
+                f"${abs(diff) / 1e6:,.0f} million "
+                f"(from ${a / 1e6:,.0f} million to ${b / 1e6:,.0f} million)"
+            )
+            if a:
+                line += f", {diff / a * 100:+.2f}%"
+            lines.append(line)
+    return lines

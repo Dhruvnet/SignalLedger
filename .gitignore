@@ -31,4 +31,7 @@ data/traces/
  
 archive
 
+ablation_per_question.*
+ablation_per_question.json
+
 *.md
