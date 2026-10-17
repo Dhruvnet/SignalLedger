@@ -347,7 +347,11 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="FinDocGPT API", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],  # Vite. CRA = 3000
+    allow_origins=[
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+    ],
+    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -707,3 +711,50 @@ def health() -> dict:
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=503, detail=f"postgres down: {exc}")
     return {"status": "ok"}
+
+
+class CompanyCoverage(BaseModel):
+    ticker: Optional[str] = None
+    years: list[int]
+
+
+class CoverageResponse(BaseModel):
+    total_companies: int
+    total_filings: int
+    total_years: int
+    companies: list[CompanyCoverage]
+
+
+@app.get("/coverage", response_model=CoverageResponse)
+def coverage(
+    include_incomplete: bool = Query(
+        False, description="also count pending/ingesting/partial/failed rows"
+    ),
+) -> CoverageResponse:
+    try:
+        rows = app.state.pg.list_filings()
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=503, detail=f"postgres down: {exc}") from exc
+
+    if not include_incomplete:
+        rows = [r for r in rows if r["status"] == "complete"]
+
+    by_cik: dict[str, list[dict]] = {}
+    for r in rows:
+        by_cik.setdefault(str(r["cik"]), []).append(r)
+
+    companies = [
+        CompanyCoverage(
+            ticker=next((f["ticker"] for f in filings if f.get("ticker")), None),
+            years=sorted({int(f["fiscal_year"]) for f in filings}),
+        )
+        for filings in by_cik.values()
+    ]
+    companies.sort(key=lambda c: (c.ticker is None, c.ticker or ""))
+
+    return CoverageResponse(
+        total_companies=len(companies),
+        total_filings=len(rows),
+        total_years=len({int(r["fiscal_year"]) for r in rows}),
+        companies=companies,
+    )

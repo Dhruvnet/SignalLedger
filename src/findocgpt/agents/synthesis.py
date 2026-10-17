@@ -110,9 +110,10 @@ CITATIONS
 - Every figure in a sentence must appear in the chunk that sentence cites.
   If a figure comes from a different chunk, give it its own sentence with
   that chunk's citation, or leave it out. Do not compute new figures that
-  are not stated in the evidence. Exception: a change or difference between
-  periods may be stated using the DERIVED_FACTS lines only; cite the chunk
-  that states the underlying figures.
+  are not stated in the evidence. 
+  Exception: a change or difference between periods may be stated using the
+  DERIVED_FACTS lines only. DERIVED_FACTS is NOT a chunk. Never cite it.
+  Cite the chunk_id of the chunk that states the underlying figures.
 - A sentence may contain ONLY facts stated in the single chunk it cites. Do
   not add examples, names, or explanations taken from another chunk or from
   memory. If two facts come from two chunks, write two sentences.
@@ -144,6 +145,39 @@ _CITE_TAG_RE = re.compile(
     rf"\[(?:chunk_id:\s*)?(?:{_CHUNK_ID_SHAPE})\]|\[xbrl:\s*[^\]]+\]"
 )
 _SENT_SPLIT_RE = re.compile(r"(?<=[.!?\]])[ \t]+(?!\[)")
+
+
+_DERIVED_TAG_RE = re.compile(
+    r"\[(?:chunk_id:\s*)?DERIVED_FACTS\]|【(?:chunk_id:\s*)?DERIVED_FACTS】"
+)
+
+
+def _resolve_derived_citations(
+    answer: str, numeric_verifications: list[dict] | None
+) -> str:
+    """LLM sometimes cites the DERIVED_FACTS block itself. It is computed
+    from VERIFIED values, so re-point the tag at the latest verified
+    concept/year; the xbrl override then maps it to the real source chunk
+    and the numeric_verified bypass skips the number gate (derived
+    figures like a delta never appear in any chunk)."""
+    if not _DERIVED_TAG_RE.search(answer):
+        return answer
+    verified = [
+        v
+        for v in (numeric_verifications or [])
+        if v.get("status") == "VERIFIED" and v.get("source_chunk_id")
+    ]
+    concepts = {v["concept"] for v in verified}
+    if len(concepts) != 1:
+        logger.warning(
+            "DERIVED_FACTS cited but %d verified concepts; cannot resolve",
+            len(concepts),
+        )
+        return answer
+    latest = max(verified, key=lambda v: v["fiscal_year"])
+    return _DERIVED_TAG_RE.sub(
+        f"[xbrl: {latest['concept']} FY{latest['fiscal_year']}]", answer
+    )
 
 
 def _propagate_trailing_citation(answer: str) -> str:
@@ -456,6 +490,11 @@ def synthesis_node(
         raw_answer = re.sub(
             r"【\s*(?:chunk_id:\s*)?([^】]+?)\s*】", r"[chunk_id: \1]", raw_answer
         )
+        
+        raw_answer = _resolve_derived_citations(
+            raw_answer, state.get("numeric_verifications")
+        )
+        
         raw_answer = _propagate_trailing_citation(raw_answer)
 
         # Remove duplicate consecutive citation tags ...
