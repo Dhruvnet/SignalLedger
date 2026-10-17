@@ -84,15 +84,16 @@ logging.basicConfig(
     level=logging.WARNING,
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
 )
-
+# Ingest is OFF unless ENABLE_INGEST=1 in env.
+INGEST_ENABLED = os.environ.get("ENABLE_INGEST", "0") == "1"
 # --------------------------------------------------------------------------
 # Request / response schemas (each defined exactly once)
 # --------------------------------------------------------------------------
 
 
 class ResearchRequest(BaseModel):
-    query: str = Field(..., min_length=1)
-    company_query: Optional[str] = None
+    query: str = Field(..., min_length=1, max_length=1000)
+    company_query: Optional[str] = Field(default=None, max_length=100)
     debug: bool = False
 
 
@@ -348,13 +349,17 @@ app = FastAPI(title="FinDocGPT API", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
+        o.strip()
+        for o in os.environ.get(
+            "CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"
+        ).split(",")
+        if o.strip()
     ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
 
 # --------------------------------------------------------------------------
 # Ingest helpers (shared by /ingest and /research auto-ingest)
@@ -441,6 +446,11 @@ def _make_trigger_ingest(background_tasks: BackgroundTasks):
     """Auto-ingest callback handed to the supervisor. Works from CIK alone."""
 
     def _trigger_ingest(cik: str, fiscal_year: int) -> dict:
+        if not INGEST_ENABLED:
+            return {
+                "status": "error",
+                "detail": "live ingestion is disabled on this deployment",
+            }
         try:
             filing = match_fiscal_year(cik, fiscal_year)
         except NoMatchingFilingError as exc:
@@ -495,6 +505,7 @@ class _ProgressGraph:
 
     def __getattr__(self, name):  # everything else pass through
         return getattr(self._graph, name)
+
 
 # --------------------------------------------------------------------------
 # Routes
@@ -625,10 +636,15 @@ def research_stream(body: ResearchRequest, background_tasks: BackgroundTasks):
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
 
+
 @app.post("/ingest", status_code=202, response_model=IngestAcceptedResponse)
 def ingest(
     body: IngestRequest, background_tasks: BackgroundTasks
 ) -> IngestAcceptedResponse:
+    if not INGEST_ENABLED:
+        raise HTTPException(
+            status_code=403, detail="Live ingestion is disabled on this deployment."
+        )
     try:
         entity = resolve_cik(body.company_query)
     except ResolutionError as exc:
@@ -758,3 +774,62 @@ def coverage(
         total_years=len({int(r["fiscal_year"]) for r in rows}),
         companies=companies,
     )
+
+
+class ChunkOut(BaseModel):
+    chunk_id: str
+    chunk_type: str
+    content: str
+    item_key: Optional[str] = None
+    section_title: Optional[str] = None
+    parent_chunk_id: Optional[str] = None
+    parent_content: Optional[str] = None
+    ticker: Optional[str] = None
+    fiscal_year: Optional[int] = None
+    form: Optional[str] = None
+
+
+@app.get("/chunks", response_model=list[ChunkOut])
+def get_chunks(
+    ids: str = Query(..., description="comma-separated chunk_ids"),
+    parent: bool = Query(False, description="also return parent chunk text"),
+) -> list[ChunkOut]:
+    chunk_ids = [i.strip() for i in ids.split(",") if i.strip()][:20]
+    if not chunk_ids:
+        raise HTTPException(status_code=422, detail="no chunk ids given")
+
+    try:
+        found = app.state.pg.get_chunks_by_ids(chunk_ids)
+        parents = {}
+        if parent:
+            pids = [c.parent_chunk_id for c in found.values() if c.parent_chunk_id]
+            parents = app.state.pg.get_chunks_by_ids(pids)
+        filings = {r["id"]: r for r in app.state.pg.list_filings()}
+    except Exception:  # noqa: BLE001
+        logger.exception("chunk lookup failed")
+        raise HTTPException(status_code=503, detail="database unavailable")
+
+    out: list[ChunkOut] = []
+    for cid in chunk_ids:
+        c = found.get(cid)
+        if c is None:
+            continue
+        f = filings.get(c.filing_id, {})
+        p = parents.get(c.parent_chunk_id) if c.parent_chunk_id else None
+        out.append(
+            ChunkOut(
+                chunk_id=c.chunk_id,
+                chunk_type=c.chunk_type,
+                content=c.content,
+                item_key=c.item_key,
+                section_title=c.section_title,
+                parent_chunk_id=c.parent_chunk_id,
+                parent_content=p.content if p else None,
+                ticker=f.get("ticker"),
+                fiscal_year=f.get("fiscal_year"),
+                form=f.get("form"),
+            )
+        )
+    return out
+
+

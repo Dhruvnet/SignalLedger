@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Optional
@@ -42,8 +43,39 @@ class PostgresConfig:
 class PostgresStore:
     def __init__(self, config: Optional[PostgresConfig] = None):
         self.config = config or PostgresConfig.from_env()
-        self._conn = psycopg2.connect(self.config.dsn)
+        self._conn = None
+        self._last_used = 0.0
+        self._connect()
+
+    def _connect(self) -> None:
+        self._conn = psycopg2.connect(
+            self.config.dsn,
+            connect_timeout=15,
+            keepalives=1,
+            keepalives_idle=30,
+            keepalives_interval=10,
+            keepalives_count=5,
+        )
         self._conn.autocommit = True
+        self._last_used = time.monotonic()
+
+    def _ensure_conn(self) -> None:
+        """Neon kills idle connections on scale-to-zero. Ping only if idle
+        more than 30s, so the hot path costs nothing."""
+        if self._conn is None or self._conn.closed:
+            self._connect()
+            return
+        if time.monotonic() - self._last_used > 30:
+            try:
+                with self._conn.cursor() as c:
+                    c.execute("SELECT 1")
+            except (psycopg2.OperationalError, psycopg2.InterfaceError):
+                try:
+                    self._conn.close()
+                except Exception:
+                    pass
+                self._connect()
+        self._last_used = time.monotonic()
 
     def close(self) -> None:
         self._conn.close()
@@ -60,11 +92,13 @@ class PostgresStore:
 
     @contextmanager
     def _cursor(self):
+        self._ensure_conn()
         cur = self._conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             yield cur
         finally:
             cur.close()
+            self._last_used = time.monotonic()
 
     def apply_schema(
         self, schema_path: str = "src/findocgpt/storage/schema.sql"
