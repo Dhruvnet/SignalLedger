@@ -27,7 +27,7 @@ import numpy as np
 from findocgpt.retrieval.dense import RetrievalHit
 from findocgpt.storage.bm25_store import BM25Store
 from findocgpt.storage.postgres_store import PostgresStore
-
+import logging
 import re
 
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
@@ -108,10 +108,16 @@ def concept_search(
     with psycopg.connect(os.environ["POSTGRES_DSN"], connect_timeout=5) as conn:
         rows = conn.execute(query).fetchall()
 
+    # logging.getLogger(__name__).warning(
+    #     "[CONCEPT] concept=%s rows=%d", concept, len(rows)
+    # )
+    
     return [
         RetrievalHit(chunk_id=r[0], filing_id=r[1], score=10.0, source="concept")
         for r in rows
     ]
+    
+
 
 
 class BM25Index:

@@ -124,8 +124,8 @@ def retrieve(
         )
         dense_hits = _dense_f.result()
         sparse_hits = _sparse_f.result()
-        log.warning("[T] dense+sparse %.2fs (d=%d s=%d)",
-                time.perf_counter() - t0, len(dense_hits), len(sparse_hits))
+        # log.warning("[T] dense+sparse %.2fs (d=%d s=%d)",
+        #         time.perf_counter() - t0, len(dense_hits), len(sparse_hits))
 
     # Add deterministic concept lookup for numeric queries
     # Add deterministic concept lookup for numeric queries
@@ -228,7 +228,7 @@ def retrieve(
         if c.chunk_id in child_records and child_records[c.chunk_id].parent_chunk_id
     }
     parent_records = pg.get_chunks_by_ids(list(parent_ids)) if parent_ids else {}
-    log.warning("[T] pg fetch %.2fs", time.perf_counter() - t0)
+    # log.warning("[T] pg fetch %.2fs", time.perf_counter() - t0)
 
     rerank_candidates: list[RerankCandidate] = []
     for c in candidates:
@@ -252,17 +252,17 @@ def retrieve(
     # Rerank every child on its OWN text, THEN keep best child per parent.
     t0 = time.perf_counter()
     ranked = reranker.rerank(query, rerank_candidates, top_k=len(rerank_candidates))
-    log.warning(
-        "[T] rerank n=%d %.2fs", len(rerank_candidates), time.perf_counter() - t0
-    )
-    _tgt = "39:1:child:0002:0003"
-    log.warning(
-        "[DBG] dense_rank=%s sparse_rank=%s fused_rank=%s q=%r",
-        next((i for i, h in enumerate(dense_hits) if h.chunk_id == _tgt), None),
-        next((i for i, h in enumerate(sparse_hits) if h.chunk_id == _tgt), None),
-        next((i for i, h in enumerate(fused) if h.chunk_id == _tgt), None),
-        query[:90],
-    )
+    # log.warning(
+    #     "[T] rerank n=%d %.2fs", len(rerank_candidates), time.perf_counter() - t0
+    # )
+    # _tgt = "39:1:child:0002:0003"
+    # log.warning(
+    #     "[DBG] dense_rank=%s sparse_rank=%s fused_rank=%s q=%r",
+    #     next((i for i, h in enumerate(dense_hits) if h.chunk_id == _tgt), None),
+    #     next((i for i, h in enumerate(sparse_hits) if h.chunk_id == _tgt), None),
+    #     next((i for i, h in enumerate(fused) if h.chunk_id == _tgt), None),
+    #     query[:90],
+    # )
     final: list[RerankedHit] = []
     seen_parents: set[str] = set()
 
