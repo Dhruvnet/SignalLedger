@@ -77,7 +77,7 @@ def test_invented_chunk_id_fails_closed():
 
     assert result["report"]["citation_accuracy"] == 0.0
     assert len(result["report"]["findings_flagged"]) == 1
-    assert result["report"]["findings_flagged"][0]["citation_label"] == "contradict"
+    assert result["report"]["findings_flagged"][0]["citation_label"] == "neutral"
 
 
 def test_contradicted_claim_is_flagged_not_dropped():
@@ -172,3 +172,83 @@ def test_quarantine_emptying_all_chunks_sets_partial_result():
     result = agent.run(state)
     assert result["partial_result"] is True
     assert "quarantine" in result["partial_result_reason"]
+    
+def test_changed_with_two_year_chunks_passes():
+    out = json.dumps([{
+        "category": "changed", "section": "1A",
+        "claim": "cybersecurity incident language changed to supply-chain cybersecurity risk disclosures.",
+        "cited_chunk_id": "c-cur-1", "compared_chunk_id": "c-prior-1",
+    }])
+    agent = DriftAgent(call_llm=lambda s, u: out, entailment_checker=FakeEntailmentChecker())
+    r = agent.run(_base_state())
+    assert len(r["report"]["findings_passed"]) + len(r["report"]["findings_flagged"]) == 1
+
+
+def test_new_citing_prior_year_chunk_flagged():
+    out = json.dumps([{
+        "category": "new", "section": "1A",
+        "claim": "We have not experienced a material cybersecurity incident.",
+        "cited_chunk_id": "c-prior-1",
+    }])
+    agent = DriftAgent(call_llm=lambda s, u: out, entailment_checker=FakeEntailmentChecker())
+    r = agent.run(_base_state())
+    assert r["report"]["findings_flagged"][0]["citation_passed"] is False
+
+
+def test_flagged_finding_sets_partial_result():
+    out = json.dumps([{
+        "category": "changed", "section": "1A",
+        "claim": "x", "cited_chunk_id": "c-cur-1",
+    }])
+    agent = DriftAgent(call_llm=lambda s, u: out, entailment_checker=FakeEntailmentChecker())
+    r = agent.run(_base_state())
+    assert r["partial_result"] is True
+
+
+def test_other_year_retriever_called_for_new():
+    calls = []
+    def fake_retr(cik, year, q, k):
+        calls.append(year)
+        return ["unrelated text"]
+    out = json.dumps([{
+        "category": "new", "section": "1C",
+        "claim": "The company added new supply-chain cybersecurity risk disclosures in fiscal 2023.",
+        "cited_chunk_id": "c-cur-1",
+    }])
+    agent = DriftAgent(call_llm=lambda s, u: out, entailment_checker=FakeEntailmentChecker(),
+                       retrieve_other_year=fake_retr)
+    agent.run(_base_state())
+    assert calls == [2022]
+
+def test_new_claim_already_in_prior_year_is_contradicted():
+    out = json.dumps([{
+        "category": "new", "section": "1C",
+        "claim": "The company added new supply-chain cybersecurity risk disclosures in fiscal 2023.",
+        "cited_chunk_id": "c-cur-1",
+    }])
+    agent = DriftAgent(call_llm=lambda s, u: out, entailment_checker=FakeEntailmentChecker())
+    state = _base_state()
+    # chunks[0] is c-prior-1: make the prior year already say the same thing
+    state["evidence_pack"]["chunks"][0]["text"] = (
+        "Our fiscal 2022 supply-chain cybersecurity risk disclosures cover vendors."
+    )
+    r = agent.run(state)
+    assert r["report"]["findings_flagged"][0]["citation_label"] == "contradict"
+    
+
+def test_removed_entail_citing_current_side_line_is_downgraded():
+    import json
+    from findocgpt.verification.citation_checker import (
+        EntailmentLabel,
+        LLMJudgeEntailmentChecker,
+    )
+
+    # prior = L1, current = L2; judge wrongly cites L2 for a [REMOVED] claim
+    raw = json.dumps(
+        {"label": "entail", "confidence": 0.9, "rationale": "x", "evidence_lines": [2]}
+    )
+    chk = LLMJudgeEntailmentChecker(call_llm=lambda s, u: raw)
+    r = chk.check_comparison(
+        "Old cyber text.", "New cyber text.", "[REMOVED] cyber text existed"
+    )
+    assert r.label == EntailmentLabel.NEUTRAL

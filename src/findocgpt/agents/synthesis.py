@@ -89,6 +89,11 @@ ANSWER ALIGNMENT
   by retrieval. Do NOT restate it in a sentence unless the cited chunk text itself states that
   year or filing. A sentence may contain only what the cited chunk's text
   says.
+- If the question names a metric with a general term and the cited chunk
+  labels it differently, use the question's term and give the chunk's label
+  once in parentheses, e.g. "<question term> (reported as <chunk label>)".
+  Use the chunk's label exactly as printed. Only do this when both terms
+  mean the same measure; if scope differs, state the difference plainly.
 
 CITATIONS
 - Use plain ASCII square brackets [ ] only. Never use 【 】 or other brackets.
@@ -425,17 +430,16 @@ def _build_answer_from_drift_report(report: dict) -> tuple[str, list[str]]:
         )
         citations.append(f["cited_chunk_id"])
 
-    for f in report.get("findings_flagged", []):
-        lines.append(
-            f"- ({f['category']}, {f['section']}) {f['claim']} "
-            f"[chunk_id: {f['cited_chunk_id']}] [unverified: {f['citation_label']}]"
-        )
-        citations.append(f["cited_chunk_id"])
+    n_withheld = len(report.get("findings_flagged", []))
 
     if len(lines) == 1:
-        lines.append("No drift findings were produced for this comparison.")
+        lines.append("No verified drift findings were produced for this comparison.")
+    if n_withheld:
+        lines.append(
+            f"({n_withheld} candidate finding(s) failed cross-year verification and were withheld.)"
+        )
 
-    return "\n".join(lines), citations
+    return "\n".join(lines), list(dict.fromkeys(citations))
 
 
 def synthesis_node(

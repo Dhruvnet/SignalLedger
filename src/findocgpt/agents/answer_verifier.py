@@ -367,6 +367,7 @@ def _verification_report_from_drift_report(report: dict) -> list[dict]:
             "cited_chunk_id": f.get("cited_chunk_id"),
             "label": f.get("citation_label"),
             "passed": f.get("citation_passed"),
+            "category": f.get("category"),
         }
         for i, f in enumerate(all_findings)
     ]

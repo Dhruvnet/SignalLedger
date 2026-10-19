@@ -1,3 +1,5 @@
+name: signalledger
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -10,7 +12,7 @@ services:
     ports:
       - "5432:5432"
     volumes:
-      - signalledger_pgdata:/var/lib/postgresql/data
+      - findocgpt_pgdata:/var/lib/postgresql/data
       - ./src/findocgpt/storage/schema.sql:/docker-entrypoint-initdb.d/schema.sql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
@@ -19,4 +21,6 @@ services:
       retries: 5
 
 volumes:
-  signalledger_pgdata:
+  findocgpt_pgdata:
+    name: findocgpt_signalledger_pgdata
+    external: true

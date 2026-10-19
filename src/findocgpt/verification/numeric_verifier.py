@@ -77,7 +77,7 @@ _XBRL_FETCHERS = {
 # text extraction. Order doesn't matter; any match qualifies a line as a
 # candidate.
 _CONCEPT_KEYWORDS = {
-    "revenue": ["revenue", "net sales", "total revenues", "total revenue"],
+    "revenue": ["total net sales", "total revenues", "total revenue", "net sales", "revenue"],
     "net_income": ["net income", "net loss", "net earnings"],
     "interest_income": ["interest income"],
     "interest_capitalized": [
@@ -232,8 +232,11 @@ def _find_keyword_positions(line_lower: str, lowered_keywords: list[str]) -> lis
     return positions
 
 
+_FOOTNOTE_RE = re.compile(r"\(\d+\)(?:\(\d+\))*")
+
+
 def _is_table_row_for(line_lower: str, lowered_keywords: list[str]) -> bool:
-    s = line_lower.lstrip()
+    s = _FOOTNOTE_RE.sub("", line_lower).lstrip()
     return any(
         s.startswith(kw) and s[len(kw):].lstrip().startswith("|")
         for kw in lowered_keywords
@@ -273,6 +276,12 @@ def extract_number_near_keywords(
 
     for line_idx, line in enumerate(lines):
         line_lower = line.lower()
+        if row_label_only:
+            prev = lines[line_idx - 1].strip() if line_idx else ""
+            if prev.endswith(":") and len(prev) < 40:
+                continue  # row sits under a "<Something>:" header -> sub-entity row
+            line = _FOOTNOTE_RE.sub(lambda m: " " * len(m.group(0)), line)
+            line_lower = line.lower()
         if line_must_contain and not all(r in line_lower for r in line_must_contain):
             continue
         if row_label_only and not _is_table_row_for(line_lower, lowered_keywords):
@@ -333,6 +342,17 @@ def extract_number_near_keywords_from_chunks(
     """Same as extract_number_near_keywords, but runs per-chunk instead of
     on one flattened string, so the winning match keeps its chunk_id.
     Tries chunks in the given order; first chunk that yields a match wins."""
+    total_kws = [k.lower() for k in keywords if k.lower().startswith("total")]
+
+    def _has_total_row(chunk: dict) -> bool:
+        return any(
+            _is_table_row_for(ln.lower(), total_kws)
+            for ln in chunk["text"].split("\n")
+        )
+
+    # stable sort: chunks with a "Total ..." row first, rerank order kept otherwise
+    chunks = sorted(chunks, key=lambda c: not _has_total_row(c))
+    
     for row_only in (True, False):
         for chunk in chunks:
             result = extract_number_near_keywords(

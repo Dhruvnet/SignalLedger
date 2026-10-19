@@ -27,6 +27,8 @@ from findocgpt.verification.citation_checker import (
     ProseClaim,
     check_citations_batch,
     citation_accuracy,
+    content_overlap_gate,
+    _content_words,
 )
 from findocgpt.security.provenance_wrapper import (
     SYSTEM_PROMPT_INSTRUCTION_HIERARCHY_NOTE,
@@ -83,12 +85,16 @@ going-concern/legal language.
 Return strict JSON only, no markdown fences: a list of objects with fields:
 - category: "new"|"removed"|"changed"
 - section: "1A"|"1C"|"going_concern"
-- claim: one sentence, checkable against the cited chunk(s) alone
+- claim: one sentence, checkable against the cited chunk(s) alone. Use ONLY
+  topics and wording present in the cited chunk. Never add topics, examples or
+  figures from any other chunk or from memory.
 - cited_chunk_id: the PRIMARY chunk this claim is about (current-year chunk_id for
   "new"/"changed", prior-year chunk_id for "removed") -- must be a real chunk_id
   from the input, never invented
-- compared_chunk_id: for "new" and "removed" ONLY, the OTHER year's chunk_id that
-  the comparison is being made against (omit for "changed")
+- compared_chunk_id: the OTHER year's chunk_id. REQUIRED for "changed": it must
+  differ from cited_chunk_id and be the prior-year chunk holding the old wording.
+  For "new" and "removed", give the closest other-year chunk if one exists,
+  otherwise omit.
 """
 
 _DRIFT_USER_TEMPLATE = "CURRENT_YEAR_CHUNKS:\n{current}\n\nPRIOR_YEAR_CHUNKS:\n{prior}"
@@ -99,14 +105,21 @@ _ENCODING = tiktoken.get_encoding("cl100k_base")  # close enough for gpt-oss est
 def _estimate_tokens(text: str) -> int:
     return len(_ENCODING.encode(text))
 
+def _section_from_chunk_id(chunk_id: str, fallback: str) -> str:
+    if fallback == "going_concern":
+        return fallback
+    parts = chunk_id.split(":")
+    return parts[1] if len(parts) > 1 and parts[1] in ("1A", "1C") else fallback
 
 class DriftAgent:
     def __init__(
         self,
         call_llm: Callable[[str, str], str],
         entailment_checker: EntailmentChecker | None = None,
+        retrieve_other_year: Callable[[Any, int, str, int], list[str]] | None = None,
     ):
         self._call_llm = call_llm
+        self._retrieve_other_year = retrieve_other_year
         self._entailment = entailment_checker or LLMJudgeEntailmentChecker(
             call_llm=call_llm
         )
@@ -310,6 +323,9 @@ class DriftAgent:
         chunk_text_by_id = {
             c["chunk_id"]: c["text"] for c in current_chunks + prior_chunks
         }
+        year_by_id = {
+            c["chunk_id"]: c.get("fiscal_year") for c in current_chunks + prior_chunks
+        }
 
         claims: list[ProseClaim] = []
         comparison_claims: list = []
@@ -334,23 +350,16 @@ class DriftAgent:
             # other-year. Comparison checking is an enhancement when the
             # LLM gives us enough to do it, not a requirement that everything
             # else must be judged against.
-            if category in ("new", "removed") and item.get("compared_chunk_id"):
-                comparison_claims.append(
-                    (
-                        claim_id,
-                        item.get("cited_chunk_id", ""),
-                        item.get("compared_chunk_id", ""),
-                        item.get("claim", ""),
-                    )
+            # Every drift finding is a cross-year claim, so every one goes
+            # through the comparison path. No single-chunk fallback.
+            comparison_claims.append(
+                (
+                    claim_id,
+                    item.get("cited_chunk_id", ""),
+                    item.get("compared_chunk_id", ""),
+                    item.get("claim", ""),
                 )
-            else:
-                claims.append(
-                    ProseClaim(
-                        claim_id=claim_id,
-                        claim_text=item.get("claim", ""),
-                        cited_chunk_id=item.get("cited_chunk_id", ""),
-                    )
-                )
+            )
 
         try:
             check_results = check_citations_batch(
@@ -358,10 +367,10 @@ class DriftAgent:
             )
 
             current_full_budgeted = _budget_chunks(
-                current_chunks, max_chunks=6, max_chars_per_chunk=2000
+                current_chunks, max_chunks=3, max_chars_per_chunk=2000
             )
             prior_full_budgeted = _budget_chunks(
-                prior_chunks, max_chunks=6, max_chars_per_chunk=2000
+                prior_chunks, max_chunks=3, max_chars_per_chunk=2000
             )
 
             current_year_full_text = "\n\n".join(
@@ -417,32 +426,100 @@ class DriftAgent:
             #             evidence_quote=result.evidence_quote,
             #         )
             #     )
+            
+            def _other_year_text(claim_text, year, fallback):
+                if self._retrieve_other_year is None:
+                    return fallback
+                got = self._retrieve_other_year(
+                    state["resolved_cik"], year, claim_text, 5
+                )
+                got = [g[:1200] for g in got[:3]]
+                return "\n\n".join(dict.fromkeys(got + [fallback]))
+            
             def _run_comparison(args):
                 claim_id, cited_id, compared_id, claim_text = args
-                item = raw_by_claim_id[claim_id]
-                category = item.get("category")
+                category = raw_by_claim_id[claim_id].get("category")
 
-                if category == "removed":
-                    prior_text = chunk_text_by_id.get(cited_id)
-                    current_text = current_year_full_text
-                else:
-                    prior_text = prior_year_full_text
-                    current_text = chunk_text_by_id.get(cited_id)
-
-                if prior_text is None or current_text is None:
+                def fail(why: str) -> CitationCheckResult:
                     return CitationCheckResult(
                         claim_id=claim_id,
                         cited_chunk_id=cited_id,
-                        label=EntailmentLabel.CONTRADICT,
+                        label=EntailmentLabel.NEUTRAL,
                         passed=False,
                         confidence=1.0,
-                        rationale="prior or compared chunk not found in storage",
+                        rationale=why,
                     )
 
+                cited_text = chunk_text_by_id.get(cited_id)
+                if cited_text is None:
+                    return fail("cited chunk not found in storage")
+
+                cited_year = year_by_id.get(cited_id)
+
+                if category == "new":
+                    if cited_year != current_year:
+                        return fail("new must cite a current-year chunk")
+                    prior_text = _other_year_text(claim_text, prior_year, prior_year_full_text)
+                    current_text = cited_text
+                elif category == "removed":
+                    if cited_year != prior_year:
+                        return fail("removed must cite a prior-year chunk")
+                    prior_text = cited_text
+                    current_text = _other_year_text(claim_text, current_year, current_year_full_text)
+                elif category == "changed":
+                    if not compared_id or compared_id == cited_id:
+                        return fail("changed needs two different chunks")
+                    compared_text = chunk_text_by_id.get(compared_id)
+                    if compared_text is None:
+                        return fail("compared chunk not found in storage")
+                    if (
+                        cited_year != current_year
+                        or year_by_id.get(compared_id) != prior_year
+                    ):
+                        return fail(
+                            "changed needs one prior-year and one current-year chunk"
+                        )
+                    prior_text = compared_text
+                    current_text = cited_text
+                else:
+                    return fail(f"unknown category {category!r}")
+                
+                
+                if category in ("new", "removed"):
+                    other_side = current_text if category == "removed" else prior_text
+                    h_words = _content_words(claim_text)
+                    if h_words:
+                        best = max(
+                            (
+                                len(h_words & _content_words(p)) / len(h_words)
+                                for p in other_side.split("\n\n")
+                                if p.strip()
+                            ),
+                            default=0.0,
+                        )
+                        if best >= 0.6:
+                            return CitationCheckResult(
+                                claim_id=claim_id,
+                                cited_chunk_id=cited_id,
+                                label=EntailmentLabel.CONTRADICT,
+                                passed=False,
+                                confidence=0.6,
+                                rationale=f"other year already covers claim (word coverage {best:.2f})",
+                            )
+
+                gate_ok, _ = content_overlap_gate(cited_text, claim_text)
+                if not gate_ok:
+                    return fail("claim shares no topical words with its cited chunk")
+                
+                h_words = _content_words(claim_text)
+                cov = len(h_words & _content_words(cited_text)) / max(len(h_words), 1)
+                if cov < 0.35:
+                    return fail(f"cited chunk covers only {cov:.0%} of claim vocabulary")
+                
                 result = self._entailment.check_comparison(
                     prior_premise=prior_text,
                     current_premise=current_text,
-                    hypothesis=claim_text,
+                    hypothesis=f"[{category.upper()}] {claim_text}",
                 )
                 return CitationCheckResult(
                     claim_id=claim_id,
@@ -457,8 +534,11 @@ class DriftAgent:
             if comparison_claims:
                 from concurrent.futures import ThreadPoolExecutor
 
+                # with ThreadPoolExecutor(
+                #     max_workers=min(len(comparison_claims), 4)
+                # ) as pool:
                 with ThreadPoolExecutor(
-                    max_workers=min(len(comparison_claims), 4)
+                    max_workers=1
                 ) as pool:
                     comparison_results = list(
                         pool.map(_run_comparison, comparison_claims)
@@ -485,7 +565,9 @@ class DriftAgent:
             findings.append(
                 DriftFinding(
                     category=raw_item.get("category", "changed"),
-                    section=raw_item.get("section", "1A"),
+                    section=_section_from_chunk_id(
+                        result.cited_chunk_id, raw_item.get("section", "1A")
+                    ),
                     claim=raw_item.get("claim", ""),
                     cited_chunk_id=result.cited_chunk_id,
                     citation_label=result.label.value,
@@ -495,6 +577,14 @@ class DriftAgent:
 
         passing = [f for f in findings if f.citation_passed]
         flagged = [f for f in findings if not f.citation_passed]
+
+        if flagged:
+            state["partial_result"] = True
+            state["partial_result_reason"] = (
+                f"{len(flagged)} of {len(findings)} drift findings failed "
+                f"cross-year verification and were withheld"
+            )   
+        
 
         state["drift_findings"] = [f.__dict__ for f in findings]
         state["report"] = {

@@ -306,6 +306,30 @@ def make_retrieval_node(
 
     return retrieval_node
 
+def make_other_year_retriever(embedder, pg, pc, bm25, reranker, config=None):
+    config = config or load_retrieval_config()
+
+    def _fn(cik, year, query, k=5):
+        hits = retrieve(
+            query=query,
+            rerank_query=query,
+            embedder=embedder,
+            pg=pg,
+            pc=pc,
+            bm25=bm25,
+            reranker=reranker,
+            config=dataclasses.replace(config, final_top_k=k),
+            filters={
+                "cik": cik,
+                "fiscal_year": year,
+                "item_key": {"$in": ["1A", "1C"]},
+            },
+            query_type="drift",
+        )
+        return [h.parent_text for h in hits]
+
+    return _fn
+
 
 def build_graph(
     call_llm: Callable[[str, str], str],
@@ -322,7 +346,13 @@ def build_graph(
         get_tools_for_agent("supervisor") == []
     ), "supervisor must have zero bound tools (section 8.2)"
 
-    drift_agent = DriftAgent(call_llm=call_llm, entailment_checker=entailment_checker)
+    drift_agent = DriftAgent(
+        call_llm=call_llm,
+        entailment_checker=entailment_checker,
+        retrieve_other_year=make_other_year_retriever(
+            embedder, pg, pc, bm25, reranker, retrieval_config
+        ),
+    )
     retrieval_node = make_retrieval_node(
         embedder, pg, pc, bm25, reranker, retrieval_config
     )
