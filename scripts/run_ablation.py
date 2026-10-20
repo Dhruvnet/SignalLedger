@@ -168,7 +168,7 @@ def main(golden_qa_path: str, out_path: str, limit: int | None = None, seed: int
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--golden-qa", default="data/eval_sets/golden_qa.v2.jsonl")
+    parser.add_argument("--golden-qa", default="data/eval_sets/golden_qa.v4.jsonl")
     parser.add_argument("--out", default="docs/ablation_report.md")
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--seed", type=int, default=42)
