@@ -30,6 +30,7 @@ from findocgpt.security.provenance_wrapper import (
 from findocgpt.verification.citation_checker import ProseClaim
 import re as _re
 from findocgpt.verification.xbrl_verdict import derived_change_lines
+from findocgpt.verification.citation_checker import _content_words
 
 logger = logging.getLogger(__name__)
 
@@ -98,7 +99,9 @@ ANSWER ALIGNMENT
 CITATIONS
 - Use plain ASCII square brackets [ ] only. Never use 【 】 or other brackets.
 - Every sentence that makes a factual claim MUST end with an inline citation in
-  the exact form [chunk_id: <id>], using the chunk_id from the tag it came from.
+  the exact form [chunk_id: <label>], where <label> is the chunk_id attribute of
+  the <retrieved_data> tag it came from (a short label such as C1 or C2). Copy
+  the label exactly. Never shorten, combine, or invent labels. One label per tag.
 - For a STRUCTURED_XBRL_FACTS value, cite [xbrl: <concept> FY<fiscal_year>]
   instead of a chunk_id. Cite it once; do not add sentences confirming it again.
 - Cite the specific chunk that directly supports the claim in that sentence.
@@ -147,7 +150,7 @@ _CLAIM_RE = re.compile(
 )
 
 _CITE_TAG_RE = re.compile(
-    rf"\[(?:chunk_id:\s*)?(?:{_CHUNK_ID_SHAPE})\]|\[xbrl:\s*[^\]]+\]"
+    rf"\[(?:chunk_id:\s*)?(?:{_CHUNK_ID_SHAPE})\]|\[xbrl:|\[unverified|【"
 )
 _SENT_SPLIT_RE = re.compile(r"(?<=[.!?\]])[ \t]+(?!\[)")
 
@@ -155,6 +158,8 @@ _SENT_SPLIT_RE = re.compile(r"(?<=[.!?\]])[ \t]+(?!\[)")
 _DERIVED_TAG_RE = re.compile(
     r"\[(?:chunk_id:\s*)?DERIVED_FACTS\]|【(?:chunk_id:\s*)?DERIVED_FACTS】"
 )
+
+_ANY_CHUNK_TAG_RE = re.compile(r"\[(?:chunk_id:\s*)?(\d+:[^\]]+?)\s*\]")
 
 
 def _resolve_derived_citations(
@@ -209,7 +214,10 @@ def _propagate_trailing_citation(answer: str) -> str:
 
 
 def _format_synthesis_prompt(
-    query: str, chunks: list[dict], numeric_verifications: list[dict] | None = None
+    query: str,
+    chunks: list[dict],
+    numeric_verifications: list[dict] | None = None,
+    alias_out: dict[str, str] | None = None,
 ) -> str:
     # capped, used = [], 0
     # for c in chunks[:MAX_SYNTHESIS_CHUNKS]:
@@ -244,7 +252,13 @@ def _format_synthesis_prompt(
                 return full[start : start + MAX_CHUNK_CHARS]
         return (c.get("focus_text") or full)[:MAX_CHUNK_CHARS]
 
-    capped = [{**c, "text": _view(c)} for c in picked]
+    capped = []
+    for i, c in enumerate(picked, 1):
+        alias = f"C{i}"
+        if alias_out is not None:
+            alias_out[alias] = c["chunk_id"]
+        # _view(c) runs on the ORIGINAL c so pinned_ctx lookup still works
+        capped.append({**c, "chunk_id": alias, "text": _view(c)})
 
     prompt = f"QUESTION:\n{query}\n\nEVIDENCE:\n{wrap_chunks(capped)}"
 
@@ -279,10 +293,87 @@ def _format_synthesis_prompt(
 
     prompt += (
         "\n\nREMINDER: end EVERY sentence with its own citation "
-        "[chunk_id: <id>] or [xbrl: <concept> FY<year>]. "
+        "[chunk_id: <label>] (e.g. [chunk_id: C2]) or "
+        "[xbrl: <concept> FY<year>]. Copy the label exactly. "
         "No sentence without a citation. One citation per sentence."
     )
     return prompt
+
+
+def _repair_chunk_ids(answer: str, chunks: list[dict]) -> str:
+    """LLM sometimes drops a segment of the chunk_id. Resolve against the
+    evidence set: same filing:item:child prefix + every remaining segment
+    present, then break ties by claim-text overlap. Unresolvable -> leave
+    as-is; _mark_invalid_citations flags it afterwards."""
+    valid = {c["chunk_id"] for c in chunks}
+    text_by_id = {c["chunk_id"]: (c.get("focus_text") or c["text"]) for c in chunks}
+
+    def fix(sentence: str) -> str:
+        m = _ANY_CHUNK_TAG_RE.search(sentence)
+        if not m:
+            return sentence
+        raw = m.group(1).strip()
+        if raw in valid:
+            return sentence
+        parts = raw.split(":")
+        if len(parts) < 4 or parts[2] != "child":
+            return sentence
+        prefix = ":".join(parts[:3]) + ":"
+        tail = set(parts[3:])
+        cands = [
+            v
+            for v in valid
+            if v.startswith(prefix) and tail <= set(v[len(prefix) :].split(":"))
+        ]
+        if len(cands) > 1:
+            body_words = _content_words(sentence[: m.start()])
+            scored = sorted(
+                ((len(body_words & _content_words(text_by_id[c])), c) for c in cands),
+                reverse=True,
+            )
+            if scored[0][0] > scored[1][0]:
+                cands = [scored[0][1]]
+        if len(cands) == 1:
+            logger.warning("repaired chunk_id %r -> %r", raw, cands[0])
+            return (
+                sentence[: m.start()] + f"[chunk_id: {cands[0]}]" + sentence[m.end() :]
+            )
+        logger.warning("unresolvable chunk_id %r (cands=%s)", raw, cands)
+        return sentence
+
+    return "\n".join(
+        " ".join(fix(p) for p in _SENT_SPLIT_RE.split(line))
+        for line in answer.split("\n")
+    )
+
+
+_ALIAS_TAG_RE = re.compile(r"\[(?:chunk_id:\s*)?(C\d+)\s*\]")
+_CHUNK_TAG_ANY_RE = re.compile(r"\[chunk_id:\s*([^\]]*?)\s*\]")
+
+
+def _resolve_aliases(answer: str, alias_map: dict[str, str]) -> str:
+    """Map short labels (C1, C2...) the LLM saw back to real chunk_ids."""
+
+    def sub(m: re.Match) -> str:
+        real = alias_map.get(m.group(1))
+        return f"[chunk_id: {real}]" if real else m.group(0)
+
+    return _ALIAS_TAG_RE.sub(sub, answer)
+
+
+def _mark_invalid_citations(answer: str, valid_ids: set[str]) -> str:
+    """Final sweep. Any [chunk_id: X] where X is not a real evidence chunk
+    (mangled, hallucinated, 'C1, C2', unresolved DERIVED_FACTS) becomes an
+    explicit marker. Never ships a fake tag that the verifier would count
+    as cited."""
+
+    def sub(m: re.Match) -> str:
+        if m.group(1) in valid_ids:
+            return m.group(0)
+        logger.warning("invalid citation tag replaced: %r", m.group(0))
+        return "[unverified: bad citation id]"
+
+    return _CHUNK_TAG_ANY_RE.sub(sub, answer)
 
 
 def _extract_claims(answer: str) -> list[ProseClaim]:
@@ -479,8 +570,12 @@ def synthesis_node(
             )
             return state
 
+        alias_map: dict[str, str] = {}
         user_prompt = _format_synthesis_prompt(
-            state["query"], chunks, state.get("numeric_verifications")
+            state["query"],
+            chunks,
+            state.get("numeric_verifications"),
+            alias_out=alias_map,
         )
         raw_answer = call_llm(SYNTHESIS_SYSTEM_PROMPT, user_prompt)
 
@@ -494,11 +589,17 @@ def synthesis_node(
         raw_answer = re.sub(
             r"【\s*(?:chunk_id:\s*)?([^】]+?)\s*】", r"[chunk_id: \1]", raw_answer
         )
-        
+
+        valid_chunk_ids = {c["chunk_id"] for c in chunks}
+
+        # ORDER MATTERS: fix/flag ids BEFORE propagate, so propagate only
+        # copies tags that are real.
+        raw_answer = _resolve_aliases(raw_answer, alias_map)
+        raw_answer = _repair_chunk_ids(raw_answer, chunks)
         raw_answer = _resolve_derived_citations(
             raw_answer, state.get("numeric_verifications")
         )
-        
+        raw_answer = _mark_invalid_citations(raw_answer, valid_chunk_ids)
         raw_answer = _propagate_trailing_citation(raw_answer)
 
         # Remove duplicate consecutive citation tags ...
@@ -508,10 +609,11 @@ def synthesis_node(
 
         state["_debug_raw_llm_output"] = raw_answer  # type: ignore[typeddict-item]
         state["_debug_synthesis_prompt"] = user_prompt  # type: ignore[typeddict-item]
+        state["_debug_alias_map"] = alias_map  # type: ignore[typeddict-item]
         logger.debug("synthesis raw_answer=%r", raw_answer)
 
         claims = _extract_claims(raw_answer)
-        valid_chunk_ids = {c["chunk_id"] for c in chunks}
+        # valid_chunk_ids = {c["chunk_id"] for c in chunks}
         claims = [
             c
             for c in claims
@@ -521,13 +623,13 @@ def synthesis_node(
         # Dedupe claims by cited_chunk_id — LLM sometimes cites the same
         # chunk twice in different bracket styles (CJK + ASCII). Keep first
         # occurrence only; the citation check on a duplicate adds no signal.
-        seen_keys: set[tuple[str, str]] = set()
-        deduped_claims: list = []
-        for c in claims:
-            key = (
-                c.cited_chunk_id.removeprefix("numeric_verified:"),
-                " ".join(c.claim_text.lower().split()),
-            )
+        # seen_keys: set[tuple[str, str]] = set()
+        # deduped_claims: list = []
+        # for c in claims:
+        #     key = (
+        #         c.cited_chunk_id.removeprefix("numeric_verified:"),
+        #         " ".join(c.claim_text.lower().split()),
+        #     )
         # Several sentences citing the same chunk -> ONE claim, so the
         # verifier makes one judge call per chunk, not one per sentence.
         # xbrl claims stay separate (they never reach the entailment judge).
