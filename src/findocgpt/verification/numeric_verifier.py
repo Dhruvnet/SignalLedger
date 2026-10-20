@@ -120,48 +120,83 @@ _TABLE_UNIT_RE = re.compile(
     r"\bin\s+(thousand|million|billion|trillion)s?\b", re.IGNORECASE
 )
 
+def _unit_scales_something_else(window: str, m: re.Match) -> bool:
+    """True if this 'in <unit>' belongs to shares / an 'except' clause,
+    not to the dollar figures.
+      '(In millions, except number of shares ... reflected in thousands ...)'
+          -> 'in thousands' is for shares -> skip
+      '(net income in millions and shares in thousands)'
+          -> 'in thousands' is for shares -> skip
+    Look only at text since the last '(' before the unit phrase."""
+    seg = window[: m.start()].rsplit("(", 1)[-1].lower()
+    return "except" in seg or "share" in seg
+
 
 def _detect_table_unit_multiplier(
     text: str, match_start: int, lowered_keywords: list[str], lookback_chars: int = 6000
 ) -> int:
-    """Scan backward from a matched number's position for a table-level
-    unit declaration (e.g. "in millions") within a bounded window, and pick
-    whichever declaration is nearest to the CONCEPT KEYWORD, not nearest to
-    the number itself.
-
-    Real failure this guards against: a single header sentence can declare
-    two different units for two different line items, e.g. "(net income in
-    millions and shares in thousands)". "Nearest to the number" picks
-    whichever unit phrase happens to sit closer to the eventual number
-    match -- which here is "in thousands" (attached to "shares"), even
-    though the number being checked is net income, whose actual unit is
-    "in millions". Confirmed live: AAPL FY2022 EPS table, produced a false
-    1000x-off CONFLICTING_EVIDENCE. Tying the match to the nearest KEYWORD
-    occurrence instead correctly follows "<concept> in <unit>" phrasing.
-
-    NOTE: caller must pass the FULL filing text and an offset into that
-    full text -- not a single line and an offset relative to that line.
-    A table's unit declaration is very often on a prior line to the row
-    being matched.
-    """
     window_start = max(0, match_start - lookback_chars)
     window = text[window_start:match_start]
-    unit_matches = list(_TABLE_UNIT_RE.finditer(window))
+
+    unit_matches = [
+        m
+        for m in _TABLE_UNIT_RE.finditer(window)
+        if not _unit_scales_something_else(window, m)
+    ]
     if not unit_matches:
         return 1
 
     keyword_positions = _find_keyword_positions(window.lower(), lowered_keywords)
     if not keyword_positions:
-        # no concept keyword anywhere in the lookback window -- nothing to
-        # anchor to, fall back to nearest-to-number as a best-effort guess
-        scale = unit_matches[-1].group(1).lower()
-        return _SCALE_WORDS.get(scale, 1)
+        return _SCALE_WORDS.get(unit_matches[-1].group(1).lower(), 1)
 
     best_unit = min(
         unit_matches,
         key=lambda m: min(abs(m.start() - kp) for kp in keyword_positions),
     )
     return _SCALE_WORDS.get(best_unit.group(1).lower(), 1)
+
+# def _detect_table_unit_multiplier(
+#     text: str, match_start: int, lowered_keywords: list[str], lookback_chars: int = 6000
+# ) -> int:
+#     """Scan backward from a matched number's position for a table-level
+#     unit declaration (e.g. "in millions") within a bounded window, and pick
+#     whichever declaration is nearest to the CONCEPT KEYWORD, not nearest to
+#     the number itself.
+
+#     Real failure this guards against: a single header sentence can declare
+#     two different units for two different line items, e.g. "(net income in
+#     millions and shares in thousands)". "Nearest to the number" picks
+#     whichever unit phrase happens to sit closer to the eventual number
+#     match -- which here is "in thousands" (attached to "shares"), even
+#     though the number being checked is net income, whose actual unit is
+#     "in millions". Confirmed live: AAPL FY2022 EPS table, produced a false
+#     1000x-off CONFLICTING_EVIDENCE. Tying the match to the nearest KEYWORD
+#     occurrence instead correctly follows "<concept> in <unit>" phrasing.
+
+#     NOTE: caller must pass the FULL filing text and an offset into that
+#     full text -- not a single line and an offset relative to that line.
+#     A table's unit declaration is very often on a prior line to the row
+#     being matched.
+#     """
+#     window_start = max(0, match_start - lookback_chars)
+#     window = text[window_start:match_start]
+#     unit_matches = list(_TABLE_UNIT_RE.finditer(window))
+#     if not unit_matches:
+#         return 1
+
+#     keyword_positions = _find_keyword_positions(window.lower(), lowered_keywords)
+#     if not keyword_positions:
+#         # no concept keyword anywhere in the lookback window -- nothing to
+#         # anchor to, fall back to nearest-to-number as a best-effort guess
+#         scale = unit_matches[-1].group(1).lower()
+#         return _SCALE_WORDS.get(scale, 1)
+
+#     best_unit = min(
+#         unit_matches,
+#         key=lambda m: min(abs(m.start() - kp) for kp in keyword_positions),
+#     )
+#     return _SCALE_WORDS.get(best_unit.group(1).lower(), 1)
 
 
 # Matches "$391.0 billion", "$1,234.5 million", "$45,678", "391.0 billion",
