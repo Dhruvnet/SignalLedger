@@ -124,6 +124,13 @@ Rules:
   code. Do not mark neutral because a figure is rounded or expressed in a
   different unit. Judge only whether the entity, period, scope and
   relationship the claim describes are supported.
+- Table rows may be tagged [YYYY] with the year block they belong to. Match
+  the claim's period to that tag, not to another year's row.
+- When the claim names a measure ("at cost", "fair value", "net", "gross"),
+  find the table column header whose label matches that measure in meaning,
+  and check the claim's figure against that column of the row. Use the
+  headers printed in the premise; do not assume a column's meaning from its
+  position. If no header in the premise matches the measure, answer neutral.
 """
 
 

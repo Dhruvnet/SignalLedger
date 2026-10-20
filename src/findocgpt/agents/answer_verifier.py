@@ -337,10 +337,10 @@ from findocgpt.verification.citation_checker import (
     check_citations_batch,
 )
 from findocgpt.verification.xbrl_verdict import (
+    annotate_year_blocks,
     derived_change_lines,
     xbrl_claim_verdict,
 )
-
 
 _SENT_SPLIT_RE = re.compile(r"(?<=[.!?\]】])\s+(?![\[【])")
 _CITE_TAG_RE = re.compile(r"\[(?:chunk_id|xbrl|unverified)|【")
@@ -504,12 +504,17 @@ def answer_verifier_node(
             "[computed from XBRL-verified values] " + ln
             for ln in derived_change_lines(numeric_verifications)
         )
+        
         chunk_text_by_id = {}
         for c in chunks:
+            full = c["text"]
             if c["chunk_id"] in pinned:
-                text = c["text"] + (f"\n{derived}" if derived else "")
+                text = annotate_year_blocks(
+                    full + (f"\n{derived}" if derived else "")
+                )
             else:
-                text = c.get("focus_text") or c["text"]
+                tagged = annotate_year_blocks(full)
+                text = tagged if tagged != full else (c.get("focus_text") or full)
             chunk_text_by_id[c["chunk_id"]] = text
         parent_by_id = {c["chunk_id"]: c.get("parent_chunk_id") for c in chunks}
 

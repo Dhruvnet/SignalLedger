@@ -29,7 +29,10 @@ from findocgpt.security.provenance_wrapper import (
 )
 from findocgpt.verification.citation_checker import ProseClaim
 import re as _re
-from findocgpt.verification.xbrl_verdict import derived_change_lines
+from findocgpt.verification.xbrl_verdict import (
+    annotate_year_blocks,
+    derived_change_lines,
+)
 from findocgpt.verification.citation_checker import _content_words
 
 logger = logging.getLogger(__name__)
@@ -74,8 +77,10 @@ ANSWER ALIGNMENT
 - Preserve figures exactly: currency, units, magnitude, sign, percentage, and
   reporting period. Calculate only when the question requires it.
 - Never add or change a unit (thousand, million, billion). Use the unit the
-  cited chunk states for that figure. If the cited chunk states no unit,
-  write the figure exactly as printed and append no unit.
+  cited chunk states for that figure. A table intro such as "(in millions)"
+  states the unit for every figure in that table: apply that unit to the figure.
+  If the chunk states no unit anywhere, write the figure exactly as printed
+  and append no unit.
 - If evidence conflicts, prefer the more specific chunk, keep reporting periods
   distinct, and do not resolve conflicts with outside knowledge.
 - Say exactly "Not found in the provided filings." only when the evidence has
@@ -95,6 +100,11 @@ ANSWER ALIGNMENT
   once in parentheses, e.g. "<question term> (reported as <chunk label>)".
   Use the chunk's label exactly as printed. Only do this when both terms
   mean the same measure; if scope differs, state the difference plainly.
+- Table rows tagged [YYYY] belong to that year's table block. Use only rows
+  tagged with the year the question asks about. Never use another year's row.
+- When a table has several value columns, answer from the column whose header
+  matches the measure the question names, and state that header as printed.
+  Use the headers shown in the chunk; do not guess a column from its position.
 
 CITATIONS
 - Use plain ASCII square brackets [ ] only. Never use 【 】 or other brackets.
@@ -246,10 +256,17 @@ def _format_synthesis_prompt(
         if ctx:
             idx = full.find(ctx[:60])
             if idx != -1:
-                # window around the verified row; start early to keep the
-                # "(In millions...)" table header in view
                 start = max(0, idx - 1500)
-                return full[start : start + MAX_CHUNK_CHARS]
+                return annotate_year_blocks(full[start : start + MAX_CHUNK_CHARS])
+
+        # Year-block tables (bare "2022" / "2021" lines) must be tagged from
+        # the FULL chunk. focus_text can start mid-table and drop the year line.
+        annotated = annotate_year_blocks(full)
+        if annotated != full:
+            m = re.search(r"^\s*(?:19|20)\d{2}\s*$", annotated, re.M)
+            start = max(0, m.start() - 400) if m else 0  # keep "(in millions)" intro
+            return annotated[start : start + MAX_CHUNK_CHARS]
+
         return (c.get("focus_text") or full)[:MAX_CHUNK_CHARS]
 
     capped = []
@@ -351,14 +368,26 @@ _ALIAS_TAG_RE = re.compile(r"\[(?:chunk_id:\s*)?(C\d+)\s*\]")
 _CHUNK_TAG_ANY_RE = re.compile(r"\[chunk_id:\s*([^\]]*?)\s*\]")
 
 
+_LABEL_TOKEN_RE = re.compile(r"\bC\d+\b")
+_ANY_BRACKET_TAG_RE = re.compile(r"\[(?:chunk_id:\s*)?([^\[\]]*?)\s*\]")
+
+
 def _resolve_aliases(answer: str, alias_map: dict[str, str]) -> str:
-    """Map short labels (C1, C2...) the LLM saw back to real chunk_ids."""
+    """Map short labels (C1, C2...) the LLM saw back to real chunk_ids.
+    Tolerates 'C5, C6', 'C6†L10-L12' and similar: takes the labels found
+    inside the bracket. If several, keeps the first (verifier still checks
+    it against that chunk and flags it if the claim is not supported)."""
 
     def sub(m: re.Match) -> str:
-        real = alias_map.get(m.group(1))
-        return f"[chunk_id: {real}]" if real else m.group(0)
+        labels = _LABEL_TOKEN_RE.findall(m.group(1))
+        real = [alias_map[lb] for lb in labels if lb in alias_map]
+        if not real:
+            return m.group(0)
+        if len(labels) > 1:
+            logger.warning("multiple labels in one tag %r -> using %r", m.group(0), real[0])
+        return f"[chunk_id: {real[0]}]"
 
-    return _ALIAS_TAG_RE.sub(sub, answer)
+    return _ANY_BRACKET_TAG_RE.sub(sub, answer)
 
 
 def _mark_invalid_citations(answer: str, valid_ids: set[str]) -> str:

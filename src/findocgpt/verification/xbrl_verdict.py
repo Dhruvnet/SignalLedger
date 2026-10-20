@@ -50,6 +50,35 @@ _STATUS_TO_VERDICT = {
 def _normalize(text: str) -> str:
     return text.replace("\u202f", " ").replace("\u00a0", " ")
 
+_BARE_YEAR_RE = re.compile(r"^\s*(?:19|20)\d{2}\s*$")
+
+
+def annotate_year_blocks(text: str) -> str:
+    """Stamp each table row with the year block it sits under.
+
+    Apple's investment table is two tables back to back (2022, then 2021)
+    with identical row labels. The year appears once, as a bare line above
+    each table. After chunking, a row like 'Commercial paper | 718 | ...'
+    no longer says which year it is, so the LLM grabbed the 2021 row.
+    This rewrites rows as '[2022] Commercial paper | 718 | ...'.
+
+    A line holding only a year opens a block. Lines containing '|' inside
+    the block get the prefix. A long prose line (footnote or paragraph)
+    closes the block."""
+    out: list[str] = []
+    year: Optional[str] = None
+    for ln in text.split("\n"):
+        if _BARE_YEAR_RE.match(ln):
+            year = ln.strip()
+            out.append(ln)
+        elif year and "|" in ln:
+            out.append(f"[{year}] {ln}")
+        elif year and "|" not in ln and len(ln) > 80:
+            year = None
+            out.append(ln)
+        else:
+            out.append(ln)
+    return "\n".join(out)
 
 def _resolve_xbrl_ref(ref: str) -> Optional[tuple[str, int]]:
     """'us-gaap:NetIncomeLoss FY2022' -> ('net_income', 2022). None if the
