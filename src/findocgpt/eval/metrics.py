@@ -13,7 +13,8 @@ Two retrieval families:
 Parent-level conventions (all functions agree):
   * Retrieved chunks are collapsed to unique parents, order preserved.
   * Rank / MRR / hit@k are computed over that deduped parent list.
-  * Precision = relevant parents / parents returned (len(top)), not / k.
+   `````Precision = relevant parents / parents returned (len(top)), not / k.``````
+  * Precision = relevant parents in top-k / k.
   * Recall    = relevant parents found / total gold parents.
   * Unanswerable (no gold): per-row score is 1.0 if nothing retrieved, else 0.0.
 
@@ -346,7 +347,8 @@ def retrieval_metrics_parent(
     rr = next((1 / r for r, p in enumerate(top, 1) if p in gk), 0.0)
 
     return RetrievalMetricReport(
-        precision_at_5=hits / len(top) if top else 0.0,
+        # precision_at_5=hits / len(top) if top else 0.0,
+        precision_at_5=hits / k,
         recall_at_5=hits / len(gk),
         mrr=rr,
         k=k,
