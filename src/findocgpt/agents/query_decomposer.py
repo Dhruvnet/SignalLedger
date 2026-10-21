@@ -64,6 +64,9 @@ Rules for query_type:
   or more filings or periods: what language was added, removed, or reworded.
   It REQUIRES a cross-filing comparison. "comparison" must have two or more entries; if it is [], not "drift".
   A question about what ONE filing says, even about risk factors, is "general" with section_hint "1A".
+  A question asking how filings DESCRIBE or STATE a topic, without asking what
+  changed, was added, removed or reworded, is also "general" with section_hint "1A",
+  even when it names several years.
   Mentioning "risk factors" alone never makes a query "drift".
 - "numeric": the user wants a reported quantity (an amount, ratio, or share
   count from the financial statements or MD&A), including how that

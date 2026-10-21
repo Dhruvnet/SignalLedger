@@ -127,7 +127,9 @@ def answer_verifier_node(
 
         # drift path: findings already checked inside drift_agent.run(),
         # just reshape into the shared verification_report schema
-        if report is not None:
+        if report is not None and (
+            report.get("findings_passed") or report.get("findings_flagged")
+        ):
             state["verification_report"] = _verification_report_from_drift_report(report)  # type: ignore[typeddict-item]
             log_trace(
                 state,

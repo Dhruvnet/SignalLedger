@@ -671,7 +671,9 @@ def synthesis_node(
         report = state.get("report")
 
         # drift path: report already exists and is already entailment-checked
-        if report is not None:
+        if report is not None and (
+            report.get("findings_passed") or report.get("findings_flagged")
+        ):
             answer, citations = _build_answer_from_drift_report(report)
             state["answer"] = answer  # type: ignore[typeddict-item]
             state["citations"] = citations  # type: ignore[typeddict-item]
