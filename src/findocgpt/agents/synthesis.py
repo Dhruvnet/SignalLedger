@@ -135,7 +135,9 @@ CITATIONS
 - A sentence may contain ONLY facts stated in the single chunk it cites. Do
   not add examples, names, or explanations taken from another chunk or from
   memory. If two facts come from two chunks, write two sentences.
-
+- If one part of the question has no support in the evidence, write exactly
+  "Not found in the provided filings." for that part, with NO citation.
+  
 OUTPUT
 - Be concise. Return only the final answer. No preamble, methodology, markdown
   links, footnotes, or invented citation IDs.
@@ -222,6 +224,19 @@ def _propagate_trailing_citation(answer: str) -> str:
         out_lines.append(" ".join(out))
     return "\n".join(out_lines)
 
+def _best_window(text: str, query: str, size: int) -> str:
+    """Keep the `size`-char slice of text sharing the most content words
+    with the query, instead of always the head."""
+    if len(text) <= size:
+        return text
+    qw = _content_words(query)
+    step = max(size // 4, 1)
+    best_start, best_score = 0, -1
+    for s in list(range(0, len(text) - size, step)) + [len(text) - size]:
+        score = len(qw & _content_words(text[s : s + size]))
+        if score > best_score:
+            best_start, best_score = s, score
+    return text[best_start : best_start + size]
 
 def _format_synthesis_prompt(
     query: str,
@@ -244,7 +259,12 @@ def _format_synthesis_prompt(
         if v.get("source_chunk_id")
     }
     ranked = sorted(
-        chunks, key=lambda c: (c.get("rank_in_year", 0), -c.get("score", 0))
+        chunks,
+        key=lambda c: (
+            not c.get("in_hint", False),
+            c.get("rank_in_year", 0),
+            -c.get("score", 0),
+        ),
     )
     picked = ranked[:MAX_SYNTHESIS_CHUNKS] + [
         c for c in ranked[MAX_SYNTHESIS_CHUNKS:] if c["chunk_id"] in pinned_ctx
@@ -267,7 +287,7 @@ def _format_synthesis_prompt(
             start = max(0, m.start() - 400) if m else 0  # keep "(in millions)" intro
             return annotated[start : start + MAX_CHUNK_CHARS]
 
-        return (c.get("focus_text") or full)[:MAX_CHUNK_CHARS]
+        return _best_window(c.get("focus_text") or full, query, MAX_CHUNK_CHARS)
 
     capped = []
     for i, c in enumerate(picked, 1):
@@ -384,7 +404,9 @@ def _resolve_aliases(answer: str, alias_map: dict[str, str]) -> str:
         if not real:
             return m.group(0)
         if len(labels) > 1:
-            logger.warning("multiple labels in one tag %r -> using %r", m.group(0), real[0])
+            logger.warning(
+                "multiple labels in one tag %r -> using %r", m.group(0), real[0]
+            )
         return f"[chunk_id: {real[0]}]"
 
     return _ANY_BRACKET_TAG_RE.sub(sub, answer)
@@ -562,6 +584,86 @@ def _build_answer_from_drift_report(report: dict) -> tuple[str, list[str]]:
     return "\n".join(lines), list(dict.fromkeys(citations))
 
 
+import math
+
+_NUM_TOKEN_RE = re.compile(r"\d[\d,]*\.?\d*")
+_SCALES = (1, 1e3, 1e6, 1e-3, 1e-6)
+
+
+def _numbers(text: str) -> list[tuple[float, int]]:
+    """(value, printed_decimals). Skips bare years like 2022."""
+    out = []
+    for tok in _NUM_TOKEN_RE.findall(text):
+        tok = tok.rstrip(".,")
+        raw = tok.replace(",", "")
+        if not raw:
+            continue
+        dec = len(raw.split(".")[1]) if "." in raw else 0
+        val = float(raw)
+        if dec == 0 and "," not in tok and 1900 <= val <= 2100:
+            continue
+        out.append((val, dec))
+    return out
+
+
+def _is_derived_from(sentence: str, cited_sentences: list[str]) -> bool:
+    """True only if EVERY number in `sentence` is a cited number or an
+    arithmetic result (diff, sum, ratio, pct change) of two cited numbers."""
+    targets = _numbers(sentence)
+    if not targets:
+        return False
+    base = [v for s in cited_sentences for v, _ in _numbers(s)]
+    if len(base) < 2:
+        return False
+    cands = set(base)
+    for i, a in enumerate(base):
+        for b in base[i + 1:]:
+            cands |= {abs(a - b), a + b}
+            if a:
+                cands |= {abs((b - a) / a) * 100, b / a}
+            if b:
+                cands |= {abs((a - b) / b) * 100, a / b}
+    for x, dec in targets:
+        ok = any(
+            round(c * s, dec) == round(x, dec) or math.isclose(c * s, x, rel_tol=1e-6)
+            for c in cands
+            for s in _SCALES
+        )
+        if not ok:
+            return False
+    return True
+
+
+_TAG_STRIP_RE = re.compile(r"\[[^\]]*\]|【[^】]*】")
+
+
+def _find_derived_sentences(answer: str) -> list[str]:
+    """Uncited sentences whose numbers are all derivable from the cited
+    sentences before them in the answer (across lines)."""
+    derived = []
+    cited_so_far: list[str] = []
+    for line in answer.split("\n"):
+        for piece in _SENT_SPLIT_RE.split(line.strip()):
+            if not piece:
+                continue
+            if _CITE_TAG_RE.search(piece):
+                cited_so_far.append(_TAG_STRIP_RE.sub("", piece))
+            elif cited_so_far and _is_derived_from(piece, cited_so_far):
+                derived.append(piece.strip())
+    return derived
+
+_ANY_CITE_RE = re.compile(r"\[chunk_id:[^\]]*\]|【[^】]*】")
+
+
+def _has_multi_cite_sentence(answer: str) -> bool:
+    """True if any sentence carries 2+ citation tags (breaks the
+    one-fact-per-sentence rule; claim extraction mis-splits it)."""
+    for line in answer.split("\n"):
+        for piece in _SENT_SPLIT_RE.split(line.strip()):
+            if len(set(_ANY_CITE_RE.findall(piece))) > 1:
+                return True
+    return False
+
 def synthesis_node(
     call_llm: Callable[[str, str], str],
 ) -> Callable[[FinDocState], FinDocState]:
@@ -607,6 +709,17 @@ def synthesis_node(
             alias_out=alias_map,
         )
         raw_answer = call_llm(SYNTHESIS_SYSTEM_PROMPT, user_prompt)
+        if _has_multi_cite_sentence(raw_answer):
+            logger.warning("multi-citation sentence; retrying synthesis once")
+            raw_answer = call_llm(
+                SYNTHESIS_SYSTEM_PROMPT,
+                user_prompt
+                + "\n\nYour previous answer put two citations on ONE sentence:\n"
+                + raw_answer
+                + "\n\nRewrite it. One fact per sentence, exactly ONE citation "
+                "per sentence. A comparison or change goes in its own sentence "
+                "and cites nothing new, or is omitted.",
+            )
 
         raw_answer = (
             raw_answer.replace("\u2011", "-")
@@ -683,8 +796,11 @@ def synthesis_node(
         claims, raw_answer = _override_xbrl_citations_with_verified_chunks(
             claims, state.get("numeric_verifications"), raw_answer
         )
-
+        state["derived_sentences"] = _find_derived_sentences(raw_answer)  # type: ignore[typeddict-item]
+        # logger.warning("[DBG] derived=%r", _find_derived_sentences(raw_answer))
         state["answer"] = raw_answer  # type: ignore[typeddict-item]
+        
+        
         # dedupe: overriding two xbrl claims that both resolved to the same
         # verified chunk (Q1's double-citation case) would otherwise list
         # that chunk_id twice -- dict.fromkeys preserves first-seen order.

@@ -134,6 +134,8 @@ def make_retrieval_node(
             use_hint = query_type == "general" or (
                 query_type == "numeric" and not state.get("concept")
             )
+            is_general = use_hint
+            # logger.warning("[DBG] q_type=%s concept=%s hint=%s is_general=%s", query_type, state.get("concept"), section_hint, is_general)
             retr_q = (
                 f"{sub_q}. {hint}"
                 if (config.use_search_hint and hint and use_hint)
@@ -145,7 +147,7 @@ def make_retrieval_node(
                     "fiscal_year": year,
                     "item_key": {"$in": ["1A", "1C"]},
                 }
-            elif section_hint and query_type == "general":
+            elif section_hint and is_general:
                 # Use section_hint as a Pinecone metadata filter for dense search
                 # to focus on the right section, while BM25 sparse search remains
                 # unfiltered (it already scopes by filing_id).
@@ -185,11 +187,15 @@ def make_retrieval_node(
                 query_type=state.get("query_type"),
                 section_hint=state.get("section_hint"),
             )
+            
+            hint_ids = (
+                {h.chunk_id for h in hits} if (section_hint and is_general) else set()
+            )
             # general queries: the section hint is a guess, so also search the
             # whole filing and merge. If the year-scoped search still finds
             # nothing, retry across every ingested year for this cik (a bare
             # year in the query is often the event year, not the filing year).
-            if query_type == "general":
+            if is_general:
                 # section_hint is a guess, not a fact: also search the whole
                 # filing for this year and let the reranker pick the best chunks.
                 if section_hint:
@@ -245,14 +251,15 @@ def make_retrieval_node(
             #     sub_q[:60],
             #     [(h.chunk_id, round(h.rerank_score, 3)) for h in hits],
             # )
-            return year, sq_idx, hits
+            return year, sq_idx, hits, hint_ids
 
         all_chunks = []
         with ThreadPoolExecutor(max_workers=min(len(tasks), 4)) as pool:
-            for year, sq_idx, hits in pool.map(_run, tasks):
+            for year, sq_idx, hits, hint_ids in pool.map(_run, tasks):
                 for h in hits:
                     chunk = _hit_to_chunk_dict(h, year)
                     chunk["sub_q_idx"] = sq_idx
+                    chunk["in_hint"] = h.chunk_id in hint_ids
                     all_chunks.append(chunk)
 
         if not all_chunks:

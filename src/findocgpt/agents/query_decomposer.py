@@ -130,7 +130,9 @@ Rules for search_all_years:
 Rules for sub_queries:
 - For "drift": return 3 sub-queries: retrieve prior year evidence, retrieve
   current year evidence, compare the two.
-- For "numeric": return [<original query>] (one element, verbatim).
+- For "numeric": return [<original query>] (one element, verbatim) when it asks
+  for ONE figure. If it asks for several distinct figures, return one element
+  per figure, each a short question that keeps the company name.
 - For "general": return one retrieval question per DISTINCT fact the user asks
   for (usually one element, at most 3). The system runs every element
   separately against each fiscal year's filing, so the year is already fixed.
@@ -143,7 +145,7 @@ Rules for sub_queries:
   subject. If the query is already about a single fact, return it verbatim.
 
 Rules for sub_query_hints:
-- Only when query_type is "general" and sub_queries has more than one element:
+- Only when sub_queries has more than one element:
   one entry per sub_query, same order. Each entry follows the search_hint
   vocabulary rules (8 to 15 keywords or short phrases that a filing passage
   answering THAT sub_query would literally contain; no numbers, company names,
@@ -152,8 +154,8 @@ Rules for sub_query_hints:
 - Otherwise return [].
 
 Rules for sub_query_years:
-- Only when query_type is "general" and sub_queries has more than one element:
-  one list per sub_query, same order, holding the four-digit years the user
+- Only when sub_queries has more than one element:
+  one list per sub_query, same order, holding the four-digit years the user.
   tied to THAT sub_query. Example: facts about stores at the end of 2022 and
   employees at the end of 2023 -> [[2022], [2023]]. Use [] for a sub_query
   with no year of its own. Never copy one sub_query's year onto another.
