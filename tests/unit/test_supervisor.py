@@ -1,26 +1,26 @@
-﻿"""Graph-wiring tests. Mocks tool_bindings config, retriever.retrieve, and
-cik_resolver / fiscal_year_matcher so the whole graph runs without network
-access. Uses FakeEntailmentChecker for drift's citation-check step -- the
-mocked call_llm returns drift-findings JSON, not entailment JSON, so a real
-LLMJudgeEntailmentChecker default would misparse it.
+﻿"""Graph-wiring tests. Builds the real graph via build_graph + run_query.
+Mocks: entity_resolution.resolve, supervisor.retrieve, a fake pg, and a
+call_llm that answers by prompt (decomposer gets decomposer JSON, every
+other node gets `other`). No network.
 """
 
 from __future__ import annotations
 
 import json
-from datetime import date
+from types import SimpleNamespace
 
 import pytest
 
 from findocgpt.agents import supervisor, tool_bindings
 from findocgpt.ingestion.cik_resolver import ResolutionError, ResolvedEntity
-from findocgpt.ingestion.fiscal_year_matcher import FilingMatch
-from findocgpt.retrieval.rerank import RerankedHit
+from findocgpt.retrieval.retriever import RetrievalConfig
 from findocgpt.verification.citation_checker import FakeEntailmentChecker
+
+CIK = "0000320193"
 
 
 @pytest.fixture(autouse=True)
-def _patch_tool_binding_table(monkeypatch):
+def _patch_env(monkeypatch):
     monkeypatch.setattr(
         tool_bindings,
         "_load_binding_table",
@@ -29,28 +29,72 @@ def _patch_tool_binding_table(monkeypatch):
             "supervisor": [],
         },
     )
+    # run_query dumps a trace file after each run; keep tests off disk
+    monkeypatch.setattr("findocgpt.agents.supervisor.dump_trace", lambda r: "x")
 
 
-def _fake_filing(year: int) -> FilingMatch:
-    return FilingMatch(
-        cik="0000320193",
-        accession_number=f"acc-{year}",
-        form="10-K",
-        report_date=date(year, 9, 30),
-        filing_date=date(year + 1, 1, 15),
-        primary_document=f"doc-{year}.htm",
-        is_amendment=False,
+class _FakePG:
+    """Only the methods the graph calls."""
+
+    def get_ingested_years(self, cik):
+        return [2023, 2022]  # newest first
+
+    def get_fiscal_years_for_filing_ids(self, ids):
+        # test hits use filing_id == fiscal year when year matters
+        return {i: (i if i >= 2000 else 2023) for i in ids}
+
+    def get_cik_for_filing_ids(self, ids):
+        return {i: CIK for i in ids}
+
+
+def _fake_hit(chunk_id: str, text: str, score: float = 0.9, filing_id: int = 1):
+    # SimpleNamespace: supervisor only reads attributes, so no dependency
+    # on RerankedHit's exact field list
+    return SimpleNamespace(
+        chunk_id=chunk_id,
+        filing_id=filing_id,
+        parent_text=text,
+        rerank_score=score,
+        parent_chunk_id=None,
+        child_text=None,
     )
 
 
-def _fake_hit(chunk_id: str, text: str) -> RerankedHit:
-    return RerankedHit(
-        chunk_id=chunk_id, filing_id=1, parent_text=text, rerank_score=0.9
+def _llm(decomposer_payload: dict, other: str = "[]"):
+    def call(system: str, user: str) -> str:
+        if "financial query analyzer" in system:
+            return json.dumps(decomposer_payload)
+        return other
+
+    return call
+
+
+def _run(query, llm, company_query="Apple"):
+    compiled = supervisor.build_graph(
+        llm,
+        None,
+        _FakePG(),
+        None,
+        None,
+        None,
+        retrieval_config=RetrievalConfig(),
+        entailment_checker=FakeEntailmentChecker(),
+    ).compile()
+    return supervisor.run_query(query, compiled, company_query=company_query)
+
+
+def _patch_entity(monkeypatch):
+    monkeypatch.setattr(
+        "findocgpt.agents.entity_resolution.resolve",
+        lambda q: ResolvedEntity(cik=CIK, ticker="AAPL", title="Apple Inc."),
     )
 
 
-def _mocked_llm_json(findings: list[dict]) -> str:
-    return json.dumps(findings)
+_DRIFT_PAYLOAD = {
+    "query_type": "drift",
+    "comparison": ["FY2022", "FY2023"],
+    "years": [2022, 2023],
+}
 
 
 def test_resolution_failure_short_circuits_to_end(monkeypatch):
@@ -59,14 +103,9 @@ def test_resolution_failure_short_circuits_to_end(monkeypatch):
         lambda q: (_ for _ in ()).throw(ResolutionError("no match")),
     )
 
-    result = supervisor.run_query(
-        query="how did risk factors change",
-        call_llm=lambda sys, usr: "[]",
-        embedder=None,
-        pg=None,
-        pc=None,
-        bm25=None,
-        reranker=None,
+    result = _run(
+        "how did risk factors change",
+        _llm({"query_type": "general"}),
         company_query="TotallyFakeCompanyXYZ",
     )
 
@@ -76,104 +115,140 @@ def test_resolution_failure_short_circuits_to_end(monkeypatch):
 
 
 def test_drift_query_reaches_drift_agent_end_to_end(monkeypatch):
-    monkeypatch.setattr(
-        "findocgpt.agents.entity_resolution.resolve",
-        lambda q: ResolvedEntity(cik="0000320193", ticker="AAPL", title="Apple Inc."),
-    )
-    monkeypatch.setattr(
-        "findocgpt.agents.year_resolution.match_fiscal_year",
-        lambda cik, y: _fake_filing(y),
-    )
-    monkeypatch.setattr(
-        "findocgpt.agents.supervisor.retrieve",
-        lambda **kwargs: [
-            _fake_hit("c1", "we added new cybersecurity risk disclosures")
-        ],
-    )
+    _patch_entity(monkeypatch)
+    # one distinct chunk per fiscal year; filing_id == year so the fake pg
+    # stamps the right year and chunk_id dedupe does not merge them
+    def fake_retrieve(**kw):
+        y = kw["filters"]["fiscal_year"]
+        text = (
+            "we added new cybersecurity risk disclosures"
+            if y == 2023
+            else "general operational risk disclosures only"
+        )
+        return [_fake_hit(f"c{y}", text, filing_id=y)]
 
+    monkeypatch.setattr("findocgpt.agents.supervisor.retrieve", fake_retrieve)
     findings = [
         {
             "category": "new",
             "section": "1C",
             "claim": "we added new cybersecurity risk disclosures",
-            "cited_chunk_id": "c1",
+            "cited_chunk_id": "c2023",
         }
     ]
 
-    result = supervisor.run_query(
-        query="how did cybersecurity risk language change between 2022 and 2023",
-        call_llm=lambda sys, usr: _mocked_llm_json(findings),
-        embedder=None,
-        pg=None,
-        pc=None,
-        bm25=None,
-        reranker=None,
-        company_query="Apple",
-        entailment_checker=FakeEntailmentChecker(),
+    result = _run(
+        "how did cybersecurity risk language change between 2022 and 2023",
+        _llm(_DRIFT_PAYLOAD, other=json.dumps(findings)),
     )
 
-    assert result["resolved_cik"] == "0000320193"
+    assert result["resolved_cik"] == CIK
     assert result["query_type"] == "drift"
-    assert result.get("report") is not None
-    assert result["report"]["citation_accuracy"] == 1.0
+    report = result.get("report")
+    assert report is not None
+    assert report["years_compared"] == [2022, 2023]
+    # wiring only: the finding reached the checker. Whether it passes
+    # entailment is the checker's job (test_citation_checker / test_drift_agent).
+    assert len(report["findings_passed"]) + len(report["findings_flagged"]) == 1
 
 
 def test_non_drift_query_skips_drift_agent(monkeypatch):
-    monkeypatch.setattr(
-        "findocgpt.agents.entity_resolution.resolve",
-        lambda q: ResolvedEntity(cik="0000320193", ticker="AAPL", title="Apple Inc."),
-    )
-    monkeypatch.setattr(
-        "findocgpt.agents.year_resolution.match_fiscal_year",
-        lambda cik, y: _fake_filing(y),
-    )
+    _patch_entity(monkeypatch)
     monkeypatch.setattr(
         "findocgpt.agents.supervisor.retrieve",
         lambda **kwargs: [_fake_hit("c1", "revenue was $391 billion")],
     )
 
-    result = supervisor.run_query(
-        query="what was Tesla revenue in 2023",
-        call_llm=lambda sys, usr: "[]",
-        embedder=None,
-        pg=None,
-        pc=None,
-        bm25=None,
-        reranker=None,
-        company_query="Tesla",
+    # general, not numeric: numeric path runs XBRL verification (network)
+    result = _run(
+        "describe Apple's revenue sources",
+        _llm({"query_type": "general", "years": []}),
     )
 
-    assert result["query_type"] == "numeric"
+    assert result["query_type"] == "general"
     assert result.get("report") is None
     assert result.get("drift_findings") in (None, [])
 
 
 def test_zero_retrieval_hits_sets_partial_result(monkeypatch):
-    monkeypatch.setattr(
-        "findocgpt.agents.entity_resolution.resolve",
-        lambda q: ResolvedEntity(cik="0000320193", ticker="AAPL", title="Apple Inc."),
-    )
-    monkeypatch.setattr(
-        "findocgpt.agents.year_resolution.match_fiscal_year",
-        lambda cik, y: _fake_filing(y),
-    )
+    _patch_entity(monkeypatch)
     monkeypatch.setattr("findocgpt.agents.supervisor.retrieve", lambda **kwargs: [])
 
-    result = supervisor.run_query(
-        query="how did risk language change between 2022 and 2023",
-        call_llm=lambda sys, usr: "[]",
-        embedder=None,
-        pg=None,
-        pc=None,
-        bm25=None,
-        reranker=None,
-        company_query="Apple",
+    result = _run(
+        "how did risk language change between 2022 and 2023",
+        _llm(_DRIFT_PAYLOAD),
     )
 
-    # retrieval_node sets partial_result with a "zero chunks" reason first;
-    # drift_agent runs after it, independently finds current/prior chunks
-    # both empty, and overwrites the reason with its own more specific
-    # message. Both nodes correctly detect the failure -- assert on the
-    # final state, which is drift_agent's message since it's the last writer.
+    # retrieval_node sets "zero chunks" first; drift_agent runs after,
+    # finds both years empty and overwrites with its own reason. Last
+    # writer wins.
     assert result["partial_result"] is True
     assert "missing evidence" in result["partial_result_reason"]
+
+
+def test_multi_fact_sub_queries_each_retrieved_and_ranked_separately(monkeypatch):
+    """Regression: two-fact question (Amazon stores + employees). Each
+    sub-query must run its own retrieval, no shared hint, and its best
+    chunk must not be buried under the other sub-query's chunks."""
+    _patch_entity(monkeypatch)
+    queries: list[str] = []
+    rerank_queries: list[str] = []
+
+    def fake_retrieve(**kw):
+        queries.append(kw["query"])
+        rerank_queries.append(kw["rerank_query"])
+        tag, base = ("a", 0.9) if "stores" in kw["rerank_query"] else ("b", 0.1)
+        return [
+            _fake_hit(f"{tag}{i}", f"{tag} text {i}", base - i * 0.01)
+            for i in range(4)
+        ]
+
+    monkeypatch.setattr("findocgpt.agents.supervisor.retrieve", fake_retrieve)
+
+    result = _run(
+        "how many physical stores and employees does the company have",
+        _llm(
+            {
+                "query_type": "general",
+                "years": [],
+                "search_hint": "kw",
+                "sub_queries": [
+                    "How many physical stores?",
+                    "How many employees?",
+                ],
+            }
+        ),
+    )
+
+    assert len(set(rerank_queries)) == 2  # one retrieval per sub-query
+    assert all("kw" not in q for q in queries)  # shared hint dropped
+    ids = [c["chunk_id"] for c in result["evidence_pack"]["chunks"]]
+    assert ids.index("b0") < 2  # old global ranking put b0 at index 4
+
+def test_sub_query_years_scope_each_sub_query_to_its_own_year(monkeypatch):
+    _patch_entity(monkeypatch)
+    calls = []
+
+    def fake_retrieve(**kw):
+        fy = kw["filters"]["fiscal_year"]
+        calls.append((kw["rerank_query"], fy))
+        return [_fake_hit(f"x{len(calls)}", "t", filing_id=fy)]
+
+    monkeypatch.setattr("findocgpt.agents.supervisor.retrieve", fake_retrieve)
+
+    _run(
+        "stores in 2022 and employees in 2023",
+        _llm(
+            {
+                "query_type": "general",
+                "years": [2022, 2023],
+                "sub_queries": ["How many physical stores?", "How many employees?"],
+                "sub_query_years": [[2022], [2023]],
+            }
+        ),
+    )
+
+    assert set(calls) == {
+        ("How many physical stores?", 2022),
+        ("How many employees?", 2023),
+    }

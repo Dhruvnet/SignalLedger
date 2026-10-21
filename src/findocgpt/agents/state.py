@@ -26,7 +26,8 @@ class FinDocState(TypedDict, total=False):
 
     query_type: Literal["drift", "numeric", "general"]
     sub_queries: list[str]
-    
+    sub_query_years: list[list[int]]
+            
     concept: str | None
     section_hint: str | None
     search_all_years: bool
@@ -69,6 +70,7 @@ def new_state(query: str) -> FinDocState:
         resolution_error=None,
         query_type="general",
         sub_queries=[],
+        sub_query_years=[],
         concept=None,
         section_hint=None,
         search_all_years=False,

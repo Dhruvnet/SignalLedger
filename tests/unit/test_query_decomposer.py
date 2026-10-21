@@ -37,7 +37,8 @@ def _raising_llm(system_prompt: str, query: str) -> str:
 
 def test_drift_classifies_as_drift():
     q = "how did Apple's cybersecurity risk language change between 2022 and 2023"
-    r = _run(q, {"query_type": "drift", "years": [2022, 2023]})
+    r = _run(q, {"query_type": "drift", "years": [2022, 2023],
+             "comparison": ["FY2022", "FY2023"]})
 
     assert r["query_type"] == "drift"
     assert r["resolved_years"] == [2022, 2023]
@@ -71,7 +72,8 @@ def test_invalid_query_type_from_llm_falls_back_to_general():
 
 def test_drift_no_years_still_produces_subqueries():
     r = _run("how did risk factors change year over year",
-             {"query_type": "drift", "years": []})
+         {"query_type": "drift", "years": [],
+          "comparison": ["latest", "prior"]})
 
     assert r["query_type"] == "drift"
     assert "resolved_years" not in r or r["resolved_years"] == []
@@ -81,7 +83,8 @@ def test_drift_no_years_still_produces_subqueries():
 
 def test_drift_one_year_gives_honest_insufficient_message():
     r = _run("how did risk language change since 2023",
-             {"query_type": "drift", "years": [2023]})
+         {"query_type": "drift", "years": [2023],
+          "comparison": ["FY2023", "latest"]})
 
     assert r["query_type"] == "drift"
     assert len(r["sub_queries"]) == 2
@@ -179,3 +182,56 @@ def test_trace_logged():
 )
 def test_classify_year_kind(query, qtype, expected):
     assert _classify_year_kind(query, qtype) == expected
+
+def test_general_multi_fact_sub_queries_kept_and_shared_hint_dropped():
+    r = _run("fact A and fact B",
+             {"query_type": "general", "years": [2022, 2023],
+              "search_hint": "kw1, kw2",
+              "sub_queries": ["fact A?", "fact B?"]})
+    assert r["sub_queries"] == ["fact A?", "fact B?"]
+    assert r["search_hint"] is None
+
+
+def test_general_single_sub_query_keeps_hint():
+    r = _run("q", {"query_type": "general", "years": [],
+                   "search_hint": "kw1, kw2", "sub_queries": ["q"]})
+    assert r["search_hint"] == "kw1, kw2"
+
+
+def test_sub_queries_capped_at_three():
+    r = _run("q", {"query_type": "general",
+                   "sub_queries": ["a", "b", "c", "d", "e"]})
+    assert len(r["sub_queries"]) == 3
+
+def test_drift_without_comparison_is_downgraded_to_general():
+    r = _run("risk language", {"query_type": "drift", "years": [2022, 2023]})
+    assert r["query_type"] == "general"
+    assert r["section_hint"] == "1A"
+
+def test_multi_fact_each_sub_query_gets_its_own_hint():
+    r = _run("fact A and fact B",
+             {"query_type": "general", "years": [],
+              "sub_queries": ["fact A?", "fact B?"],
+              "sub_query_hints": ["kw a1, kw a2", "kw b1"]})
+    assert r["sub_queries"] == ["fact A?. kw a1, kw a2", "fact B?. kw b1"]
+    assert r["search_hint"] is None
+
+
+def test_multi_fact_missing_hints_leave_sub_queries_unchanged():
+    r = _run("fact A and fact B",
+             {"query_type": "general", "years": [],
+              "sub_queries": ["fact A?", "fact B?"]})
+    assert r["sub_queries"] == ["fact A?", "fact B?"]
+    
+def test_multi_fact_sub_query_years_parsed_per_sub_query():
+    r = _run("a in 2022 and b in 2023",
+             {"query_type": "general", "years": [2022, 2023],
+              "sub_queries": ["a?", "b?"],
+              "sub_query_years": [[2022], [2023]]})
+    assert r["sub_query_years"] == [[2022], [2023]]
+
+
+def test_sub_query_years_malformed_defaults_to_empty():
+    r = _run("q", {"query_type": "general", "sub_queries": ["a?", "b?"],
+                   "sub_query_years": [2022, "x"]})
+    assert r["sub_query_years"] == [[], []]

@@ -104,13 +104,30 @@ def make_retrieval_node(
             return state
 
         sub_queries = state.get("sub_queries") or [state["query"]]
+        sq_years = state.get("sub_query_years") or []
+
+        def _years_for(sq_idx: int) -> list[int]:
+            # a sub-query that names its own year(s) searches only those
+            # filings; calendar-kind queries keep the +1 widening
+            stated = sq_years[sq_idx] if sq_idx < len(sq_years) else []
+            if not stated:
+                return years
+            allowed = set(stated)
+            if state.get("year_kind") == "calendar":
+                allowed |= {y + 1 for y in stated}
+            return [y for y in years if y in allowed] or years
+
         if state.get("query_type") == "drift":
-            tasks = [(year, state["query"]) for year in years]
+            tasks = [(year, state["query"], 0) for year in years]
         else:
-            tasks = [(year, sub_q) for year in years for sub_q in sub_queries]
+            tasks = [
+                (year, sub_q, sq_idx)
+                for sq_idx, sub_q in enumerate(sub_queries)
+                for year in _years_for(sq_idx)
+            ]
 
         def _run(task):
-            year, sub_q = task
+            year, sub_q, sq_idx = task
             query_type = state.get("query_type")
             section_hint = state.get("section_hint")
             hint = state.get("search_hint")
@@ -228,12 +245,15 @@ def make_retrieval_node(
             #     sub_q[:60],
             #     [(h.chunk_id, round(h.rerank_score, 3)) for h in hits],
             # )
-            return year, hits
+            return year, sq_idx, hits
 
         all_chunks = []
         with ThreadPoolExecutor(max_workers=min(len(tasks), 4)) as pool:
-            for year, hits in pool.map(_run, tasks):
-                all_chunks.extend(_hit_to_chunk_dict(h, year) for h in hits)
+            for year, sq_idx, hits in pool.map(_run, tasks):
+                for h in hits:
+                    chunk = _hit_to_chunk_dict(h, year)
+                    chunk["sub_q_idx"] = sq_idx
+                    all_chunks.append(chunk)
 
         if not all_chunks:
             state["partial_result"] = True
@@ -251,7 +271,7 @@ def make_retrieval_node(
         if state.get("query_type") != "drift" and deduped_chunks:
             by_year: dict = {}
             for c in deduped_chunks:
-                by_year.setdefault(c["fiscal_year"], []).append(c)
+                by_year.setdefault((c["fiscal_year"], c.get("sub_q_idx", 0)), []).append(c)
             for lst in by_year.values():
                 lst.sort(key=lambda c: c["score"], reverse=True)
                 for i, c in enumerate(lst):
