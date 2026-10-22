@@ -1,0 +1,19 @@
+qid,category,cause,fused_pos,query
+g2_023,exact_lexical,candidate_gen,,"In Microsoft's fiscal year 2023 10-K, what OEM-related costs are included in cost of revenue?"
+g2_028,semantic_paraphrase,fusion_cutoff,64,"In Tesla's fiscal year 2023 risk factors, what limitation does Tesla cite when evaluating long-term quality and reliability of its products?"
+g2_096,numeric_clean,reranker_drop,15,What was NVIDIA's overall employee turnover rate in fiscal 2022?
+g2_107,numeric_clean,fusion_cutoff,42,How much did Oracle's total amortization of intangible assets increase to in fiscal 2023?
+g2_114,exact_lexical,fusion_cutoff,51,What net-zero target did Cisco announce in September 2021?
+g2_142,numeric_clean,candidate_gen,,"What were GM's cash, cash equivalents, and restricted cash as of December 31, 2022?"
+g2_143,numeric_clean,candidate_gen,,"What were GM Financial's total receivables as of December 31, 2022?"
+g3_051,numeric_clean,reranker_drop,15,"How many people did Microsoft employ as of June 30, 2020?"
+g3_087,numeric_clean,reranker_drop,2,What was Microsoft's net income in fiscal year 2022?
+g3_153,semantic_paraphrase,reranker_drop,13,What does Tesla say about Inflation Reduction Act credits in its 2022 filing?
+g3_170,numeric_clean,reranker_drop,7,What was Tesla's net income attributable to common stockholders in 2023?
+g3_244,numeric_clean,reranker_drop,11,What were Cisco's remaining performance obligations at the end of fiscal 2023?
+g4_013,cross_year,reranker_drop,16,How did Tesla describe product quality and reliability matters in its fiscal 2021 and fiscal 2023 filings?
+g4_014,cross_year,candidate_gen,,How did Alphabet's fiscal 2022 Google Cloud discussion compare with its fiscal 2023 generative AI and Bard discussion?
+g4_026,cross_year,reranker_drop,15,How did Walmart's worldwide associate count change from fiscal 2022 to fiscal 2023?
+g4_030,cross_year,reranker_drop,1,What did Amazon report about its physical-store footprint at the end of 2022 and employee count at the end of 2023?
+g4_032,cross_year,unexpected_hit,2,What did Coca-Cola Consolidated report about bottle and can net pricing in 2022 and consolidated net sales in 2023?
+g4_033,cross_year,unexpected_hit,2,How did Johnson & Johnson's employee count change from fiscal 2022 to fiscal 2023?
