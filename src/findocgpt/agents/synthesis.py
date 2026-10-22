@@ -75,7 +75,11 @@ ANSWER ALIGNMENT
 - Preserve time relationships: do not turn future obligations into completed
   actions, or projections into actual results.
 - Preserve figures exactly: currency, units, magnitude, sign, percentage, and
-  reporting period. Calculate only when the question requires it.
+  reporting period. State figures exactly as printed in the evidence. Do NOT
+  sum, subtract, or derive new numbers yourself, even when the question seems
+  to ask for a total. If a total is not printed, report each component
+  separately, each with its own citation. Only exception: a period change
+  taken from DERIVED_FACTS (see CITATIONS).
 - Never add or change a unit (thousand, million, billion). Use the unit the
   cited chunk states for that figure. A table intro such as "(in millions)"
   states the unit for every figure in that table: apply that unit to the figure.
@@ -83,7 +87,7 @@ ANSWER ALIGNMENT
   and append no unit.
 - If evidence conflicts, prefer the more specific chunk, keep reporting periods
   distinct, and do not resolve conflicts with outside knowledge.
-- Say exactly "Not found in the provided filings." only when the evidence has
+- Say "Not found in the provided filings." only when the evidence has
   nothing relevant to the topic asked. If the evidence covers the topic but at
   a different period, granularity, or scope than the question requested, answer
   from what the evidence does cover, and state its actual basis inside the
@@ -135,8 +139,9 @@ CITATIONS
 - A sentence may contain ONLY facts stated in the single chunk it cites. Do
   not add examples, names, or explanations taken from another chunk or from
   memory. If two facts come from two chunks, write two sentences.
-- If one part of the question has no support in the evidence, write exactly
-  "Not found in the provided filings." for that part, with NO citation.
+- If one part of the question has no support in the evidence, write that
+  part as "<what is missing>: Not found in the provided filings." with NO
+  citation tag at all. A citation on a "Not found" sentence is an error.
   
 OUTPUT
 - Be concise. Return only the final answer. No preamble, methodology, markdown
@@ -236,7 +241,13 @@ def _best_window(text: str, query: str, size: int) -> str:
         score = len(qw & _content_words(text[s : s + size]))
         if score > best_score:
             best_start, best_score = s, score
-    return text[best_start : best_start + size]
+    # snap start back to a sentence/line boundary so the window never opens mid-sentence
+    lo = max(0, best_start - 400)
+    head = text[lo:best_start]
+    cut = max(head.rfind(". "), head.rfind("\n"))
+    if cut != -1:
+        best_start = lo + cut + 1
+    return text[best_start : best_start + size].lstrip()
 
 def _format_synthesis_prompt(
     query: str,
@@ -287,7 +298,7 @@ def _format_synthesis_prompt(
             start = max(0, m.start() - 400) if m else 0  # keep "(in millions)" intro
             return annotated[start : start + MAX_CHUNK_CHARS]
 
-        return _best_window(c.get("focus_text") or full, query, MAX_CHUNK_CHARS)
+        return _best_window(full, query, MAX_CHUNK_CHARS)
 
     capped = []
     for i, c in enumerate(picked, 1):

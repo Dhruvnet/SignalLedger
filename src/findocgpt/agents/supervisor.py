@@ -245,12 +245,12 @@ def make_retrieval_node(
                             sub_q,
                             f"FY{year} filter starved this query -- broadened to all ingested years for cik={cik}",
                         )
-            # logger.warning(
-            #     "[RETR-DEBUG] FY%s sub_q=%r -> %s",
-            #     year,
-            #     sub_q[:60],
-            #     [(h.chunk_id, round(h.rerank_score, 3)) for h in hits],
-            # )
+            logger.warning(
+                "[RETR-DEBUG] FY%s sub_q=%r -> %s",
+                year,
+                sub_q[:60],
+                [(h.chunk_id, round(h.rerank_score, 3)) for h in hits],
+            )
             return year, sq_idx, hits, hint_ids
 
         all_chunks = []
