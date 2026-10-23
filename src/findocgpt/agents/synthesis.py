@@ -37,7 +37,7 @@ from findocgpt.verification.citation_checker import _content_words
 
 logger = logging.getLogger(__name__)
 
-MAX_SYNTHESIS_CHUNKS = 6
+MAX_SYNTHESIS_CHUNKS = 7
 MAX_CHUNK_CHARS = 2600
 MAX_EVIDENCE_CHARS = 14000  # ~3-4k tokens, leaves room for system prompt + answer
 
@@ -229,31 +229,90 @@ def _propagate_trailing_citation(answer: str) -> str:
         out_lines.append(" ".join(out))
     return "\n".join(out_lines)
 
-def _best_window(text: str, query: str, size: int) -> str:
-    """Keep the `size`-char slice of text sharing the most content words
-    with the query, instead of always the head."""
+
+_UNIT_HDR_RE = re.compile(r"\(in (?:thousands|millions|billions)", re.I)
+
+def _best_window(text, query, size, sub_queries=None):
     if len(text) <= size:
         return text
-    qw = _content_words(query)
-    step = max(size // 4, 1)
-    best_start, best_score = 0, -1
-    for s in list(range(0, len(text) - size, step)) + [len(text) - size]:
-        score = len(qw & _content_words(text[s : s + size]))
-        if score > best_score:
-            best_start, best_score = s, score
-    # snap start back to a sentence/line boundary so the window never opens mid-sentence
-    lo = max(0, best_start - 400)
-    head = text[lo:best_start]
-    cut = max(head.rfind(". "), head.rfind("\n"))
-    if cut != -1:
-        best_start = lo + cut + 1
-    return text[best_start : best_start + size].lstrip()
+    qw = set(_content_words(query))
+    for sq in sub_queries or []:
+        qw |= set(_content_words(sq))
+
+    units = []
+    for ln in text.split("\n"):
+        if len(ln) > 600:
+            units.extend(p for p in re.split(r"(?<=[.!?])\s+", ln) if p)
+        elif ln.strip():
+            units.append(ln)
+    uw = [_content_words(u) for u in units]
+
+    def score(i, words):
+        s = len(words & uw[i])
+        if s and " | " in units[i] and re.search(r"\d", units[i]):
+            s += 2  # old numeric-row bonus, unchanged
+        return s
+
+    chosen, used = set(), 0
+
+    # NEW: only when query has 2+ facts. Guarantee each fact a slot.
+    if sub_queries and len(sub_queries) > 1:
+        n = len(units)
+        df = {}
+        for s in uw:
+            for w in s:
+                df[w] = df.get(w, 0) + 1
+        for sq in sub_queries:
+            # drop words in >25% of units (company name, "report"...)
+            g = {w for w in _content_words(sq) if df.get(w, 0) <= max(2, n // 4)}
+            if not g:
+                continue
+            ranked = sorted(range(n), key=lambda i: (-len(g & uw[i]), i))
+            for i in ranked[:3]:
+                if len(g & uw[i]) and i not in chosen and used + len(units[i]) <= size:
+                    chosen.add(i)
+                    used += len(units[i]) + 1
+
+    # OLD loop, unchanged
+    scored = [(score(i, qw), i) for i in range(len(units))]
+    for s, i in sorted(scored, key=lambda t: (-t[0], t[1])):
+        if s == 0 or i in chosen or used + len(units[i]) > size:
+            continue
+        chosen.add(i)
+        used += len(units[i]) + 1
+
+    for i, u in enumerate(units):
+        if i not in chosen and _UNIT_HDR_RE.search(u) and used + len(u) <= size:
+            chosen.add(i)
+            used += len(u) + 1
+    if not chosen:
+        return text[:size]
+
+    out, prev = [], None
+    for i in sorted(chosen):
+        if prev is not None and i != prev + 1:
+            out.append("[...]")
+        out.append(units[i])
+        prev = i
+    return "\n".join(out)
+
+_JUNK_ITEMS = {"9A", "9B", "15", "1C"}
+_JUNK_OK_RE = re.compile(r"auditor|exhibit|internal control|cybersecurity", re.I)
+
+def _drop_junk(chunks: list[dict], query: str) -> list[dict]:
+    if _JUNK_OK_RE.search(query):
+        return chunks
+    kept = [c for c in chunks if c["chunk_id"].split(":")[1] not in _JUNK_ITEMS]
+    return kept if len(kept) >= 3 else chunks
+
 
 def _format_synthesis_prompt(
     query: str,
     chunks: list[dict],
     numeric_verifications: list[dict] | None = None,
     alias_out: dict[str, str] | None = None,
+    sub_queries: list[str] | None = None,
+    view_out: dict[str, str] | None = None,
 ) -> str:
     # capped, used = [], 0
     # for c in chunks[:MAX_SYNTHESIS_CHUNKS]:
@@ -264,6 +323,7 @@ def _format_synthesis_prompt(
     #     t = t[:room]
     #     capped.append({**c, "text": t})
     #     used += len(t)
+    chunks = _drop_junk(chunks, query)
     pinned_ctx = {
         v["source_chunk_id"]: v.get("path_a_context")
         for v in (numeric_verifications or [])
@@ -298,7 +358,7 @@ def _format_synthesis_prompt(
             start = max(0, m.start() - 400) if m else 0  # keep "(in millions)" intro
             return annotated[start : start + MAX_CHUNK_CHARS]
 
-        return _best_window(full, query, MAX_CHUNK_CHARS)
+        return _best_window(full, query, MAX_CHUNK_CHARS, sub_queries)
 
     capped = []
     for i, c in enumerate(picked, 1):
@@ -306,7 +366,10 @@ def _format_synthesis_prompt(
         if alias_out is not None:
             alias_out[alias] = c["chunk_id"]
         # _view(c) runs on the ORIGINAL c so pinned_ctx lookup still works
-        capped.append({**c, "chunk_id": alias, "text": _view(c)})
+        view = _view(c)
+        if view_out is not None:
+            view_out[c["chunk_id"]] = view  # real chunk_id -> text LLM saw
+        capped.append({**c, "chunk_id": alias, "text": view})
 
     prompt = f"QUESTION:\n{query}\n\nEVIDENCE:\n{wrap_chunks(capped)}"
 
@@ -628,7 +691,7 @@ def _is_derived_from(sentence: str, cited_sentences: list[str]) -> bool:
         return False
     cands = set(base)
     for i, a in enumerate(base):
-        for b in base[i + 1:]:
+        for b in base[i + 1 :]:
             cands |= {abs(a - b), a + b}
             if a:
                 cands |= {abs((b - a) / a) * 100, b / a}
@@ -663,6 +726,7 @@ def _find_derived_sentences(answer: str) -> list[str]:
                 derived.append(piece.strip())
     return derived
 
+
 _ANY_CITE_RE = re.compile(r"\[chunk_id:[^\]]*\]|【[^】]*】")
 
 
@@ -674,6 +738,7 @@ def _has_multi_cite_sentence(answer: str) -> bool:
             if len(set(_ANY_CITE_RE.findall(piece))) > 1:
                 return True
     return False
+
 
 def synthesis_node(
     call_llm: Callable[[str, str], str],
@@ -715,12 +780,16 @@ def synthesis_node(
             return state
 
         alias_map: dict[str, str] = {}
+        views: dict[str, str] = {}
         user_prompt = _format_synthesis_prompt(
             state["query"],
             chunks,
             state.get("numeric_verifications"),
             alias_out=alias_map,
+            sub_queries=state.get("sub_queries"),
+            view_out=views,
         )
+        state["synthesis_views"] = views  # type: ignore[typeddict-item]
         raw_answer = call_llm(SYNTHESIS_SYSTEM_PROMPT, user_prompt)
         if _has_multi_cite_sentence(raw_answer):
             logger.warning("multi-citation sentence; retrying synthesis once")
@@ -812,8 +881,7 @@ def synthesis_node(
         state["derived_sentences"] = _find_derived_sentences(raw_answer)  # type: ignore[typeddict-item]
         # logger.warning("[DBG] derived=%r", _find_derived_sentences(raw_answer))
         state["answer"] = raw_answer  # type: ignore[typeddict-item]
-        
-        
+
         # dedupe: overriding two xbrl claims that both resolved to the same
         # verified chunk (Q1's double-citation case) would otherwise list
         # that chunk_id twice -- dict.fromkeys preserves first-seen order.

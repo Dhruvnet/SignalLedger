@@ -44,18 +44,26 @@ def test_drift_path_builds_answer_from_report_no_llm_call():
 
     assert "New AI risk added." in result["answer"]
     assert "[chunk_id: aapl:2023:1A:chunk:12]" in result["answer"]
-    assert "[unverified: neutral]" in result["answer"]
-    assert result["citations"] == ["aapl:2023:1A:chunk:12", "aapl:2022:1C:chunk:03"]
+    assert "withheld" in result["answer"]
+    assert "aapl:2022:1C:chunk:03" not in result["answer"]
+    assert result["citations"] == ["aapl:2023:1A:chunk:12"]
     assert result["prose_claims"] == []
 
 
 def test_drift_path_empty_findings_says_no_drift():
-    report = {"years_compared": [2022, 2023], "findings_passed": [], "findings_flagged": []}
+    report = {
+        "years_compared": [2022, 2023],
+        "findings_passed": [],
+        "findings_flagged": [
+            {"category": "removed", "section": "Item 1C", "claim": "Old clause removed.",
+             "cited_chunk_id": "aapl:2022:1C:chunk:03", "citation_label": "neutral"},
+        ],
+    }
     state = base_state(report=report)
 
     result = synthesis_node(lambda *a, **k: (_ for _ in ()).throw(AssertionError()))(state)
 
-    assert "No drift findings were produced" in result["answer"]
+    assert "No verified drift findings were produced" in result["answer"]
     assert result["citations"] == []
 
 
@@ -182,3 +190,15 @@ def test_trailing_uncited_stays_uncited():
     ans = "Cited. [chunk_id: 33:8:child:0002:0001] Dangling summary."
     out = _propagate_trailing_citation(ans)
     assert out.endswith("Dangling summary.")
+    
+def test_best_window_prefers_numeric_table_rows():
+    from findocgpt.agents.synthesis import _best_window
+    table = (
+        "(in thousands) | 2023 | 2022\n"
+        "Net sales | $6,653,858 | $6,200,957\n"
+        "Cost of sales | 4,055,147 | 3,923,003\n"
+    )
+    prose = "Consolidated net sales description of business. " * 80
+    out = _best_window(table + prose, "consolidated net sales 2023", 600)
+    assert "6,653,858" in out
+    assert len(out) <= 700

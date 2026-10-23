@@ -66,7 +66,8 @@ def _flag_uncited(answer: str, derived: list[str] | None = None) -> str:
     for sent in _SENT_SPLIT_RE.split(body.strip()):
         if not sent or _CITE_TAG_RE.search(sent):
             continue
-        if sent.strip().startswith("Not found in the provided filings"):
+        # if sent.strip().startswith("Not found in the provided filings"):
+        if "Not found in the provided filings" in sent:
             continue  # system's own refusal sentinel, nothing to cite
         if any(sent.strip() == d.strip() for d in (derived or [])):
             continue  # numbers are arithmetic over cited figures, code-checked
@@ -224,17 +225,29 @@ def answer_verifier_node(
             for ln in derived_change_lines(numeric_verifications)
         )
         
+        views = state.get("synthesis_views") or {}
         chunk_text_by_id = {}
         for c in chunks:
             full = c["text"]
-            if c["chunk_id"] in pinned:
+            shown = views.get(c["chunk_id"])
+            if shown:
+                # judge must see the SAME text the LLM answered from
+                text = shown + (
+                    f"\n{derived}" if derived and c["chunk_id"] in pinned else ""
+                )
+            elif c["chunk_id"] in pinned:
                 text = annotate_year_blocks(
                     full + (f"\n{derived}" if derived else "")
                 )
             else:
                 tagged = annotate_year_blocks(full)
                 text = tagged if tagged != full else (c.get("focus_text") or full)
-            chunk_text_by_id[c["chunk_id"]] = text
+            fy = c.get("fiscal_year")
+            header = (
+                f"[Source context: SEC 10-K filing, fiscal year {fy}. The company is "
+                "the one named in the question; this excerpt is from that company's filing.]\n"
+            )
+            chunk_text_by_id[c["chunk_id"]] = header + text
         parent_by_id = {c["chunk_id"]: c.get("parent_chunk_id") for c in chunks}
 
         # Run relevance check and citation batch concurrently — they are
@@ -246,7 +259,10 @@ def answer_verifier_node(
             scope = (
                 f"Evidence is drawn from SEC 10-K filings (fiscal years in evidence: {years}). "
                 "A claim is in scope when a filing states it, including "
-                "third-party rankings or events that the filing reports."
+                "third-party rankings or events that the filing reports. "
+                "Company, fiscal year and filing scope are already enforced by "
+                "retrieval: do NOT flag an answer for omitting the year or the "
+                "company name."
             )
             relevance_future = pool.submit(
                 check_answer_relevance, state["query"], answer, call_llm, scope

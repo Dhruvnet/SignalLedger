@@ -59,6 +59,8 @@ class FinDocState(TypedDict, total=False):
     
     _debug_raw_llm_output: str | None
     _debug_synthesis_prompt: str | None
+    
+    synthesis_views: dict
 
 
 def new_state(query: str) -> FinDocState:

@@ -1,20 +1,27 @@
 ﻿"""
 scripts/run_e2e_eval.py
 
-End-to-end eval: golden_qa questions through the FULL graph (supervisor.run_query),
-same dependency wiring as api/main.py. Real retrieval, synthesis, verifier, LLM.
+End-to-end eval through the FULL graph (supervisor.run_query), same wiring as
+api/main.py: build_graph(...).compile() once, then run_query(query,
+compiled_graph, company_query, trigger_ingest). Small by design: max 15
+questions (Groq free-tier limits).
 
-Free-tier friendly:
-  --stratified N   deterministic category round-robin pick (no hand-picking)
-  --sleep S        pause between questions (TPM)
-  --out FILE       append one JSON line per question (answers kept for hand-grading)
-  --resume         skip question_ids already in --out (continue after TPD reset)
-  Stops early after 2 consecutive Groq failures (quota) -> exit code 3.
+Two independent score sets per question:
+  1. Deterministic (this file): answered, verified, gold_in_evid, cite_hit,
+     cite_coverage, answer_ok (number/keyword), strict_pass, failure_stage
+  2. LLM judge (scripts/judge.py, Gemini, NOT Groq): correctness, faithfulness,
+     completeness, citation_correctness (1-5). Reported separately from strict_pass.
+
+Pipeline result is written to JSONL BEFORE judging, so a judge failure never
+loses an answer. Re-judge later with --judge-only (zero Groq calls).
 
 Usage:
-  python scripts/run_e2e_eval.py --stratified 15 --dry-run
-  python scripts/run_e2e_eval.py --stratified 15 --out data/eval_sets/e2e_results.jsonl --sleep 5 --resume
-  python scripts/run_e2e_eval.py --ids gqa_001,gqa_005 --out data/eval_sets/e2e_results.jsonl
+  python scripts/run_e2e_eval.py --dry-run
+  python scripts/run_e2e_eval.py --ids g2_004,g2_009 --sleep 5               # smoke test
+  python scripts/run_e2e_eval.py --ids <15 ids> --sleep 10 --out docs/e2e_judged.jsonl
+  python scripts/run_e2e_eval.py --ids <same ids> --judge-only --out docs/e2e_judged.jsonl
+  python scripts/run_e2e_eval.py --ids <ids> --no-judge                      # deterministic only
+  python scripts/run_e2e_eval.py --no-ticker                                 # tests entity resolution
 """
 
 from __future__ import annotations
@@ -25,22 +32,44 @@ load_dotenv()
 
 import argparse
 import json
+import random
+import re
 import sys
 import time
 import traceback
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
 
-GOLDEN_QA_PATH = Path("data/eval_sets/golden_qa.new.jsonl")
+from findocgpt.eval.gold_matching import parent_key
+from judge import judge_one, print_judge_summary, METRICS
 
+MAX_QUESTIONS = 15
+DEFAULT_N = 12
+DEFAULT_GOLDEN = "data/eval_sets/golden_qa.v4.jsonl"
+DEFAULT_OUT = "docs/e2e_results.v4.jsonl"
+JUDGE_SLEEP = 7  # seconds between judge calls in --judge-only (Gemini free tier)
+
+NUM = re.compile(r"\d[\d,]*\.?\d*")
+WORD = re.compile(r"[a-z]{5,}")
+REFUSAL = (
+    "not found",
+    "could not find",
+    "cannot find",
+    "unable to find",
+    "no information",
+    "not available in",
+)
+
+
+# ---------- dependencies / data ----------
 
 def build_dependencies():
-    """Same construction as api/main.py lifespan. Returns
-    (call_llm, embedder, pg, pc, bm25, reranker, entailment_checker)."""
+    """Same construction as api/main.py lifespan. Returns the compiled graph."""
     from findocgpt.agents.groq_client import build_groq_call_llm
+    from findocgpt.agents.supervisor import build_graph
     from findocgpt.ingestion.embedder import SentenceTransformerEmbedder
     from findocgpt.retrieval.rerank import CrossEncoderReranker
     from findocgpt.storage.bm25_store import BM25Store
@@ -49,33 +78,35 @@ def build_dependencies():
     from findocgpt.verification.citation_checker import LLMJudgeEntailmentChecker
 
     call_llm = build_groq_call_llm()
-    return (
-        call_llm,
-        SentenceTransformerEmbedder(),
-        PostgresStore(),
-        PineconeStore(),
-        BM25Store(),
-        CrossEncoderReranker(),
-        LLMJudgeEntailmentChecker(call_llm=call_llm),
-    )
+    return build_graph(
+        call_llm=call_llm,
+        embedder=SentenceTransformerEmbedder(),
+        pg=PostgresStore(),
+        pc=PineconeStore(),
+        bm25=BM25Store(),
+        reranker=CrossEncoderReranker(),
+        entailment_checker=LLMJudgeEntailmentChecker(call_llm=call_llm),
+    ).compile()
 
 
-def load_golden_qa(path: Path) -> list[dict]:
+def load_golden(path: Path) -> list[dict]:
     rows = []
     with open(path, encoding="utf-8") as f:
         for line in f:
-            line = line.strip()
-            if line:
+            if line.strip():
                 rows.append(json.loads(line))
     return rows
 
 
-def stratified_pick(rows: list[dict], n: int) -> list[dict]:
-    """Round-robin across categories, question_id order inside each category.
-    Deterministic: same file -> same subset. Removes cherry-picking."""
+def stratified_pick(rows: list[dict], n: int, seed: int = 42) -> list[dict]:
+    """Seeded random inside each category, round-robin across categories.
+    Deterministic for a given seed, but not biased to the first ids (one company)."""
     by_cat: dict[str, list[dict]] = defaultdict(list)
     for r in sorted(rows, key=lambda r: r.get("question_id", "")):
         by_cat[r.get("category", "?")].append(r)
+    rng = random.Random(seed)
+    for lst in by_cat.values():
+        rng.shuffle(lst)
     cats = sorted(by_cat)
     picked: list[dict] = []
     i = 0
@@ -87,207 +118,376 @@ def stratified_pick(rows: list[dict], n: int) -> list[dict]:
     return picked
 
 
-def already_done(out_path: Path) -> set[str]:
+def latest_records(out_path: Path) -> dict[str, dict]:
+    """Last record per question_id wins."""
+    latest: dict[str, dict] = {}
     if not out_path.exists():
-        return set()
-    done = set()
+        return latest
     with open(out_path, encoding="utf-8") as f:
         for line in f:
-            line = line.strip()
-            if line:
+            if line.strip():
                 rec = json.loads(line)
-                if rec.get("status") != "ERROR":  # errored ones get retried
-                    done.add(rec["id"])
-    return done
+                latest[rec["question_id"]] = rec
+    return latest
 
 
-def check_one(row: dict, run_query, deps: tuple, use_ticker: bool) -> dict:
-    call_llm, embedder, pg, pc, bm25, reranker, checker = deps
-    qid = row.get("question_id", "<no-id>")
-    gold = set(row.get("gold_chunk_ids") or [])
-
-    result = {
-        "id": qid,
-        "category": row.get("category"),
-        "query": row["query"],
-        "status": "ERROR",
-        "answer": None,
-        "citations": [],
-        "evidence_chunk_ids": [],
-        "gold_chunk_ids": sorted(gold),
-        "gold_in_evidence": None,  # retrieval reached the gold chunk?
-        "gold_cited": None,  # answer actually cited it?
-        "unverified_markers": 0,
-        "partial_result": None,
-        "partial_result_reason": None,
-        "verification": [],
-        "error": None,
-        "error_type": None,
-        "seconds": None,
+def already_done(out_path: Path) -> set[str]:
+    return {
+        q for q, rec in latest_records(out_path).items()
+        if rec.get("failure_stage") != "error"  # errored ones get retried
     }
 
+
+def append_record(out_path: Path, rec: dict) -> None:
+    with open(out_path, "a", encoding="utf-8") as f:
+        f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+
+
+# ---------- scoring ----------
+
+def numeric_ok(answer: str, value: float, tol_pct: float | None) -> bool:
+    tol = (tol_pct / 100.0) if tol_pct else 0.01
+    for m in NUM.findall(answer):
+        try:
+            n = float(m.replace(",", "").rstrip("."))
+        except ValueError:
+            continue
+        for scale in (1, 1e3, 1e6, 1e9):  # "186 million" vs 186000000
+            if abs(n * scale - value) <= tol * max(abs(value), 1):
+                return True
+    return False
+
+
+def text_ok(answer: str, summary: str) -> bool | None:
+    """Keyword overlap, 60% of 5+ letter words. None = uncheckable."""
+    words = set(WORD.findall(summary.lower()))
+    if not words:
+        return None
+    a = answer.lower()
+    return sum(w in a for w in words) / len(words) >= 0.6
+
+
+def score_answer(answer: str, row: dict) -> bool | None:
+    value = row.get("gold_numeric_value")
+    if value is not None:
+        return numeric_ok(answer, float(value), row.get("gold_numeric_tolerance_pct"))
+    return text_ok(answer, row.get("gold_answer_summary") or "")
+
+
+def parents_of(chunk_ids) -> set:
+    return {p for p in (parent_key(c) for c in chunk_ids) if p is not None}
+
+
+def chunk_text(c: dict) -> str:
+    """Chunk text for the judge. CHECK your evidence_pack chunk keys; add yours here."""
+    for k in ("text", "content", "parent_text", "chunk_text", "child_text"):
+        v = c.get(k)
+        if v:
+            return str(v)[:1500]
+    return ""
+
+
+def failure_stage(r: dict) -> str:
+    if r["error"]:
+        return "error"
+    if r["gold_in_evid"] is False:
+        return "retrieval"
+    if not r["answered"]:
+        return "no_answer"
+    if r["cite_hit"] is False:
+        return "citation"
+    if r["answer_ok"] is False:
+        return "wrong_answer"
+    if not r["verified"]:
+        return "unverified"
+    if r["answer_ok"] is None:
+        return "pass_unchecked"
+    return "pass"
+
+
+# ---------- one question ----------
+
+def check_one(row: dict, run_query, graph, use_company: bool) -> dict:
+    qid = row.get("question_id", "<no-id>")
+    gold_ids = list(row.get("gold_chunk_ids") or [])
+    gold_pk = parents_of(gold_ids)
+
+    r = {
+        "question_id": qid,
+        "category": row.get("category"),
+        "company": row.get("company"),
+        "query": row["query"],
+        "answered": False,
+        "verified": False,
+        "gold_in_evid": None,
+        "cite_hit": None,
+        "cite_coverage": None,
+        "answer_ok": None,
+        "strict_pass": False,
+        "failure_stage": None,
+        "gold_chunk_ids": gold_ids,
+        "evidence_chunk_ids": [],
+        "evidence_texts": [],
+        "citations": [],
+        "state_keys": [],
+        "partial_result": None,
+        "partial_result_reason": None,
+        "unverified_markers": 0,
+        "secs": None,
+        "error": None,
+        "error_type": None,
+        "gold_answer_summary": row.get("gold_answer_summary"),
+        "gold_numeric_value": row.get("gold_numeric_value"),
+        "answer": None,
+        "judge": None,
+    }
+
+    company = (row.get("ticker") or row.get("company")) if use_company else None
     t0 = time.monotonic()
     try:
         state = run_query(
-            row["query"],
-            call_llm=call_llm,
-            embedder=embedder,
-            pg=pg,
-            pc=pc,
-            bm25=bm25,
-            reranker=reranker,
-            company_query=row.get("ticker") if use_ticker else None,
-            entailment_checker=checker,
+            query=row["query"],
+            compiled_graph=graph,
+            company_query=company,
+            trigger_ingest=None,  # eval never auto-ingests
         )
     except Exception as exc:  # noqa: BLE001 -- one crash must not kill the batch
-        result["error"] = f"{type(exc).__name__}: {exc}"
-        result["error_type"] = type(exc).__name__
-        result["traceback"] = traceback.format_exc()
-        result["seconds"] = round(time.monotonic() - t0, 1)
-        return result
+        r["error"] = f"{type(exc).__name__}: {exc}"
+        r["error_type"] = type(exc).__name__
+        r["traceback"] = traceback.format_exc()
+        r["secs"] = round(time.monotonic() - t0, 1)
+        r["failure_stage"] = "error"
+        return r
 
-    answer = state.get("answer")
+    answer = state.get("answer") or ""
     citations = state.get("citations") or []
     report = state.get("verification_report")
-    evidence_ids = [
-        c["chunk_id"] for c in (state.get("evidence_pack") or {}).get("chunks", [])
-    ]
 
-    result["answer"] = answer
-    result["citations"] = citations
-    result["evidence_chunk_ids"] = evidence_ids
-    result["verification"] = report or []
-    result["partial_result"] = bool(state.get("partial_result"))
-    result["partial_result_reason"] = state.get("partial_result_reason")
-    result["unverified_markers"] = (answer or "").count("[unverified:")
-    if gold:
-        result["gold_in_evidence"] = bool(gold & set(evidence_ids))
-        result["gold_cited"] = bool(gold & set(citations))
-    result["seconds"] = round(time.monotonic() - t0, 1)
+    pack = state.get("evidence_pack")
+    has_pack = isinstance(pack, dict) and "chunks" in pack
+    evidence_ids = [c["chunk_id"] for c in pack["chunks"]] if has_pack else []
 
-    structural_ok = report is not None and (
-        result["partial_result"] or (bool(answer) and bool(citations))
+    r["answer"] = answer
+    r["citations"] = citations
+    r["evidence_chunk_ids"] = evidence_ids
+    r["evidence_texts"] = [chunk_text(c) for c in pack["chunks"]] if has_pack else []
+    r["state_keys"] = sorted(state.keys())
+    r["partial_result"] = bool(state.get("partial_result"))
+    r["partial_result_reason"] = state.get("partial_result_reason")
+    r["unverified_markers"] = answer.count("[unverified:")
+    r["secs"] = round(time.monotonic() - t0, 1)
+
+    r["answered"] = bool(answer) and not any(p in answer.lower() for p in REFUSAL)
+    r["verified"] = report is not None and not r["partial_result"]
+    if gold_pk:
+        cited_pk = parents_of(citations)
+        # None (not False) when the pack is missing: avoids fake retrieval failures
+        r["gold_in_evid"] = bool(gold_pk & parents_of(evidence_ids)) if has_pack else None
+        r["cite_hit"] = bool(gold_pk & cited_pk)
+        r["cite_coverage"] = round(len(gold_pk & cited_pk) / len(gold_pk), 2)
+    r["answer_ok"] = score_answer(answer, row) if r["answered"] else False
+    r["strict_pass"] = bool(
+        r["answered"] and r["verified"] and r["cite_hit"] and r["answer_ok"] is True
     )
-    result["status"] = "OK" if structural_ok else "STRUCTURAL_FAIL"
-    return result
+    r["failure_stage"] = failure_stage(r)
+    return r
 
 
-def main():
-    ap = argparse.ArgumentParser(description="E2E eval through the full graph")
-    ap.add_argument("--ids", type=str, default=None)
-    ap.add_argument(
-        "--stratified", type=int, default=None, help="pick N across categories"
+# ---------- summary ----------
+
+def print_summary(results: list[dict]) -> None:
+    n = len(results)
+    if not n:
+        return
+    print(f"\n=== E2E summary (n={n}) ===")
+    for k in ("answered", "verified", "cite_hit", "strict_pass"):
+        c = sum(bool(r[k]) for r in results)
+        print(f"  {k:12s} {c:2d}/{n}")
+    checkable = [r for r in results if r["answer_ok"] is not None]
+    ok = sum(r["answer_ok"] is True for r in checkable)
+    print(f"  answer_ok    {ok:2d}/{len(checkable)} checkable ({n - len(checkable)} uncheckable)")
+    gold_rows = [r for r in results if r["gold_in_evid"] is not None]
+    if gold_rows:
+        print(
+            f"  gold_in_evid {sum(bool(r['gold_in_evid']) for r in gold_rows):2d}/{len(gold_rows)}"
+        )
+    no_pack = [r["question_id"] for r in results
+               if r["gold_in_evid"] is None and r["gold_chunk_ids"] and not r["error"]]
+    if no_pack:
+        print(f"  WARNING: no evidence_pack in state for {no_pack} (see 'state_keys' in JSONL)")
+
+    print("\n=== Where questions died (failure_stage) ===")
+    for s, k in Counter(r["failure_stage"] for r in results).most_common():
+        ids = [r["question_id"] for r in results if r["failure_stage"] == s]
+        print(f"  {s:15s} {k:2d}  {ids}")
+
+    print("\n=== By category (strict_pass / n) ===")
+    by_cat: dict[str, list] = defaultdict(list)
+    for r in results:
+        by_cat[str(r["category"])].append(r)
+    for cat, rs in sorted(by_cat.items()):
+        print(f"  {cat:<20s} {sum(x['strict_pass'] for x in rs)}/{len(rs)}")
+
+    print("\n=== By company (strict_pass / n) ===")
+    by_co: dict[str, list] = defaultdict(list)
+    for r in results:
+        by_co[str(r.get("company"))].append(r)
+    for co, rs in sorted(by_co.items()):
+        print(f"  {co:<8s} {sum(x['strict_pass'] for x in rs)}/{len(rs)}")
+
+    secs = [r["secs"] for r in results if r["secs"]]
+    if secs:
+        print(f"\nlatency: mean {sum(secs) / len(secs):.1f}s, max {max(secs):.1f}s")
+    print(
+        "NOTE: answer_ok is keyword/number matching, not judgement. "
+        "Hand-grade 'answer' for the final call."
     )
-    ap.add_argument(
-        "--limit", type=int, default=None, help="first N rows (no stratify)"
+
+
+def summarize_selection(out_path: Path, selected_ids: list[str]) -> list[dict]:
+    """Summary over THIS selection only, last record per qid wins."""
+    latest = latest_records(out_path)
+    results = [latest[q] for q in selected_ids if q in latest]
+    print_summary(results)
+    return results
+
+
+def judge_and_save(row: dict, rec: dict, out_path: Path) -> None:
+    rec["judge"] = judge_one(row, rec)
+    j = rec["judge"]
+    print(
+        "    judge -> "
+        + (str(j["error"]) if j.get("error") else str({m: j.get(m) for m in METRICS})),
+        flush=True,
     )
-    ap.add_argument(
-        "--sleep", type=float, default=0.0, help="seconds between questions"
-    )
-    ap.add_argument("--out", type=str, default=None, help="append results JSONL here")
-    ap.add_argument(
-        "--resume", action="store_true", help="skip ids already OK in --out"
-    )
+    append_record(out_path, rec)  # last record per qid wins
+
+
+# ---------- main ----------
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="E2E eval + LLM judge, small and Groq-friendly")
+    ap.add_argument("--golden", default=DEFAULT_GOLDEN)
+    ap.add_argument("--out", default=DEFAULT_OUT)
+    ap.add_argument("--n", type=int, default=DEFAULT_N, help=f"stratified pick, max {MAX_QUESTIONS}")
+    ap.add_argument("--seed", type=int, default=42, help="seed for the random pick inside each category")
+    ap.add_argument("--ids", type=str, default=None, help="comma separated question_ids (max 15)")
+    ap.add_argument("--sleep", type=float, default=10.0, help="seconds between questions (TPM)")
+    ap.add_argument("--resume", action="store_true", help="skip ids already done in --out")
     ap.add_argument("--dry-run", action="store_true", help="print chosen ids and exit")
     ap.add_argument(
         "--no-ticker",
         action="store_true",
-        help="do NOT pass row['ticker'] as company_query (tests entity resolution, costs 1 extra LLM call/question)",
+        help="do NOT pass company (tests entity resolution, +1 LLM call/question)",
     )
-    ap.add_argument("--golden", type=str, default="data/eval_sets/golden_qa.new.jsonl", help="path to golden QA file")
+    ap.add_argument("--no-judge", action="store_true", help="skip the Gemini judge")
+    ap.add_argument(
+        "--judge-only",
+        action="store_true",
+        help="judge saved results in --out, no pipeline run (no Groq calls)",
+    )
     args = ap.parse_args()
 
-    rows = load_golden_qa(Path(args.golden))
+    rows = load_golden(Path(args.golden))
     if args.ids:
-        want = set(args.ids.split(","))
-        rows = [r for r in rows if r.get("question_id") in want]
-    elif args.stratified:
-        rows = stratified_pick(rows, args.stratified)
-    elif args.limit:
-        rows = rows[: args.limit]
+        want = [x.strip() for x in args.ids.split(",") if x.strip()]
+        by_id = {r["question_id"]: r for r in rows}
+        missing = [q for q in want if q not in by_id]
+        if missing:
+            print(f"unknown ids: {missing}")
+            sys.exit(1)
+        rows = [by_id[q] for q in want]
+    else:
+        rows = stratified_pick(rows, args.n, args.seed)
 
+    if len(rows) > MAX_QUESTIONS:
+        print(f"Refusing {len(rows)} questions: cap is {MAX_QUESTIONS} (Groq limits).")
+        sys.exit(1)
     if not rows:
-        print(f"No matching rows in {GOLDEN_QA_PATH}")
+        print(f"No matching rows in {args.golden}")
         sys.exit(1)
 
     print("Selected:", ",".join(r["question_id"] for r in rows))
-    print("Categories:", dict(sorted(_count(r.get("category") for r in rows).items())))
+    print("Categories:", dict(Counter(r.get("category", "?") for r in rows)))
+    print("Companies:", dict(Counter(r.get("company", "?") for r in rows)))
+    no_gold = [r["question_id"] for r in rows
+               if not (r.get("gold_answer_summary") or "").strip()
+               and r.get("gold_numeric_value") is None]
+    if no_gold:
+        print(f"WARNING: no gold summary/number for {no_gold} -> correctness/completeness unreliable")
     if args.dry_run:
         return
 
-    out_path = Path(args.out) if args.out else None
-    if out_path and args.resume:
+    out_path = Path(args.out)
+    selected_ids = [r["question_id"] for r in rows]
+
+    # ---- judge-only: re-score saved answers, zero Groq calls ----
+    if args.judge_only:
+        latest = latest_records(out_path)
+        for row in rows:
+            rec = latest.get(row["question_id"])
+            if not rec:
+                print(f"{row['question_id']}: no saved result, skip")
+                continue
+            if rec.get("error"):
+                print(f"{row['question_id']}: pipeline errored, skip")
+                continue
+            if rec.get("judge") and not rec["judge"].get("error"):
+                continue  # already judged OK
+            print(f"[judge] {row['question_id']}", flush=True)
+            judge_and_save(row, rec, out_path)
+            time.sleep(JUDGE_SLEEP)
+        results = summarize_selection(out_path, selected_ids)
+        print_judge_summary(results)
+        return
+
+    if args.resume:
         done = already_done(out_path)
         rows = [r for r in rows if r["question_id"] not in done]
-        print(f"Resume: {len(done)} already done, {len(rows)} left")
-        if not rows:
-            return
+        print(f"Resume: {len(done)} already done in file, {len(rows)} left of this selection")
 
-    from findocgpt.agents.supervisor import run_query
+    if rows:
+        from findocgpt.agents.supervisor import run_query
 
-    try:
-        deps = build_dependencies()
-    except Exception as exc:  # noqa: BLE001
-        print(f"FATAL: build_dependencies() failed: {type(exc).__name__}: {exc}")
-        traceback.print_exc()
-        sys.exit(1)
+        try:
+            graph = build_dependencies()
+        except Exception as exc:  # noqa: BLE001
+            print(f"FATAL: build_dependencies() failed: {type(exc).__name__}: {exc}")
+            traceback.print_exc()
+            sys.exit(1)
 
-    results = []
-    groq_fail_streak = 0
-    for i, row in enumerate(rows, 1):
-        qid = row["question_id"]
-        print(f"[{i}/{len(rows)}] {qid}: {row['query'][:70]}...", flush=True)
-        r = check_one(row, run_query, deps, use_ticker=not args.no_ticker)
-        print(
-            f"    -> {r['status']} {r['seconds']}s"
-            + (
-                f" gold_in_evidence={r['gold_in_evidence']} gold_cited={r['gold_cited']}"
-                if r["gold_chunk_ids"]
-                else ""
-            )
-            + (f" ERROR {r['error']}" if r["error"] else ""),
-            flush=True,
-        )
-        results.append(r)
-        if out_path:
-            out_path.parent.mkdir(parents=True, exist_ok=True)
-            with open(out_path, "a", encoding="utf-8") as f:
-                f.write(json.dumps(r, ensure_ascii=False) + "\n")
-
-        groq_fail_streak = (
-            groq_fail_streak + 1 if r["error_type"] == "GroqClientError" else 0
-        )
-        if groq_fail_streak >= 2:
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        groq_fail_streak = 0
+        for i, row in enumerate(rows, 1):
+            qid = row["question_id"]
+            print(f"[{i}/{len(rows)}] {qid}: {row['query'][:70]}...", flush=True)
+            r = check_one(row, run_query, graph, use_company=not args.no_ticker)
             print(
-                "STOP: 2 consecutive GroqClientError (quota?). Re-run with --resume later."
+                f"    -> {r['failure_stage']:<14s} {r['secs']}s "
+                f"answered={r['answered']} verified={r['verified']} "
+                f"gold_in_evid={r['gold_in_evid']} cite_hit={r['cite_hit']} "
+                f"answer_ok={r['answer_ok']}"
+                + (f"  ERROR {r['error']}" if r["error"] else ""),
+                flush=True,
             )
-            sys.exit(3)
-        if args.sleep and i < len(rows):
-            time.sleep(args.sleep)
+            append_record(out_path, r)  # save pipeline result FIRST
 
-    n = len(results)
-    ok = sum(r["status"] == "OK" for r in results)
-    fail = sum(r["status"] == "STRUCTURAL_FAIL" for r in results)
-    err = sum(r["status"] == "ERROR" for r in results)
-    gold_rows = [r for r in results if r["gold_chunk_ids"]]
-    print(f"\n{ok} OK / {fail} STRUCTURAL_FAIL / {err} ERROR (n={n})")
-    if gold_rows:
-        ev = sum(bool(r["gold_in_evidence"]) for r in gold_rows)
-        ci = sum(bool(r["gold_cited"]) for r in gold_rows)
-        print(
-            f"gold in evidence: {ev}/{len(gold_rows)} | gold cited: {ci}/{len(gold_rows)}"
-        )
-    print(
-        "NOTE: OK = structure only. Answer correctness needs hand-grading of the 'answer' field."
-    )
-    sys.exit(1 if fail or err else 0)
+            if not args.no_judge and not r["error"]:
+                judge_and_save(row, r, out_path)  # then judge, re-save
 
+            groq_fail_streak = groq_fail_streak + 1 if r["error_type"] == "GroqClientError" else 0
+            if groq_fail_streak >= 2:
+                print("STOP: 2 consecutive GroqClientError (quota?). Re-run with --resume later.")
+                results = summarize_selection(out_path, selected_ids)
+                print_judge_summary(results)
+                sys.exit(3)
+            if args.sleep and i < len(rows):
+                time.sleep(args.sleep)
 
-def _count(items):
-    d: dict = {}
-    for x in items:
-        d[x] = d.get(x, 0) + 1
-    return d
+    results = summarize_selection(out_path, selected_ids)
+    if not args.no_judge:
+        print_judge_summary(results)
+    sys.exit(1 if any(r["failure_stage"] == "error" for r in results) else 0)
 
 
 if __name__ == "__main__":

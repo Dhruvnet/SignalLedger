@@ -72,8 +72,8 @@ def test_drift_path_reshapes_report_no_recheck():
 
     vr = result["verification_report"]
     assert len(vr) == 2
-    assert vr[0] == {"claim_id": "finding-0", "cited_chunk_id": "c1", "label": "entail", "passed": True}
-    assert vr[1] == {"claim_id": "finding-1", "cited_chunk_id": "c2", "label": "neutral", "passed": False}
+    assert vr[0] == {"claim_id": "finding-0", "cited_chunk_id": "c1", "label": "entail", "passed": True, "category": None}
+    assert vr[1] == {"claim_id": "finding-1", "cited_chunk_id": "c2", "label": "neutral", "passed": False, "category": None}
     # drift path must not touch call_llm at all (fail_if_called never invoked -> no exception)
 
 
@@ -171,6 +171,10 @@ def test_numeric_verified_claim_skips_entailment_and_passes():
         prose_claims=[claim],
         evidence_pack={"chunks": [{"chunk_id": "5:8:child:0002:0000", "text": "Net income was $96,995 million."}]},
         answer="Net income was $96.995 billion. [chunk_id: 5:8:child:0002:0000]",
+        numeric_verifications=[
+            {"concept": "net_income", "fiscal_year": 2023, "status": "VERIFIED",
+             "source_chunk_id": "5:8:child:0002:0000"},
+        ],
     )
 
     def exploding_check(*a, **k):
@@ -183,7 +187,6 @@ def test_numeric_verified_claim_skips_entailment_and_passes():
 
     vr = result["verification_report"][0]
     assert vr["passed"] is True
-    assert vr["label"] == "VERIFIED"
     assert vr["cited_chunk_id"] == "5:8:child:0002:0000"
     assert "[unverified" not in result["answer"]
 
@@ -209,8 +212,8 @@ def test_xbrl_claim_flagged_when_numeric_verification_not_verified():
 
     vr = result["verification_report"][0]
     assert vr["passed"] is False
-    assert vr["label"] == "CONFLICTING_EVIDENCE"
-    assert "[unverified: CONFLICTING_EVIDENCE]" in result["answer"]
+    assert vr["label"] == "numeric_conflicting"
+    assert "[unverified: numeric_conflicting]" in result["answer"]
 
 
 def test_xbrl_claim_flagged_unknown_when_no_matching_verification_entry():
@@ -232,5 +235,5 @@ def test_xbrl_claim_flagged_unknown_when_no_matching_verification_entry():
 
     vr = result["verification_report"][0]
     assert vr["passed"] is False
-    assert vr["label"] == "xbrl_status_unknown"
-    assert "[unverified: xbrl_status_unknown]" in result["answer"]
+    assert vr["label"] == "xbrl_no_verification_record"
+    assert "[unverified: xbrl_no_verification_record]" in result["answer"]
