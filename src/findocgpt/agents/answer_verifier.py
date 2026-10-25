@@ -53,6 +53,7 @@ from findocgpt.verification.xbrl_verdict import (
     xbrl_claim_verdict,
 )
 from findocgpt.agents.synthesis import _find_derived_sentences
+from findocgpt.agents.output_guard import apply_output_guard
 
 _SENT_SPLIT_RE = re.compile(r"(?<=[.!?\]】])\s+(?![\[【])")
 _CITE_TAG_RE = re.compile(r"\[(?:chunk_id|xbrl|unverified)|【")
@@ -123,7 +124,7 @@ def answer_verifier_node(
     call_llm: Callable[[str, str], str],
     entailment_checker: EntailmentChecker | None = None,
 ) -> Callable[[FinDocState], FinDocState]:
-    def _node(state: FinDocState) -> FinDocState:
+    def _inner(state: FinDocState) -> FinDocState:
         report = state.get("report")
 
         # drift path: findings already checked inside drift_agent.run(),
@@ -374,5 +375,8 @@ def answer_verifier_node(
             f"{sum(1 for r in results if not r.passed)} flagged of {len(results)} claims",
         )
         return state
+
+    def _node(state: FinDocState) -> FinDocState:
+        return apply_output_guard(_inner(state))
 
     return _node

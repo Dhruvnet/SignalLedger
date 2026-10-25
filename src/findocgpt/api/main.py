@@ -45,6 +45,7 @@ they pass. "Apple vs Microsoft" / "AAPL, MSFT" are rejected.
 
 from __future__ import annotations
 
+import hmac
 import json
 import logging
 import os
@@ -56,7 +57,7 @@ from fastapi import Query
 from contextlib import asynccontextmanager
 from typing import Any, Optional
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi import BackgroundTasks, FastAPI, HTTPException
+from fastapi import BackgroundTasks, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 from findocgpt.retrieval.rerank import RerankCandidate
 from findocgpt.agents.groq_client import GroqClientError, build_groq_call_llm
@@ -75,6 +76,7 @@ from findocgpt.storage.bm25_store import BM25Store, BM25StoreError
 from findocgpt.storage.pinecone_store import PineconeStore, PineconeStoreError
 from findocgpt.storage.postgres_store import PostgresStore, PostgresStoreError
 from findocgpt.verification.citation_checker import LLMJudgeEntailmentChecker
+from findocgpt.security.provenance_wrapper import sanitize_query
 from findocgpt.agents.supervisor import build_graph
 import queue
 from fastapi.responses import StreamingResponse
@@ -86,6 +88,14 @@ logging.basicConfig(
 )
 # Ingest is OFF unless ENABLE_INGEST=1 in env.
 INGEST_ENABLED = os.environ.get("ENABLE_INGEST", "0") == "1"
+
+# _debug is returned ONLY if the caller sends header X-Debug-Token matching
+# this env var. Unset env var = debug always off.
+DEBUG_TOKEN = os.environ.get("DEBUG_TOKEN", "")
+
+
+def _debug_allowed(token: Optional[str]) -> bool:
+    return bool(DEBUG_TOKEN and token and hmac.compare_digest(token, DEBUG_TOKEN))
 # --------------------------------------------------------------------------
 # Request / response schemas (each defined exactly once)
 # --------------------------------------------------------------------------
@@ -511,12 +521,20 @@ class _ProgressGraph:
 # Routes
 # --------------------------------------------------------------------------
 @app.post("/research")
-def research(body: ResearchRequest, background_tasks: BackgroundTasks) -> Any:
+def research(
+    body: ResearchRequest,
+    background_tasks: BackgroundTasks,
+    x_debug_token: Optional[str] = Header(default=None),
+) -> Any:
     if body.company_query and _looks_like_multi_company(body.company_query):
         raise HTTPException(
             status_code=422,
             detail=_MULTI_COMPANY_ERROR.format(company_query=body.company_query),
         )
+
+    clean_query, removed = sanitize_query(body.query)
+    if removed:
+        logger.warning("query injection stripped: %r", removed)
 
     try:
         # state = run_query(
@@ -532,7 +550,7 @@ def research(body: ResearchRequest, background_tasks: BackgroundTasks) -> Any:
         #     trigger_ingest=_make_trigger_ingest(background_tasks),
         # )
         state = run_query(
-            query=body.query,
+            query=clean_query,
             compiled_graph=app.state.compiled_graph,
             company_query=body.company_query,
             trigger_ingest=_make_trigger_ingest(background_tasks),
@@ -553,7 +571,7 @@ def research(body: ResearchRequest, background_tasks: BackgroundTasks) -> Any:
         partial_result_reason=state.get("partial_result_reason"),
     )
 
-    if body.debug:
+    if body.debug and _debug_allowed(x_debug_token):
         return {
             **response.model_dump(),
             "_debug": {
@@ -569,7 +587,15 @@ def research(body: ResearchRequest, background_tasks: BackgroundTasks) -> Any:
 
 
 @app.post("/research/stream")
-def research_stream(body: ResearchRequest, background_tasks: BackgroundTasks):
+def research_stream(
+    body: ResearchRequest,
+    background_tasks: BackgroundTasks,
+    x_debug_token: Optional[str] = Header(default=None),
+):
+    debug_ok = body.debug and _debug_allowed(x_debug_token)
+    clean_query, removed = sanitize_query(body.query)
+    if removed:
+        logger.warning("query injection stripped: %r", removed)
     if body.company_query and _looks_like_multi_company(body.company_query):
         raise HTTPException(
             status_code=422,
@@ -585,7 +611,7 @@ def research_stream(body: ResearchRequest, background_tasks: BackgroundTasks):
                 app.state.compiled_graph, lambda n: q.put(("progress", n))
             )
             state = run_query(
-                query=body.query,
+                query=clean_query,
                 compiled_graph=graph,
                 company_query=body.company_query,
                 trigger_ingest=trigger,
@@ -598,7 +624,7 @@ def research_stream(body: ResearchRequest, background_tasks: BackgroundTasks):
                 partial_result_reason=state.get("partial_result_reason"),
             )
             payload = result.model_dump()
-            if body.debug:
+            if debug_ok:
                 payload["_debug"] = {
                     "raw_llm_output": state.get("_debug_raw_llm_output"),
                     "synthesis_prompt": state.get("_debug_synthesis_prompt"),
