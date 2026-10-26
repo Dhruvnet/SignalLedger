@@ -54,6 +54,7 @@ from findocgpt.verification.xbrl_verdict import (
 )
 from findocgpt.agents.synthesis import _find_derived_sentences
 from findocgpt.agents.output_guard import apply_output_guard
+from findocgpt.verification.conflict_check import disputed_ids
 
 _SENT_SPLIT_RE = re.compile(r"(?<=[.!?\]】])\s+(?![\[【])")
 _CITE_TAG_RE = re.compile(r"\[(?:chunk_id|xbrl|unverified)|【")
@@ -326,23 +327,34 @@ def answer_verifier_node(
 
         # v1 policy: flag inline, don't regenerate (ADDITION.md §3.2)
         answer = state.get("answer") or ""
+        disputed = disputed_ids(state.get("conflicts"))
         cursor = 0
         for claim, result in zip(claims, results):
             cid = claim.cited_chunk_id
+            flag = None
+            if not result.passed:
+                flag = result.label.value
+            elif cid in disputed:
+                flag = "conflicting evidence"  # entailed, but code found a contradicting chunk
             idx = answer.find(cid, cursor)
             if idx == -1:
-                if not result.passed:
-                    answer += f" [unverified: {result.label.value}]"
+                if flag:
+                    answer += f" [unverified: {flag}]"
                 continue
             closers = [
                 x for x in (answer.find("]", idx), answer.find("】", idx)) if x != -1
             ]
             end = (min(closers) + 1) if closers else idx + len(cid)
-            if not result.passed:
-                marker = f" [unverified: {result.label.value}]"
+            if flag:
+                marker = f" [unverified: {flag}]"
                 answer = answer[:end] + marker + answer[end:]
                 end += len(marker)
             cursor = end
+
+        for r in state["verification_report"]:
+            if r.get("cited_chunk_id") in disputed and r.get("passed"):
+                r["passed"] = False
+                r["label"] = "conflicting_evidence"
 
         # flag sentences that carry no citation tag at all, except
         # sentences whose numbers are arithmetic over cited figures

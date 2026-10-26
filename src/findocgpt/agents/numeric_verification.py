@@ -61,9 +61,12 @@ def numeric_verification_node(state: FinDocState) -> FinDocState:
         )
         return state
 
+    demoted = set(state.get("demoted_chunk_ids") or [])
     results = []
     for year in years:
-        year_chunks = [c for c in chunks if c.get("fiscal_year") == year]
+        all_year = [c for c in chunks if c.get("fiscal_year") == year]
+        # Path A must not read a chunk that lost an authority conflict
+        year_chunks = [c for c in all_year if c["chunk_id"] not in demoted] or all_year
         # for c in year_chunks:
         #     print(f"\n--- chunk {c['chunk_id']} FY{c.get('fiscal_year')} ---", file=sys.stderr)
         #     for ln in c["text"].split("\n"):

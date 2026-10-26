@@ -62,6 +62,10 @@ class FinDocState(TypedDict, total=False):
     
     synthesis_views: dict
 
+    conflicts: list[dict[str, Any]]
+    demoted_chunk_ids: list[str]
+    quarantined_chunks: list[dict[str, Any]]
+
 
 def new_state(query: str) -> FinDocState:
     return FinDocState(
@@ -90,6 +94,9 @@ def new_state(query: str) -> FinDocState:
         agent_trace=[],
         partial_result=False,
         partial_result_reason=None,
+        conflicts=[],
+        demoted_chunk_ids=[],
+        quarantined_chunks=[],
     )
 
 

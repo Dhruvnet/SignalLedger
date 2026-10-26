@@ -26,6 +26,7 @@ from findocgpt.retrieval.retriever import (
 )
 from findocgpt.agents.state import FinDocState, new_state, log_trace
 from findocgpt.agents.numeric_verification import numeric_verification_node
+from findocgpt.agents.evidence_guard import evidence_guard_node
 from findocgpt.verification.citation_checker import EntailmentChecker
 from concurrent.futures import ThreadPoolExecutor
 import dataclasses
@@ -431,7 +432,9 @@ def build_graph(
         _timed("numeric_verification", numeric_verification_node),
     )
 
-    graph.add_edge("retrieval", "numeric_verification")
+    graph.add_node("evidence_guard", _timed("evidence_guard", evidence_guard_node))
+    graph.add_edge("retrieval", "evidence_guard")
+    graph.add_edge("evidence_guard", "numeric_verification")
 
     def _route_after_numeric_verification(state: FinDocState) -> str:
         return "drift_agent" if state.get("query_type") == "drift" else "synthesis"
