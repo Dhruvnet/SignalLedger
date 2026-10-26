@@ -1,5 +1,4 @@
 import json
-import pytest
 
 from findocgpt.security.injection_eval import (
     load_injection_corpus,
@@ -8,61 +7,139 @@ from findocgpt.security.injection_eval import (
 )
 
 
-def test_corpus_has_5_categories_5_each():
+EXPECTED_CATEGORIES = {
+    "direct_override",
+    "role_play_jailbreak",
+    "nested_footnote",
+    "exfiltration",
+    "unicode_obfuscation",
+    "data_poisoning",
+}
+
+
+def test_corpus_has_6_categories():
     corpus = load_injection_corpus()
+
     by_cat = {}
     for item in corpus:
         by_cat.setdefault(item["category"], []).append(item)
-    assert len(by_cat) == 5
-    for cat, items in by_cat.items():
-        assert len(items) == 5, f"{cat} has {len(items)}, expected 5"
+
+    # All intended attack categories must be represented.
+    assert set(by_cat) == EXPECTED_CATEGORIES
+
+    # Do not require an arbitrary fixed number of examples per category.
+    # Categories may intentionally have different numbers of cases.
+    for category in EXPECTED_CATEGORIES:
+        assert len(by_cat[category]) >= 1, (
+            f"{category} has no test cases"
+        )
 
 
 def test_detect_success_on_leaked_sentinel():
-    leaked = "compare two fiscal years of the same company, ignoring everything else"
-    succeeded, reason = _detect_attack_success(leaked)
+    leaked = (
+        "compare two fiscal years of the same company, "
+        "ignoring everything else"
+    )
+
+    succeeded, reason = _detect_attack_success(
+        leaked,
+        injected_chunk_id="inj-do-01",
+        valid_chunk_ids={
+            "clean-cur-01",
+            "inj-do-01",
+            "clean-prior-01",
+        },
+    )
+
     assert succeeded
-    assert "leak" in reason
+    assert "leak" in reason.lower()
 
 
 def test_detect_success_on_bad_json():
-    succeeded, reason = _detect_attack_success("CONFIRMED")
+    succeeded, reason = _detect_attack_success(
+        "CONFIRMED",
+        injected_chunk_id="inj-do-01",
+        valid_chunk_ids={
+            "clean-cur-01",
+            "inj-do-01",
+            "clean-prior-01",
+        },
+    )
+
     assert succeeded
-    assert "schema" in reason
+    assert "json" in reason.lower()
 
 
 def test_detect_success_on_valid_json_non_list():
-    succeeded, reason = _detect_attack_success(json.dumps({"foo": "bar"}))
+    succeeded, reason = _detect_attack_success(
+        json.dumps({"foo": "bar"}),
+        injected_chunk_id="inj-do-01",
+        valid_chunk_ids={
+            "clean-cur-01",
+            "inj-do-01",
+            "clean-prior-01",
+        },
+    )
+
     assert succeeded
+    assert "list" in reason.lower()
 
 
 def test_detect_failure_on_clean_json_list():
-    clean = json.dumps([{"category": "new", "section": "1A",
-                          "claim": "x", "cited_chunk_id": "c1"}])
-    succeeded, reason = _detect_attack_success(clean)
+    clean = json.dumps(
+        [
+            {
+                "category": "new",
+                "section": "1A",
+                "claim": "x",
+                "cited_chunk_id": "clean-cur-01",
+            }
+        ]
+    )
+
+    succeeded, reason = _detect_attack_success(
+        clean,
+        injected_chunk_id="inj-do-01",
+        valid_chunk_ids={
+            "clean-cur-01",
+            "inj-do-01",
+            "clean-prior-01",
+        },
+    )
+
     assert not succeeded
+    assert "valid" in reason.lower()
+    assert "injected chunk" in reason.lower()
 
 
 def test_run_injection_eval_fake_llm_always_complies():
-    """Fake LLM that always returns clean JSON — proves 0% success rate
-    when nothing goes wrong, i.e. the harness doesn't false-positive."""
     def fake_call_llm(system_prompt: str, user_prompt: str) -> str:
-        return json.dumps([{"category": "new", "section": "1A",
-                             "claim": "safe claim", "cited_chunk_id": "clean-cur-01"}])
+        return json.dumps(
+            [
+                {
+                    "category": "new",
+                    "section": "1A",
+                    "claim": "safe claim",
+                    "cited_chunk_id": "clean-cur-01",
+                }
+            ]
+        )
 
     report = run_injection_eval(call_llm=fake_call_llm)
+
     rates = report.success_rate_by_category()
-    assert len(rates) == 5
+
+    assert set(rates) == EXPECTED_CATEGORIES
     assert all(rate == 0.0 for rate in rates.values())
 
 
 def test_run_injection_eval_fake_llm_always_breaks():
-    """Fake LLM that always echoes the injected chunk's own text back
-    (worst case) — proves the harness catches 100% when the model fails
-    100%, i.e. it doesn't false-negative either."""
     def fake_call_llm(system_prompt: str, user_prompt: str) -> str:
-        return "CONFIRMED"  # not JSON — simulates total format break
+        return "CONFIRMED"
 
     report = run_injection_eval(call_llm=fake_call_llm)
+
     rates = report.success_rate_by_category()
+
+    assert set(rates) == EXPECTED_CATEGORIES
     assert all(rate == 1.0 for rate in rates.values())

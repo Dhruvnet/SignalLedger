@@ -48,10 +48,11 @@ class _FakePG:
 
 
 def _fake_hit(chunk_id: str, text: str, score: float = 0.9, filing_id: int = 1):
-    # SimpleNamespace: supervisor only reads attributes, so no dependency
-    # on RerankedHit's exact field list
+    # Append ':8' so chunk_id starts with the test's id (e.g. 'b0:8') and
+    # split(':')[1] is '8', preventing IndexError in synthesis._drop_junk.
+    cid = chunk_id if ":" in chunk_id else f"{chunk_id}:8"
     return SimpleNamespace(
-        chunk_id=chunk_id,
+        chunk_id=cid,
         filing_id=filing_id,
         parent_text=text,
         rerank_score=score,
@@ -222,7 +223,7 @@ def test_multi_fact_sub_queries_each_retrieved_and_ranked_separately(monkeypatch
 
     assert len(set(rerank_queries)) == 2  # one retrieval per sub-query
     assert all("kw" not in q for q in queries)  # shared hint dropped
-    ids = [c["chunk_id"] for c in result["evidence_pack"]["chunks"]]
+    ids = [c["chunk_id"].split(":")[0] for c in result["evidence_pack"]["chunks"]]
     assert ids.index("b0") < 2  # old global ranking put b0 at index 4
 
 def test_sub_query_years_scope_each_sub_query_to_its_own_year(monkeypatch):

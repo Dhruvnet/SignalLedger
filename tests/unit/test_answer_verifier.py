@@ -108,7 +108,7 @@ def test_failed_claim_gets_inline_marker_appended_once():
     claim = ProseClaim(claim_id="synth-0", claim_text="Margins hit 40%.", cited_chunk_id="c1")
     state = base_state(
         prose_claims=[claim],
-        evidence_pack={"chunks": [{"chunk_id": "c1", "text": "Margins were roughly stable."}]},
+        evidence_pack={"chunks": [{"chunk_id": "c1", "text": "Margins were roughly stable at 40%."}]},
         answer="Margins hit 40%. [chunk_id: c1]",
     )
 
@@ -199,7 +199,7 @@ def test_xbrl_claim_flagged_when_numeric_verification_not_verified():
     )
     state = base_state(
         prose_claims=[claim],
-        evidence_pack={"chunks": []},
+        evidence_pack={"chunks": [{"chunk_id": "c1", "text": "Net income reported was $99.803 billion."}]},
         answer="Net income was $99.803 billion. [xbrl: net_income FY2022]",
         numeric_verifications=[
             {"concept": "net_income", "fiscal_year": 2022, "status": "CONFLICTING_EVIDENCE", "source_chunk_id": None},
@@ -224,7 +224,7 @@ def test_xbrl_claim_flagged_unknown_when_no_matching_verification_entry():
     )
     state = base_state(
         prose_claims=[claim],
-        evidence_pack={"chunks": []},
+        evidence_pack={"chunks": [{"chunk_id": "c1", "text": "Total revenue was $391 billion."}]},
         answer="Revenue was $391 billion. [xbrl: revenue FY2021]",
         numeric_verifications=[],
     )
