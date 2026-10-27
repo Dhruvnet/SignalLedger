@@ -45,7 +45,9 @@ from findocgpt.verification.citation_checker import (
     CitationCheckerError,
     EntailmentChecker,
     LLMJudgeEntailmentChecker,
+    ProseClaim,
     check_citations_batch,
+    normalize_company_mentions,
 )
 from findocgpt.verification.xbrl_verdict import (
     annotate_year_blocks,
@@ -54,7 +56,7 @@ from findocgpt.verification.xbrl_verdict import (
 )
 from findocgpt.agents.synthesis import _find_derived_sentences
 from findocgpt.agents.output_guard import apply_output_guard
-from findocgpt.verification.conflict_check import disputed_ids
+from findocgpt.verification.conflict_check import claim_is_disputed
 
 _SENT_SPLIT_RE = re.compile(r"(?<=[.!?\]】])\s+(?![\[【])")
 _CITE_TAG_RE = re.compile(r"\[(?:chunk_id|xbrl|unverified)|【")
@@ -251,6 +253,16 @@ def answer_verifier_node(
             )
             chunk_text_by_id[c["chunk_id"]] = header + text
         parent_by_id = {c["chunk_id"]: c.get("parent_chunk_id") for c in chunks}
+        
+        company_name = state.get("company_name")
+        check_claims = [
+            ProseClaim(
+                c.claim_id,
+                normalize_company_mentions(c.claim_text, company_name),
+                c.cited_chunk_id,
+            )
+            for c in claims
+        ]
 
         # Run relevance check and citation batch concurrently — they are
         # fully independent: relevance checks answer vs query, citations
@@ -271,7 +283,7 @@ def answer_verifier_node(
             )
             citations_future = pool.submit(
                 check_citations_batch,
-                claims,
+                check_claims,
                 chunk_text_by_id.get,
                 checker,
             )
@@ -327,15 +339,17 @@ def answer_verifier_node(
 
         # v1 policy: flag inline, don't regenerate (ADDITION.md §3.2)
         answer = state.get("answer") or ""
-        disputed = disputed_ids(state.get("conflicts"))
+        conflicts = state.get("conflicts")
+        disputed_claim_ids: set[str] = set()
         cursor = 0
         for claim, result in zip(claims, results):
             cid = claim.cited_chunk_id
             flag = None
             if not result.passed:
                 flag = result.label.value
-            elif cid in disputed:
-                flag = "conflicting evidence"  # entailed, but code found a contradicting chunk
+            elif claim_is_disputed(conflicts, cid, claim.claim_text):
+                flag = "conflicting evidence"  # entailed, but a conflicting sentence is about this claim
+                disputed_claim_ids.add(claim.claim_id)
             idx = answer.find(cid, cursor)
             if idx == -1:
                 if flag:
@@ -352,7 +366,7 @@ def answer_verifier_node(
             cursor = end
 
         for r in state["verification_report"]:
-            if r.get("cited_chunk_id") in disputed and r.get("passed"):
+            if r.get("claim_id") in disputed_claim_ids and r.get("passed"):
                 r["passed"] = False
                 r["label"] = "conflicting_evidence"
 

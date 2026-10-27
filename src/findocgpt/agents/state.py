@@ -20,6 +20,7 @@ class FinDocState(TypedDict, total=False):
     query: str
 
     company_query: str
+    company_name: str | None
     resolved_cik: str | None
     resolved_years: list[int]
     resolution_error: str | None
@@ -71,6 +72,7 @@ def new_state(query: str) -> FinDocState:
     return FinDocState(
         query=query,
         company_query="",
+        company_name=None,
         resolved_cik=None,
         resolved_years=[],
         resolution_error=None,

@@ -32,6 +32,17 @@ _NEG_RE = re.compile(
     r"\b(?:no|not|never|none|nor|neither|without|eliminated|ceased|discontinued)\b", re.I
 )
 _UNIT = {"thousand": 1e3, "million": 1e6, "billion": 1e9, "trillion": 1e12}
+
+_NEG_BENIGN_RE = re.compile(
+    r"\bnot\s+(?:exceeding|more\s+than|less\s+than|later\s+than|earlier\s+than|to\s+exceed)\b",
+    re.I,
+)
+
+
+def _has_neg(s: str) -> bool:
+    """'not exceeding 25 years' is a bound, not a negated proposition."""
+    return bool(_NEG_RE.search(_NEG_BENIGN_RE.sub(" ", s)))
+
 _EXTRA_STOP = {
     "million", "billion", "thousand", "trillion", "percent", "fiscal",
     "year", "years", "company", "during", "approximately",
@@ -188,3 +199,30 @@ def disputed_ids(conflicts) -> set[str]:
         else:
             out |= {c["a"]["chunk_id"], c["b"]["chunk_id"]}
     return out
+
+def claim_is_disputed(
+    conflicts, chunk_id: str, claim_text: str, min_shared: int = 4, min_frac: float = 0.4
+) -> bool:
+    """A claim is disputed if its chunk sits in a conflict pair AND either
+    sentence of that pair is about what the claim says (enough shared stems,
+    covering min_frac of that sentence). Checking BOTH sides matters: a
+    poisoned long sentence can hide behind a low coverage ratio, but the
+    genuine short sentence it contradicts will match."""
+    cw = _stems(claim_text)
+
+    def about(sentence: str) -> bool:
+        sw = _stems(sentence)
+        shared = cw & sw
+        return bool(sw) and len(shared) >= min_shared and len(shared) / len(sw) >= min_frac
+
+    for c in conflicts or []:
+        sides = (c["a"], c["b"])
+        if chunk_id not in {s["chunk_id"] for s in sides}:
+            continue
+        if c.get("prefer") == chunk_id:
+            continue  # preferred (authoritative) side is not disputed
+        if any(about(s["sentence"]) for s in sides):
+            return True
+    return False
+
+

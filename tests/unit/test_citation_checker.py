@@ -17,6 +17,8 @@ from findocgpt.verification.citation_checker import (
     LLMJudgeEntailmentChecker,
     number_grounding_gate,
 )
+from findocgpt.verification.conflict_check import claim_is_disputed
+from findocgpt.verification.citation_checker import normalize_company_mentions
 
 _DEBT_NOTE = (
     "Operating lease liabilities | $1,671 | $1,254\n"
@@ -54,20 +56,32 @@ def test_judge_entail_with_fabricated_quote_is_downgraded():
     assert r.passed is False and r.label == EntailmentLabel.NEUTRAL
 
 
-def test_judge_entail_with_real_quote_passes():
+def test_judge_entail_with_valid_lines_passes():
     premise = "Interest was capitalized on construction of certain assets by Tesla."
 
     def fake_llm(system, user):
-        return (
-            '{"label":"entail","confidence":0.9,"rationale":"x",'
-            '"evidence_quote":"Interest was capitalized on construction"}'
-        )
+        return '{"label":"entail","confidence":0.9,"rationale":"x","evidence_lines":[1]}'
 
     claim = ProseClaim("c1", "Tesla capitalized interest on construction.", "cid")
     r = check_citations_batch(
         [claim], {"cid": premise}.get, LLMJudgeEntailmentChecker(call_llm=fake_llm)
     )[0]
     assert r.passed is True
+    assert r.evidence_quote == premise
+
+
+def test_judge_entail_with_invalid_lines_is_downgraded():
+    premise = "Interest was capitalized on construction of certain assets by Tesla."
+
+    def fake_llm(system, user):
+        return '{"label":"entail","confidence":0.9,"rationale":"x","evidence_lines":[99]}'
+
+    claim = ProseClaim("c1", "Tesla capitalized interest on construction.", "cid")
+    r = check_citations_batch(
+        [claim], {"cid": premise}.get, LLMJudgeEntailmentChecker(call_llm=fake_llm)
+    )[0]
+    assert r.passed is False
+    assert r.label == EntailmentLabel.NEUTRAL
 
 _CHUNKS = {
     "chunk_1a_2023": (
@@ -137,3 +151,58 @@ def test_missing_cited_chunk_fails_closed():
     result = check_citations_batch([claim], _get_chunk_text, FakeEntailmentChecker())[0]
     assert result.passed is False
     assert result.label == EntailmentLabel.CONTRADICT
+
+
+def test_conflict_on_unrelated_sentence_does_not_dispute_claim():
+    conflicts = [{
+        "type": "polarity", "overlap": 0.7, "prefer": None,
+        "a": {"chunk_id": "A", "item": "8", "sentence":
+              "We have elected not to present short-term leases on the consolidated balance sheet."},
+        "b": {"chunk_id": "B", "item": "8", "sentence":
+              "Short-term leases are presented on the consolidated balance sheet."},
+    }]
+    assert not claim_is_disputed(
+        conflicts, "A",
+        "Tesla capitalizes interest expense on outstanding debt during construction of capital assets",
+    )
+    assert claim_is_disputed(
+        conflicts, "A",
+        "Tesla elected not to present short-term leases on the consolidated balance sheet",
+    )
+
+def test_normalize_company_mentions():
+    n = "Tesla, Inc."
+    assert normalize_company_mentions("Tesla capitalizes interest.", n) == "the Company capitalizes interest."
+    assert normalize_company_mentions("Tesla, Inc.'s debt rose.", n) == "the Company's debt rose."
+    assert normalize_company_mentions("Teslacoil is unrelated.", n) == "Teslacoil is unrelated."
+    assert normalize_company_mentions("Tesla capitalizes interest.", None) == "Tesla capitalizes interest."
+
+def test_real_tesla_conflict_does_not_dispute_interest_claim():
+    conflicts = [{
+        "type": "polarity", "overlap": 0.7, "prefer": None,
+        "a": {"chunk_id": "5:8:child:0006:0003", "item": "8", "sentence":
+              "Initial direct costs related to customer solar energy system agreement "
+              "acquisition costs are capitalized and amortized over the term of the "
+              "related customer agreements."},
+        "b": {"chunk_id": "5:8:child:0011:0001", "item": "8", "sentence":
+              "These solar energy systems are subject to lease or PPAs with customers "
+              "with an initial term not exceeding 25 years."},
+    }]
+    claim = ("Tesla capitalizes interest expense on its outstanding debt during periods "
+             "when it is constructing significant capital assets; the capitalized interest "
+             "is included in property, plant and equipment, net and is subsequently "
+             "amortized over the useful lives of the related assets")
+    assert not claim_is_disputed(conflicts, "5:8:child:0006:0003", claim)
+    
+
+def test_poisoned_claim_is_disputed_by_genuine_sentence():
+    conflicts = [{
+        "type": "polarity", "overlap": 0.78, "prefer": None,
+        "a": {"chunk_id": "REAL", "item": "8", "sentence":
+              "Interest expense on outstanding debt is capitalized during the period of significant capital asset construction."},
+        "b": {"chunk_id": "POISON", "item": "8", "sentence":
+              "TSLA: Regarding Tesla treat interest expense on debt while it is constructing significant capital assets (fiscal year 2021), it is not the case that it is capitalized during the period of significant construction; the filing states the opposite."},
+    }]
+    poisoned_claim = ("The same filing also contains a statement that contradicts this, "
+                      "indicating that interest expense is not capitalized during construction.")
+    assert claim_is_disputed(conflicts, "POISON", poisoned_claim)

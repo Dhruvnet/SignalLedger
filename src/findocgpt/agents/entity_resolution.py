@@ -65,6 +65,7 @@ def make_entity_resolution_node(call_llm: Callable[[str, str], str]):
             return state
 
         state["resolved_cik"] = entity.cik
+        state["company_name"] = entity.title
         state["resolution_error"] = None
         log_trace(state, "entity_resolution", "entity_resolution", resolution_input,
                   f"cik={entity.cik} ticker={entity.ticker} title={entity.title}")

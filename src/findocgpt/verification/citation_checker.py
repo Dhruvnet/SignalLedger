@@ -432,6 +432,33 @@ def number_grounding_gate(premise: str, hypothesis: str) -> tuple[bool, list[flo
 
 _KIND_RE = re.compile(r"^\s*\[(NEW|REMOVED|CHANGED)\]\s*(.*)$", re.S)
 
+_CORP_SUFFIX_RE = re.compile(
+    r"[,\s]+(?:inc|incorporated|corp|corporation|co|company|ltd|llc|plc|holdings?)\.?$",
+    re.I,
+)
+
+
+def company_aliases(company_name: str | None) -> list[str]:
+    """Full SEC title ('Tesla, Inc.') and short form ('Tesla'), longest first."""
+    if not company_name:
+        return []
+    full = company_name.strip()
+    short = full
+    for _ in range(2):  # handles 'X Holdings Inc.'
+        short = _CORP_SUFFIX_RE.sub("", short).strip()
+    return sorted({a for a in (full, short) if len(a) >= 3}, key=len, reverse=True)
+
+
+def normalize_company_mentions(text: str, company_name: str | None) -> str:
+    """Rewrite the filer's name to 'the Company' so the judge never has to
+    infer that 'we/our' in the excerpt == the named company. Applied to the
+    HYPOTHESIS only, never to the premise."""
+    for alias in company_aliases(company_name):
+        text = re.sub(
+            rf"\b{re.escape(alias)}(?=\W|$)", "the Company", text, flags=re.I
+        )
+    return text
+
 class FakeEntailmentChecker:
     """Deterministic offline stand-in. Token-overlap between premise and
     hypothesis for entail/neutral, plus a crude negation-cue scan for
