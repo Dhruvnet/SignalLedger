@@ -46,7 +46,7 @@ if hasattr(sys.stdout, "reconfigure"):
 from findocgpt.eval.gold_matching import parent_key
 from judge import judge_one, print_judge_summary, METRICS
 
-MAX_QUESTIONS = 15
+MAX_QUESTIONS = 30
 DEFAULT_N = 12
 DEFAULT_GOLDEN = "data/eval_sets/golden_qa.v4.jsonl"
 DEFAULT_OUT = "docs/e2e_results.v4.jsonl"
@@ -183,26 +183,31 @@ def chunk_text(c: dict) -> str:
     for k in ("text", "content", "parent_text", "chunk_text", "child_text"):
         v = c.get(k)
         if v:
-            return str(v)[:1500]
+            return str(v) # NO truncation before it was [:1500]
     return ""
 
 
 def failure_stage(r: dict) -> str:
     if r["error"]:
         return "error"
-    if r["gold_in_evid"] is False:
+    why = (r.get("partial_result_reason") or "").lower()
+    if r["gold_in_evid"] is False or "no evidence" in why:
         return "retrieval"
+    if "relevance check failed" in why:
+        return "relevance_gate"
+    if "failed to parse" in why:
+        return "verifier_error"
     if not r["answered"]:
-        return "no_answer"
+        return "synthesis_refusal"      # gold was in evidence, still no cited answer
+    if "zero citations" in why:
+        return "citation_format"
     if r["cite_hit"] is False:
         return "citation"
     if r["answer_ok"] is False:
         return "wrong_answer"
     if not r["verified"]:
         return "unverified"
-    if r["answer_ok"] is None:
-        return "pass_unchecked"
-    return "pass"
+    return "pass_unchecked" if r["answer_ok"] is None else "pass"
 
 
 # ---------- one question ----------
@@ -272,12 +277,17 @@ def check_one(row: dict, run_query, graph, use_company: bool) -> dict:
     r["evidence_chunk_ids"] = evidence_ids
     r["evidence_texts"] = [chunk_text(c) for c in pack["chunks"]] if has_pack else []
     r["state_keys"] = sorted(state.keys())
+    r["synthesis_views"] = state.get("synthesis_views") or {}   # real chunk_id -> text LLM saw
+    r["alias_map"] = state.get("_debug_alias_map") or {}
+    r["verification_report"] = state.get("verification_report") or []
+    r["numeric_verifications"] = state.get("numeric_verifications") or []
+    r["conflicts"] = state.get("conflicts") or []
+    r["trace_steps"] = [(e["step"], e["output_summary"][:200]) for e in state.get("agent_trace", [])]
+    r["answered"] = bool(answer) and bool(citations)
     r["partial_result"] = bool(state.get("partial_result"))
     r["partial_result_reason"] = state.get("partial_result_reason")
     r["unverified_markers"] = answer.count("[unverified:")
     r["secs"] = round(time.monotonic() - t0, 1)
-
-    r["answered"] = bool(answer) and not any(p in answer.lower() for p in REFUSAL)
     r["verified"] = report is not None and not r["partial_result"]
     if gold_pk:
         cited_pk = parents_of(citations)
@@ -351,6 +361,21 @@ def summarize_selection(out_path: Path, selected_ids: list[str]) -> list[dict]:
     print_summary(results)
     return results
 
+def attach_gold_text(row: dict, rec: dict, pg) -> None:
+    """Rows with no hand-written reference: save gold chunk text so the judge
+    has something to compare against. No-op if reference exists or already attached."""
+    if rec.get("gold_chunk_texts"):
+        return
+    has_ref = (row.get("gold_answer_summary") or "").strip() or row.get("gold_numeric_value") is not None
+    gold_ids = row.get("gold_chunk_ids") or []
+    if has_ref or not gold_ids:
+        return
+    from findocgpt.agents.synthesis import _best_window
+    recs = pg.get_chunks_by_ids(gold_ids)
+    rec["gold_chunk_texts"] = {
+        k: _best_window(v.content, row["query"], 2000) for k, v in recs.items()
+    }
+    
 
 def judge_and_save(row: dict, rec: dict, out_path: Path) -> None:
     rec["judge"] = judge_one(row, rec)
@@ -374,6 +399,7 @@ def main() -> None:
     ap.add_argument("--ids", type=str, default=None, help="comma separated question_ids (max 15)")
     ap.add_argument("--sleep", type=float, default=10.0, help="seconds between questions (TPM)")
     ap.add_argument("--resume", action="store_true", help="skip ids already done in --out")
+    ap.add_argument("--max-new", type=int, default=0, help="stop after N new pipeline runs (daily token budget)")
     ap.add_argument("--dry-run", action="store_true", help="print chosen ids and exit")
     ap.add_argument(
         "--no-ticker",
@@ -418,6 +444,9 @@ def main() -> None:
     if args.dry_run:
         return
 
+    from findocgpt.storage.postgres_store import PostgresStore
+    pg = PostgresStore()
+
     out_path = Path(args.out)
     selected_ids = [r["question_id"] for r in rows]
 
@@ -432,9 +461,11 @@ def main() -> None:
             if rec.get("error"):
                 print(f"{row['question_id']}: pipeline errored, skip")
                 continue
-            if rec.get("judge") and not rec["judge"].get("error"):
-                continue  # already judged OK
+            j = rec.get("judge")
+            if j and not j.get("error") and ("n_claims" in j or j.get("skipped")):
+                continue  # already judged with v2 judge; old v1 judgments get re-judged
             print(f"[judge] {row['question_id']}", flush=True)
+            attach_gold_text(row, rec, pg)
             judge_and_save(row, rec, out_path)
             time.sleep(JUDGE_SLEEP)
         results = summarize_selection(out_path, selected_ids)
@@ -459,6 +490,9 @@ def main() -> None:
         out_path.parent.mkdir(parents=True, exist_ok=True)
         groq_fail_streak = 0
         for i, row in enumerate(rows, 1):
+            if args.max_new and i > args.max_new:
+                print(f"Daily cap reached ({args.max_new}). Re-run with --resume tomorrow.")
+                break
             qid = row["question_id"]
             print(f"[{i}/{len(rows)}] {qid}: {row['query'][:70]}...", flush=True)
             r = check_one(row, run_query, graph, use_company=not args.no_ticker)
@@ -470,6 +504,8 @@ def main() -> None:
                 + (f"  ERROR {r['error']}" if r["error"] else ""),
                 flush=True,
             )
+            if not r["error"]:
+                attach_gold_text(row, r, pg)
             append_record(out_path, r)  # save pipeline result FIRST
 
             if not args.no_judge and not r["error"]:
