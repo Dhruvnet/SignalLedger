@@ -30,6 +30,7 @@ class FinDocState(TypedDict, total=False):
     sub_query_years: list[list[int]]
             
     concept: str | None
+    concepts: list[str]
     section_hint: str | None
     search_all_years: bool
     year_kind: Literal["fiscal", "calendar"]
@@ -80,6 +81,7 @@ def new_state(query: str) -> FinDocState:
         sub_queries=[],
         sub_query_years=[],
         concept=None,
+        concepts=[],
         section_hint=None,
         search_all_years=False,
         year_kind="fiscal",
