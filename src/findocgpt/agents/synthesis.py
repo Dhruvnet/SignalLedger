@@ -36,12 +36,14 @@ from findocgpt.verification.xbrl_verdict import (
 )
 from findocgpt.verification.citation_checker import _content_words
 from findocgpt.verification.conflict_check import item_of
+from findocgpt.agents.groq_client import PromptTooLargeError
+from findocgpt.verification.numeric_verifier import NUMERIC_CONCEPT_KEYWORDS
 
 logger = logging.getLogger(__name__)
 
 MAX_SYNTHESIS_CHUNKS = 7
 MAX_CHUNK_CHARS = 2600
-MAX_EVIDENCE_CHARS = 14000  # ~3-4k tokens, leaves room for system prompt + answer
+MAX_EVIDENCE_CHARS = 9000  # system prompt ~2.3k tok + max_tokens 2048 + evidence must fit 8000 TPM
 
 # v1 wording kept intentionally: status=VERIFIED explanation steers the LLM
 # to prefer filing-text-confirmed values and flag unconfirmed ones inline,
@@ -144,8 +146,9 @@ CITATIONS
   that chunk's citation, or leave it out. Do not compute new figures that
   are not stated in the evidence. 
   Exception: a change or difference between periods may be stated using the
-  DERIVED_FACTS lines only. DERIVED_FACTS is NOT a chunk. Never cite it.
-  Cite the chunk_id of the chunk that states the underlying figures.
+  DERIVED_FACTS lines only. DERIVED_FACTS is NOT a chunk. Cite such a
+  sentence as [xbrl: <concept> FY<later year>] using the concept key that
+  starts the line, e.g. [xbrl: net_income FY2023].
 - A sentence may contain ONLY facts stated in the single chunk it cites. Do
   not add examples, names, or explanations taken from another chunk or from
   memory. If two facts come from two chunks, write two sentences.
@@ -188,33 +191,43 @@ _DERIVED_TAG_RE = re.compile(
 
 _ANY_CHUNK_TAG_RE = re.compile(r"\[(?:chunk_id:\s*)?(\d+:[^\]]+?)\s*\]")
 
-
 def _resolve_derived_citations(
     answer: str, numeric_verifications: list[dict] | None
 ) -> str:
-    """LLM sometimes cites the DERIVED_FACTS block itself. It is computed
-    from VERIFIED values, so re-point the tag at the latest verified
-    concept/year; the xbrl override then maps it to the real source chunk
-    and the numeric_verified bypass skips the number gate (derived
-    figures like a delta never appear in any chunk)."""
+    """LLM sometimes cites DERIVED_FACTS. Re-point each tag at the verified
+    concept/year the sentence is about, so the xbrl override maps it to the
+    real source chunk."""
     if not _DERIVED_TAG_RE.search(answer):
         return answer
-    verified = [
-        v
-        for v in (numeric_verifications or [])
-        if v.get("status") == "VERIFIED" and v.get("source_chunk_id")
-    ]
-    concepts = {v["concept"] for v in verified}
-    if len(concepts) != 1:
-        logger.warning(
-            "DERIVED_FACTS cited but %d verified concepts; cannot resolve",
-            len(concepts),
+    by_concept: dict[str, dict] = {}
+    for v in numeric_verifications or []:
+        if v.get("status") != "VERIFIED" or not v.get("source_chunk_id"):
+            continue
+        cur = by_concept.get(v["concept"])
+        if cur is None or v["fiscal_year"] > cur["fiscal_year"]:
+            by_concept[v["concept"]] = v
+
+    def fix_line(line: str) -> str:
+        if not _DERIVED_TAG_RE.search(line):
+            return line
+        low = line.lower()
+        hits = [
+            c
+            for c in by_concept
+            if any(w in low for w in NUMERIC_CONCEPT_KEYWORDS.get(c, ()))
+        ]
+        if len(hits) == 1:
+            v = by_concept[hits[0]]
+        elif len(by_concept) == 1:
+            v = next(iter(by_concept.values()))
+        else:
+            logger.warning("DERIVED_FACTS cited, cannot resolve concept: %r", line)
+            return line
+        return _DERIVED_TAG_RE.sub(
+            f"[xbrl: {v['concept']} FY{v['fiscal_year']}]", line
         )
-        return answer
-    latest = max(verified, key=lambda v: v["fiscal_year"])
-    return _DERIVED_TAG_RE.sub(
-        f"[xbrl: {latest['concept']} FY{latest['fiscal_year']}]", answer
-    )
+
+    return "\n".join(fix_line(ln) for ln in answer.split("\n"))
 
 
 def _propagate_trailing_citation(answer: str) -> str:
@@ -350,6 +363,8 @@ def _format_synthesis_prompt(
     sub_queries: list[str] | None = None,
     view_out: dict[str, str] | None = None,
     conflicts: list[dict] | None = None,
+    evidence_chars: int = MAX_EVIDENCE_CHARS,
+    max_chunks: int = MAX_SYNTHESIS_CHUNKS,
 ) -> str:
     # capped, used = [], 0
     # for c in chunks[:MAX_SYNTHESIS_CHUNKS]:
@@ -379,9 +394,11 @@ def _format_synthesis_prompt(
             -c.get("score", 0),
         ),
     )
-    picked = ranked[:MAX_SYNTHESIS_CHUNKS] + [
-        c for c in ranked[MAX_SYNTHESIS_CHUNKS:] if c["chunk_id"] in pinned_ctx
+    picked = ranked[:max_chunks] + [
+        c for c in ranked[max_chunks:] if c["chunk_id"] in pinned_ctx
     ]
+    # numeric-verified chunks first so dedupe/budget never drop them
+    picked.sort(key=lambda c: c["chunk_id"] not in pinned_ctx)
 
     def _view(c: dict) -> str:
         full = c["text"]
@@ -404,13 +421,21 @@ def _format_synthesis_prompt(
 
     capped = []
     real_to_alias: dict[str, str] = {}
-    for i, c in enumerate(picked, 1):
-        alias = f"C{i}"
+    seen_views: set[str] = set()
+    used = 0
+    for c in picked:
+        view = _view(c)  # runs on ORIGINAL c so pinned_ctx lookup works
+        key = " ".join(view.split())
+        if key in seen_views:
+            continue  # same parent text under several child ids
+        if capped and used + len(view) > evidence_chars:
+            continue
+        seen_views.add(key)
+        used += len(view)
+        alias = f"C{len(capped) + 1}"
         real_to_alias[c["chunk_id"]] = alias
         if alias_out is not None:
             alias_out[alias] = c["chunk_id"]
-        # _view(c) runs on the ORIGINAL c so pinned_ctx lookup still works
-        view = _view(c)
         if view_out is not None:
             view_out[c["chunk_id"]] = view  # real chunk_id -> text LLM saw
         item = item_of(c["chunk_id"])
@@ -793,6 +818,54 @@ def _has_multi_cite_sentence(answer: str) -> bool:
     return False
 
 
+def _fmt_usd(v: float) -> str:
+    return f"${v / 1e6:,.0f} million" if v % 1e6 == 0 else f"${v:,.0f}"
+
+
+def _deterministic_numeric_answer(state: FinDocState) -> str | None:
+    """Numeric query where every (concept, year) has an XBRL value: code
+    writes the answer. Pct format matches derived_change_lines so the
+    output_guard grounding check passes. None -> normal LLM path."""
+    if state.get("query_type") != "numeric":
+        return None
+    concepts = state.get("concepts") or (
+        [state["concept"]] if state.get("concept") else []
+    )
+    years = sorted(set(state.get("resolved_years") or []))
+    if not concepts or not years:
+        return None
+    recs = {
+        (v["concept"], v["fiscal_year"]): v["path_b_value"]
+        for v in state.get("numeric_verifications") or []
+        if v.get("status") in ("VERIFIED", "UNVERIFIED")
+        and v.get("path_b_value") is not None
+    }
+    if any((c, y) not in recs for c in concepts for y in years):
+        return None
+    lines = []
+    for c in concepts:
+        name = c.replace("_", " ").capitalize()
+        for y in years:
+            lines.append(
+                f"{name} for fiscal {y} was {_fmt_usd(recs[(c, y)])}. [xbrl: {c} FY{y}]"
+            )
+        for y0, y1 in zip(years, years[1:]):
+            a, b = recs[(c, y0)], recs[(c, y1)]
+            diff = b - a
+            if diff == 0:
+                lines.append(
+                    f"{name} was unchanged from fiscal {y0} to fiscal {y1}. [xbrl: {c} FY{y1}]"
+                )
+                continue
+            word = "increased" if diff > 0 else "decreased"
+            pct = f" ({diff / a * 100:+.2f}%)" if a else ""
+            lines.append(
+                f"{name} {word} by {_fmt_usd(abs(diff))}{pct} from fiscal {y0} "
+                f"to fiscal {y1}. [xbrl: {c} FY{y1}]"
+            )
+    return "\n".join(lines)
+
+
 def synthesis_node(
     call_llm: Callable[[str, str], str],
 ) -> Callable[[FinDocState], FinDocState]:
@@ -831,6 +904,10 @@ def synthesis_node(
                 state, "synthesis", "synthesis", state["query"], "no evidence, skipped"
             )
             return state
+        
+        
+        det = _deterministic_numeric_answer(state)
+        _llm = (lambda _s, _u: det) if det else call_llm
 
         alias_map: dict[str, str] = {}
         views: dict[str, str] = {}
@@ -845,20 +922,32 @@ def synthesis_node(
                 state["query"],
                 f"removed {len(removed)} injected sentence(s)",
             )
-        user_prompt = _format_synthesis_prompt(
-            clean_q,
-            chunks,
-            state.get("numeric_verifications"),
-            alias_out=alias_map,
-            sub_queries=state.get("sub_queries"),
-            view_out=views,
-            conflicts=state.get("conflicts"),
-        )
+        def _build(evidence_chars: int, max_chunks: int) -> str:
+            alias_map.clear()
+            views.clear()
+            return _format_synthesis_prompt(
+                clean_q,
+                chunks,
+                state.get("numeric_verifications"),
+                alias_out=alias_map,
+                sub_queries=state.get("sub_queries"),
+                view_out=views,
+                conflicts=state.get("conflicts"),
+                evidence_chars=evidence_chars,
+                max_chunks=max_chunks,
+            )
+
+        user_prompt = _build(MAX_EVIDENCE_CHARS, MAX_SYNTHESIS_CHUNKS)
+        try:
+            raw_answer = _llm(SYNTHESIS_SYSTEM_PROMPT, user_prompt)
+        except PromptTooLargeError:
+            logger.warning("synthesis 413; retrying with half evidence, 4 chunks")
+            user_prompt = _build(MAX_EVIDENCE_CHARS // 2, 4)
+            raw_answer = _llm(SYNTHESIS_SYSTEM_PROMPT, user_prompt)
         state["synthesis_views"] = views  # type: ignore[typeddict-item]
-        raw_answer = call_llm(SYNTHESIS_SYSTEM_PROMPT, user_prompt)
         if _has_multi_cite_sentence(raw_answer):
             logger.warning("multi-citation sentence; retrying synthesis once")
-            raw_answer = call_llm(
+            raw_answer = _llm(
                 SYNTHESIS_SYSTEM_PROMPT,
                 user_prompt
                 + "\n\nYour previous answer put two citations on ONE sentence:\n"

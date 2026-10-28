@@ -51,7 +51,7 @@ import os
 import re
 import time
 
-from groq import Groq, RateLimitError
+from groq import APIStatusError, Groq, RateLimitError
 
 logger = logging.getLogger(__name__)
 
@@ -59,6 +59,8 @@ logger = logging.getLogger(__name__)
 class GroqClientError(Exception):
     pass
 
+class PromptTooLargeError(GroqClientError):
+    pass
 
 DEFAULT_MODEL = "openai/gpt-oss-120b"  # matches LLMJudgeEntailmentChecker's default
 
@@ -250,6 +252,11 @@ def build_groq_call_llm(
                 time.sleep(wait_seconds)
                 backoff = min(backoff * BACKOFF_MULTIPLIER, MAX_BACKOFF_SECONDS)
                 continue
+            except APIStatusError as exc:
+                if getattr(exc, "status_code", None) == 413:
+                    raise PromptTooLargeError(f"Groq 413 prompt too large: {exc}") from exc
+                raise GroqClientError(f"Groq API call failed: {exc}") from exc
+            
             except Exception as exc:  # noqa: BLE001 -- deliberately broad, see
                 # module docstring: every non-rate-limit failure (auth, bad
                 # request, connection error) still surfaces immediately as a

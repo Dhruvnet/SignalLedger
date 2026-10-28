@@ -202,3 +202,20 @@ def test_best_window_prefers_numeric_table_rows():
     out = _best_window(table + prose, "consolidated net sales 2023", 600)
     assert "6,653,858" in out
     assert len(out) <= 700
+
+def test_deterministic_numeric_answer_msft():
+    from findocgpt.agents.synthesis import _deterministic_numeric_answer
+    nv = lambda c, y, v: {"concept": c, "fiscal_year": y, "status": "VERIFIED", "path_b_value": v}
+    st = {
+        "query_type": "numeric",
+        "concepts": ["revenue", "net_income"],
+        "resolved_years": [2022, 2023],
+        "numeric_verifications": [
+            nv("revenue", 2022, 198270e6), nv("revenue", 2023, 211915e6),
+            nv("net_income", 2022, 72738e6), nv("net_income", 2023, 72361e6),
+        ],
+    }
+    out = _deterministic_numeric_answer(st)
+    assert "increased by $13,645 million (+6.88%)" in out
+    assert "decreased by $377 million (-0.52%)" in out
+    assert out.count("[xbrl:") == 6
