@@ -59,7 +59,7 @@ agents:
     tools: []
 
   drift_agent:
-    tools: ["get_evidence_pack", "get_prior_year_filing"]
+    tools: ["get_evidence_pack"]
 
   numeric_verifier:
     tools: ["get_xbrl_facts", "get_extracted_numbers"]
@@ -78,3 +78,12 @@ agents:
 
 ablation:
   bull_bear_moderator_enabled: false  # flip only after Batch 12's ablation test runs
+
+# Drift detection is deterministic before the LLM describes candidates.
+# This is deliberately outside `agents:` because that table is exclusively
+# enforced tool bindings.
+drift:
+  sections: ["1A", "1C"]
+  similarity_threshold: 0.72
+  delta_threshold: 0.12
+  max_candidates: 24
