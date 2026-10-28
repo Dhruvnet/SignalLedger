@@ -67,6 +67,11 @@ INTEREST_CAPITALIZED_TAG_FALLBACKS = [
     "InterestCostsCapitalized",
 ]
 
+OPERATING_CASH_FLOW_TAG_FALLBACKS = [
+    "NetCashProvidedByUsedInOperatingActivities",
+    "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations",
+]
+
 _DEFAULT_FORMS = ("10-K", "10-K/A")
 
 
@@ -262,3 +267,8 @@ def get_interest_capitalized(
     cik: str, fiscal_year: int, forms: tuple[str, ...] = _DEFAULT_FORMS
 ) -> XBRLFact:
     return _get_with_fallback(cik, fiscal_year, INTEREST_CAPITALIZED_TAG_FALLBACKS, forms)
+
+def get_operating_cash_flow(
+    cik: str, fiscal_year: int, forms: tuple[str, ...] = _DEFAULT_FORMS
+) -> XBRLFact:
+    return _get_with_fallback(cik, fiscal_year, OPERATING_CASH_FLOW_TAG_FALLBACKS, forms)

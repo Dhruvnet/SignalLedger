@@ -29,21 +29,18 @@ from findocgpt.verification.numeric_verifier import (
     NumericVerifierError,
     verify_numeric_claim,
 )
-import sys
-
 
 def numeric_verification_node(state: FinDocState) -> FinDocState:
     if state.get("query_type") != "numeric":
         return state
 
-    concept = state.get("concept")
-    if not concept:
+    concepts = state.get("concepts") or (
+        [state["concept"]] if state.get("concept") else []
+    )
+    if not concepts:
         log_trace(
-            state,
-            "numeric_verification",
-            "numeric_verification",
-            state["query"],
-            "SKIPPED: no concept classified",
+            state, "numeric_verification", "numeric_verification",
+            state["query"], "SKIPPED: no concept classified",
         )
         return state
 
@@ -53,70 +50,56 @@ def numeric_verification_node(state: FinDocState) -> FinDocState:
 
     if cik is None or not years or not chunks:
         log_trace(
-            state,
-            "numeric_verification",
-            "numeric_verification",
-            state["query"],
-            "SKIPPED: missing cik/years/evidence",
+            state, "numeric_verification", "numeric_verification",
+            state["query"], "SKIPPED: missing cik/years/evidence",
         )
         return state
 
     demoted = set(state.get("demoted_chunk_ids") or [])
     results = []
-    for year in years:
-        all_year = [c for c in chunks if c.get("fiscal_year") == year]
-        # Path A must not read a chunk that lost an authority conflict
-        year_chunks = [c for c in all_year if c["chunk_id"] not in demoted] or all_year
-        # for c in year_chunks:
-        #     print(f"\n--- chunk {c['chunk_id']} FY{c.get('fiscal_year')} ---", file=sys.stderr)
-        #     for ln in c["text"].split("\n"):
-        #         low = ln.lower()
-        #         if "capitali" in low or "interest" in low:
-        #             print(f"  LINE: {ln[:300]!r}", file=sys.stderr)
-        if not year_chunks:
-            continue
-        try:
-            result = verify_numeric_claim(
-                concept=concept,
-                cik=cik,
-                fiscal_year=year,
-                filing_chunks=year_chunks,
+    for concept in concepts:
+        for year in years:
+            all_year = [c for c in chunks if c.get("fiscal_year") == year]
+            year_chunks = [c for c in all_year if c["chunk_id"] not in demoted] or all_year
+            if not year_chunks:
+                continue
+            try:
+                result = verify_numeric_claim(
+                    concept=concept,
+                    cik=cik,
+                    fiscal_year=year,
+                    filing_chunks=year_chunks,
+                )
+            except NumericVerifierError as exc:
+                log_trace(
+                    state, "numeric_verification", "numeric_verification",
+                    f"{concept}/{year}", f"ERROR: {exc}",
+                )
+                continue
+            results.append(
+                {
+                    "concept": result.concept,
+                    "fiscal_year": result.fiscal_year,
+                    "status": result.status.value,
+                    "path_a_value": result.path_a.value if result.path_a else None,
+                    "path_b_value": result.path_b.value if result.path_b else None,
+                    "source_chunk_id": result.path_a.source_chunk_id if result.path_a else None,
+                    "path_a_context": result.path_a.context_snippet if result.path_a else None,
+                    "path_b_tag": result.path_b.tag if result.path_b else None,
+                    "path_b_accession": result.path_b.accession_number if result.path_b else None,
+                    "path_b_period": (
+                        f"{result.path_b.start}..{result.path_b.end}" if result.path_b else None
+                    ),
+                    "path_b_form": result.path_b.form if result.path_b else None,
+                    "delta_pct": result.delta_pct,
+                    "notes": result.notes,
+                }
             )
-        except NumericVerifierError as exc:
-            log_trace(
-                state,
-                "numeric_verification",
-                "numeric_verification",
-                f"{concept}/{year}",
-                f"ERROR: {exc}",
-            )
-            continue
-        results.append(
-            {
-                "concept": result.concept,
-                "fiscal_year": result.fiscal_year,
-                "status": result.status.value,
-                "path_a_value": result.path_a.value if result.path_a else None,
-                "path_b_value": result.path_b.value if result.path_b else None,
-                "source_chunk_id": result.path_a.source_chunk_id if result.path_a else None,
-                "path_a_context": result.path_a.context_snippet if result.path_a else None,
-                "path_b_tag": result.path_b.tag if result.path_b else None,
-                "path_b_accession": result.path_b.accession_number if result.path_b else None,
-                "path_b_period": (
-                    f"{result.path_b.start}..{result.path_b.end}" if result.path_b else None
-                ),
-                "path_b_form": result.path_b.form if result.path_b else None,
-                "delta_pct": result.delta_pct,
-                "notes": result.notes,
-            }
-        )
 
     state["numeric_verifications"] = results  # type: ignore[typeddict-item]
     log_trace(
-        state,
-        "numeric_verification",
-        "numeric_verification",
-        f"{concept} years={years}",
+        state, "numeric_verification", "numeric_verification",
+        f"{','.join(concepts)} years={years}",
         f"{len(results)} result(s)",
     )
     return state

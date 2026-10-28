@@ -1,30 +1,30 @@
-"""
+﻿"""
 src/findocgpt/verification/numeric_verifier.py
 
-Dual-path numeric verification (DESIGN.md §7.1). Two independent extraction
+Dual-path numeric verification (DESIGN.md Â§7.1). Two independent extraction
 paths for the same fact:
 
-  Path A — number extracted directly from filing text (regex over the parsed
+  Path A â€” number extracted directly from filing text (regex over the parsed
            section), with unit-scale normalization ("$391.0 billion" ->
            391_000_000_000.0).
-  Path B — the same concept pulled from XBRL companyconcept (structured,
+  Path B â€” the same concept pulled from XBRL companyconcept (structured,
            filer-reported), via ingestion/xbrl_client.py's already-validated
            tag-fallback + period-length filtering (Batch 4). Not
-           reimplemented here — imported directly, one source of truth for
+           reimplemented here â€” imported directly, one source of truth for
            "how do we get a clean annual XBRL fact."
 
-Classification is 4-way and IS the deliverable (DESIGN.md §7.1) — not just
+Classification is 4-way and IS the deliverable (DESIGN.md Â§7.1) â€” not just
 "did the numbers match":
-  VERIFIED             — both paths found a value, agree within tolerance.
-  CONFLICTING_EVIDENCE  — both paths found a value, disagree outside tolerance.
-  UNVERIFIED            — only one path found a value.
-  INSUFFICIENT_EVIDENCE — neither path found anything to check.
+  VERIFIED             â€” both paths found a value, agree within tolerance.
+  CONFLICTING_EVIDENCE  â€” both paths found a value, disagree outside tolerance.
+  UNVERIFIED            â€” only one path found a value.
+  INSUFFICIENT_EVIDENCE â€” neither path found anything to check.
 
 Known limitation, stated not hidden: Path B only exists for concepts with a
 clean XBRL tag chain (currently revenue, net_income). Ad-hoc dollar figures
 inside risk-factor / litigation prose (DESIGN.md's "litigation exposure
 amounts" example) have no XBRL counterpart and will always resolve to
-UNVERIFIED or INSUFFICIENT_EVIDENCE — that's the correct classification, not
+UNVERIFIED or INSUFFICIENT_EVIDENCE â€” that's the correct classification, not
 a gap to silently paper over.
 
 Fixed bug (real, hit live on AAPL FY2023 gqa_011): a filing line often states
@@ -45,15 +45,21 @@ import re
 import dataclasses
 from dataclasses import dataclass
 from enum import Enum
-from typing import Optional
-
+from typing import Callable, Optional
 from findocgpt.ingestion.xbrl_client import (
+    INTEREST_CAPITALIZED_TAG_FALLBACKS,
+    INTEREST_INCOME_TAG_FALLBACKS,
+    NET_INCOME_TAG_FALLBACKS,
+    OPERATING_CASH_FLOW_TAG_FALLBACKS,
+    REVENUE_TAG_FALLBACKS,
     XBRLDataError,
     XBRLFact,
-    get_net_income,
-    get_revenue,
-    get_interest_income,
+    get_annual_value,
     get_interest_capitalized,
+    get_interest_income,
+    get_net_income,
+    get_operating_cash_flow,
+    get_revenue,
 )
 
 
@@ -64,41 +70,41 @@ class VerificationStatus(str, Enum):
     INSUFFICIENT_EVIDENCE = "INSUFFICIENT_EVIDENCE"
 
 
-# concept_key -> XBRL fetch function. Both already apply Batch 4's
-# period-length filter + tag fallback chain internally.
-_XBRL_FETCHERS = {
-    "revenue": get_revenue,
-    "net_income": get_net_income,
-    "interest_income": get_interest_income,
-    "interest_capitalized": get_interest_capitalized,
-}
+# # concept_key -> XBRL fetch function. Both already apply Batch 4's
+# # period-length filter + tag fallback chain internally.
+# _XBRL_FETCHERS = {
+#     "revenue": get_revenue,
+#     "net_income": get_net_income,
+#     "interest_income": get_interest_income,
+#     "interest_capitalized": get_interest_capitalized,
+# }
 
-# concept_key -> keywords used to locate the relevant sentence/line in Path A
-# text extraction. Order doesn't matter; any match qualifies a line as a
-# candidate.
-_CONCEPT_KEYWORDS = {
-    "revenue": ["total net sales", "total revenues", "total revenue", "net sales", "revenue"],
-    "net_income": ["net income", "net loss", "net earnings"],
-    "interest_income": ["interest income"],
-    "interest_capitalized": [
-        "interest capitalized",
-        "capitalized interest",
-        "interest costs capitalized",
-        "capitalization of interest",
-    ],
-    "cash_equivalents": [
-        "cash and cash equivalents",
-        "cash equivalents",
-        "cash and equivalents",
-    ],
-}
+# # concept_key -> keywords used to locate the relevant sentence/line in Path A
+# # text extraction. Order doesn't matter; any match qualifies a line as a
+# # candidate.
+# _CONCEPT_KEYWORDS = {
+#     "revenue": ["total net sales", "total revenues", "total revenue", "net sales", "revenue"],
+#     "net_income": ["net income", "net loss", "net earnings"],
+#     "interest_income": ["interest income"],
+#     "interest_capitalized": [
+#         "interest capitalized",
+#         "capitalized interest",
+#         "interest costs capitalized",
+#         "capitalization of interest",
+#     ],
+#     "cash_equivalents": [
+#         "cash and cash equivalents",
+#         "cash equivalents",
+#         "cash and equivalents",
+#     ],
+# }
 
-_CONCEPT_LINE_REQUIRES = {"interest_capitalized": ["interest"]}
+# _CONCEPT_LINE_REQUIRES = {"interest_capitalized": ["interest"]}
 
-# Public alias — query_decomposer.py needs this list to classify which
-# concept a numeric query is asking about, without importing a
-# underscore-prefixed name across the agents/verification boundary.
-NUMERIC_CONCEPT_KEYWORDS = _CONCEPT_KEYWORDS
+# # Public alias â€” query_decomposer.py needs this list to classify which
+# # concept a numeric query is asking about, without importing a
+# # underscore-prefixed name across the agents/verification boundary.
+# NUMERIC_CONCEPT_KEYWORDS = _CONCEPT_KEYWORDS
 
 _SCALE_WORDS = {
     "thousand": 1_000,
@@ -119,6 +125,76 @@ _SCALE_WORDS = {
 _TABLE_UNIT_RE = re.compile(
     r"\bin\s+(thousand|million|billion|trillion)s?\b", re.IGNORECASE
 )
+
+@dataclass(frozen=True)
+class ConceptSpec:
+    key: str
+    description: str                 # shown in decomposer prompt
+    keywords: tuple[str, ...]        # Path A text search
+    xbrl_tags: tuple[str, ...] = ()  # lets citations like "NetIncomeLoss FY2023" resolve
+    fetcher: Optional[Callable] = None  # Path B; None = text-only concept
+    line_requires: tuple[str, ...] = ()
+
+
+CONCEPTS: dict[str, ConceptSpec] = {
+    c.key: c
+    for c in (
+        ConceptSpec(
+            "revenue",
+            "total revenue, net sales, total revenues",
+            ("total net sales", "total revenues", "total revenue", "net sales", "revenue"),
+            tuple(REVENUE_TAG_FALLBACKS),
+            get_revenue,
+        ),
+        ConceptSpec(
+            "net_income",
+            "net income, net loss, net earnings",
+            ("net income", "net loss", "net earnings"),
+            tuple(NET_INCOME_TAG_FALLBACKS),
+            get_net_income,
+        ),
+        ConceptSpec(
+            "interest_capitalized",
+            "interest capitalized into asset costs",
+            ("interest capitalized", "capitalized interest",
+             "interest costs capitalized", "capitalization of interest"),
+            tuple(INTEREST_CAPITALIZED_TAG_FALLBACKS),
+            get_interest_capitalized,
+            ("interest",),
+        ),
+        ConceptSpec(
+            "interest_income",
+            "interest income earned",
+            ("interest income",),
+            tuple(INTEREST_INCOME_TAG_FALLBACKS),
+            get_interest_income,
+        ),
+        ConceptSpec(
+            "operating_cash_flow",
+            "cash provided by operating activities",
+            (
+                "net cash provided by operating activities",
+                "net cash provided by (used in) operating activities",
+                "cash provided by operating activities",
+                "cash from operations",
+            ),
+            tuple(OPERATING_CASH_FLOW_TAG_FALLBACKS),
+            get_operating_cash_flow,
+        ),
+        ConceptSpec(
+            "cash_equivalents",
+            "cash and cash equivalents balance",
+            ("cash and cash equivalents", "cash equivalents", "cash and equivalents"),
+        ),
+    )
+}
+
+# Derived views. Old names kept so existing code and tests keep working.
+_XBRL_FETCHERS = {k: c.fetcher for k, c in CONCEPTS.items() if c.fetcher}
+_CONCEPT_KEYWORDS = {k: list(c.keywords) for k, c in CONCEPTS.items()}
+_CONCEPT_LINE_REQUIRES = {k: list(c.line_requires) for k, c in CONCEPTS.items() if c.line_requires}
+NUMERIC_CONCEPT_KEYWORDS = _CONCEPT_KEYWORDS
+
 
 def _unit_scales_something_else(window: str, m: re.Match) -> bool:
     """True if this 'in <unit>' belongs to shares / an 'except' clause,
@@ -244,7 +320,7 @@ class NumericVerificationResult:
 
 def _requires_dollar_sign_or_scale(m: re.Match) -> bool:
     """A bare '391' with no $ and no scale word is far too likely to be a
-    year, page number, or Item number — only accept matches that carry at
+    year, page number, or Item number â€” only accept matches that carry at
     least one currency/scale signal."""
     full = m.group(0)
     return "$" in full or bool(m.group("scale"))
@@ -268,10 +344,12 @@ def _find_keyword_positions(line_lower: str, lowered_keywords: list[str]) -> lis
 
 
 _FOOTNOTE_RE = re.compile(r"\(\d+\)(?:\(\d+\))*")
+# "Net income (loss) | ..." : label qualifier, not part of the keyword
+_LABEL_QUAL_RE = re.compile(r"\s*\((?:loss|income|expense|gain)\)", re.I)
 
 
 def _is_table_row_for(line_lower: str, lowered_keywords: list[str]) -> bool:
-    s = _FOOTNOTE_RE.sub("", line_lower).lstrip()
+    s = _LABEL_QUAL_RE.sub("", _FOOTNOTE_RE.sub("", line_lower)).lstrip()
     return any(
         s.startswith(kw) and s[len(kw):].lstrip().startswith("|")
         for kw in lowered_keywords
@@ -293,7 +371,7 @@ def extract_number_near_keywords(
     states more than one dollar figure ("net sales were $X and net income
     was $Y"); taking the first match regardless of position silently grabs
     the wrong fact whenever the matched keyword isn't attached to the first
-    number in the sentence. Returns the first line's best match — callers
+    number in the sentence. Returns the first line's best match â€” callers
     wanting all candidates should call this repeatedly against pre-split
     lines instead.
     """
@@ -408,12 +486,43 @@ def _fetch_xbrl_fact(concept: str, cik: str, fiscal_year: int) -> Optional[XBRLF
     fetcher = _XBRL_FETCHERS.get(concept)
     if fetcher is None:
         return (
-            None  # no clean tag chain for this concept — Path B unavailable by design
+            None  # no clean tag chain for this concept â€” Path B unavailable by design
         )
     try:
         return fetcher(cik, fiscal_year)
     except XBRLDataError:
         return None  # concept exists in our taxonomy but no fact resolved for this filer/year
+
+
+def _closest_xbrl_fact(
+    concept: str,
+    cik: str,
+    fiscal_year: int,
+    target: float,
+    default: XBRLFact,
+) -> XBRLFact:
+    """Tags of one concept can measure different things (NetIncomeLoss =
+    attributable to parent, ProfitLoss = incl. noncontrolling interests).
+    Pick the tag whose value matches the filing-text row, for EVERY year, so a
+    multi-year comparison never mixes measures. Fail-soft: any lookup error
+    keeps `default`."""
+    spec = CONCEPTS.get(concept)
+    if spec is None or len(spec.xbrl_tags) < 2:
+        return default
+    best, best_gap = default, abs(default.value - target)
+    for tag in spec.xbrl_tags:
+        if tag == default.tag:
+            continue
+        try:
+            f = get_annual_value(cik, tag, fiscal_year)
+        except Exception:  # noqa: BLE001 - XBRLDataError, SEC/network errors
+            continue
+        gap = abs(f.value - target)
+        if gap < best_gap:
+            best, best_gap = f, gap
+        if best_gap == 0:
+            break
+    return best
 
 
 def _classify(
@@ -458,9 +567,9 @@ def verify_numeric_claim(
 ) -> NumericVerificationResult:
     """Run both paths for one concept/filing and classify agreement.
 
-    Pass either `filing_chunks` (preferred — a list of {"chunk_id", "text"}
+    Pass either `filing_chunks` (preferred â€” a list of {"chunk_id", "text"}
     dicts, preserves which chunk the matched number came from) or
-    `filing_text` (legacy — a single flattened string, source_chunk_id will
+    `filing_text` (legacy â€” a single flattened string, source_chunk_id will
     be None on the result). If both are given, filing_chunks wins.
     """
     keywords = _CONCEPT_KEYWORDS.get(concept)
@@ -485,6 +594,13 @@ def verify_numeric_claim(
         )
 
     path_b = _fetch_xbrl_fact(concept, cik, fiscal_year)
+    # skip the extra lookups when the first tag already matches to the rounding digit
+    if (
+        path_a is not None
+        and path_b is not None
+        and abs(path_a.value - path_b.value) > 1e-4 * abs(path_b.value)
+    ):
+        path_b = _closest_xbrl_fact(concept, cik, fiscal_year, path_a.value, path_b)
 
     status, delta_pct = _classify(
         path_a, path_b, relative_tolerance_pct, absolute_tolerance_floor_usd

@@ -7,6 +7,7 @@ import re
 from typing import Optional
 from itertools import combinations
 from findocgpt.verification.numeric_verifier import (
+    CONCEPTS,
     _CONCEPT_KEYWORDS,
     _DOLLAR_RE,
     _SCALE_WORDS,
@@ -22,21 +23,25 @@ _XBRL_REF_RE = re.compile(
 )
 
 # lowercase XBRL tag / concept key -> concept key used in numeric_verifications.
-# CHECK these tags against the fallback chains in ingestion/xbrl_client.py
 # and add any tag your fetchers use that is missing here.
+# _NAME_TO_CONCEPT = {
+#     "net_income": "net_income",
+#     "netincomeloss": "net_income",
+#     "profitloss": "net_income",
+#     "revenue": "revenue",
+#     "revenues": "revenue",
+#     "revenuefromcontractwithcustomerexcludingassessedtax": "revenue",
+#     "salesrevenuenet": "revenue",
+#     "interest_income": "interest_income",
+#     "interestincome": "interest_income",
+#     "investmentincomeinterest": "interest_income",
+#     "interest_capitalized": "interest_capitalized",
+#     "interestcostscapitalized": "interest_capitalized",
+# }
 _NAME_TO_CONCEPT = {
-    "net_income": "net_income",
-    "netincomeloss": "net_income",
-    "profitloss": "net_income",
-    "revenue": "revenue",
-    "revenues": "revenue",
-    "revenuefromcontractwithcustomerexcludingassessedtax": "revenue",
-    "salesrevenuenet": "revenue",
-    "interest_income": "interest_income",
-    "interestincome": "interest_income",
-    "investmentincomeinterest": "interest_income",
-    "interest_capitalized": "interest_capitalized",
-    "interestcostscapitalized": "interest_capitalized",
+    name.lower(): key
+    for key, spec in CONCEPTS.items()
+    for name in (key, *spec.xbrl_tags)
 }
 
 _STATUS_TO_VERDICT = {
@@ -86,7 +91,8 @@ def _resolve_xbrl_ref(ref: str) -> Optional[tuple[str, int]]:
     m = _XBRL_REF_RE.match(_normalize(ref).strip())
     if not m:
         return None
-    concept = _NAME_TO_CONCEPT.get(m.group("name").lower())
+    name = re.sub(r"_?change$", "", m.group("name").lower())  # LLM wrote "revenue_change"
+    concept = _NAME_TO_CONCEPT.get(name)
     if concept is None:
         return None
     return concept, int(m.group("fy"))
@@ -103,7 +109,9 @@ def _claim_values(claim_text: str) -> list[float]:
 
 
 def _find_record(
-    cited_chunk_id: str, numeric_verifications: Optional[list[dict]]
+    cited_chunk_id: str,
+    numeric_verifications: Optional[list[dict]],
+    claim_text: str = "",
 ) -> tuple[Optional[dict], Optional[str]]:
     """Returns (record, error_label). Two citation shapes:
     - 'xbrl:<concept-or-tag> FY<year>' -> lookup by concept+year
@@ -114,15 +122,18 @@ def _find_record(
 
     if cited_chunk_id.startswith("numeric_verified:"):
         chunk_id = cited_chunk_id.removeprefix("numeric_verified:").strip()
-        record = next(
-            (
-                v
-                for v in records
-                if v.get("source_chunk_id") == chunk_id
-                and v.get("status") == "VERIFIED"
-            ),
-            None,
-        )
+        matches = [
+            v
+            for v in records
+            if v.get("source_chunk_id") == chunk_id and v.get("status") == "VERIFIED"
+        ]
+        low = _normalize(claim_text).lower()
+        by_text = [
+            v
+            for v in matches
+            if any(k in low for k in _CONCEPT_KEYWORDS.get(v["concept"], []))
+        ]
+        record = (by_text or matches or [None])[0]
         return (record, None) if record else (None, "xbrl_no_verification_record")
 
     ref = cited_chunk_id.removeprefix("xbrl:").strip()
@@ -147,7 +158,7 @@ def xbrl_claim_verdict(
     numeric_verifications: Optional[list[dict]],
     tolerance_pct: float = 1.0,
 ) -> tuple[str, bool]:
-    record, err = _find_record(cited_chunk_id, numeric_verifications)
+    record, err = _find_record(cited_chunk_id, numeric_verifications, claim_text)
     if record is None:
         return err or "xbrl_no_verification_record", False
 
@@ -206,7 +217,7 @@ def derived_change_lines(numeric_verifications: Optional[list[dict]]) -> list[st
     number gate can ground a derived figure."""
     by_concept: dict[str, dict[int, float]] = {}
     for v in numeric_verifications or []:
-        if v.get("status") == "VERIFIED" and v.get("path_b_value") is not None:
+        if v.get("status") in ("VERIFIED", "UNVERIFIED") and v.get("path_b_value") is not None:
             by_concept.setdefault(v["concept"], {})[v["fiscal_year"]] = v["path_b_value"]
 
     lines: list[str] = []

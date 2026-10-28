@@ -198,3 +198,27 @@ def test_table_row_beats_prose_tax_benefit_mention():
     )
     assert res.value == 72_738_000_000.0
     assert res.source_chunk_id == "b"
+    
+    
+from datetime import date
+from findocgpt.ingestion.xbrl_client import XBRLFact
+from findocgpt.verification import numeric_verifier as nv
+
+
+def _f(tag, val):
+    return XBRLFact(tag, "us-gaap", val, "USD", date(2022, 1, 1), date(2022, 12, 31),
+                    2022, "FY", "10-K", "acc", date(2023, 1, 31))
+
+
+def test_closest_tag_wins(monkeypatch):
+    monkeypatch.setattr(nv, "_fetch_xbrl_fact", lambda c, k, y: _f("NetIncomeLoss", 12556e6))
+    monkeypatch.setattr(nv, "get_annual_value", lambda cik, tag, fy: _f(tag, 12587e6))
+    chunks = [{"chunk_id": "c1", "text": "(in millions)\nNet income | $12,587 | $5,644 | $862"}]
+    r = nv.verify_numeric_claim("net_income", "0001318605", 2022, filing_chunks=chunks)
+    assert r.path_b.tag == "ProfitLoss" and r.status.value == "VERIFIED"
+
+
+def test_net_income_loss_label_row():
+    text = "(in millions)\nNet income (loss) | 5,644 | 862 | ( 775)"
+    r = nv.extract_number_near_keywords(text, ["net income"], row_label_only=True)
+    assert r is not None and r.value == 5644e6
