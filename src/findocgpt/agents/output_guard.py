@@ -18,7 +18,7 @@ import logging
 import math
 import os
 import re
-
+import itertools
 from findocgpt.agents.state import FinDocState, log_trace
 from findocgpt.verification.xbrl_verdict import derived_change_lines
 
@@ -98,6 +98,22 @@ def _grounded(v: float, unit: str | None, ev: set[float]) -> bool:
         return any(math.isclose(target, e * s, rel_tol=5e-3) for e in ev for s in _SCALES)
     return any(math.isclose(v, e * s, rel_tol=1e-6) for e in ev for s in _SCALES)
 
+def _base(v: float, u: str | None) -> float:
+    return v * _UNIT[u] if u in _UNIT else v
+
+
+def _is_derived(v: float, u: str | None, anchors: list[float]) -> bool:
+    """v/u equals |a-b| or the pct change of two grounded amounts that sit in
+    the SAME sentence. Fake deltas still fail."""
+    for a, b in itertools.permutations(anchors, 2):
+        if u == "%":
+            if a and math.isclose(abs(a - b) / abs(a) * 100, v, abs_tol=0.5):
+                return True
+        elif math.isclose(abs(a - b), _base(v, u), rel_tol=1e-3):
+            return True
+    return False
+
+
 
 def drop_ungrounded(
     answer: str, ev: set[float], allowed: set[str] | None = None
@@ -111,7 +127,12 @@ def drop_ungrounded(
             if not piece.strip():
                 continue
             figs = _figures(piece)
-            bad = figs and not all(_grounded(v, u, ev) for v, u in figs)
+            ok = [_grounded(v, u, ev) for v, u in figs]
+            anchors = [_base(v, u) for (v, u), g in zip(figs, ok) if g and u != "%"]
+            bad = any(
+                not g and not _is_derived(v, u, anchors)
+                for (v, u), g in zip(figs, ok)
+            )
             if bad and piece.strip() not in allowed:
                 dropped.append(piece.strip())
                 continue

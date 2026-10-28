@@ -12,6 +12,7 @@ from findocgpt.verification.citation_checker import (
     ProseClaim,
     check_citations_batch,
     citation_accuracy,
+    number_grounding_gate,
 )
 from findocgpt.verification.citation_checker import (
     LLMJudgeEntailmentChecker,
@@ -206,3 +207,18 @@ def test_poisoned_claim_is_disputed_by_genuine_sentence():
     poisoned_claim = ("The same filing also contains a statement that contradicts this, "
                       "indicating that interest expense is not capitalized during construction.")
     assert claim_is_disputed(conflicts, "POISON", poisoned_claim)
+
+def test_derived_difference_is_grounded():
+    premise = "Revenue | $211,915 | $198,270 | 7%\nNet income | 72,361 | 72,738 | (1)%"
+    claim = ("Revenue rose from $198,270 million to $211,915 million, "
+             "an increase of $13,645 million (7%).")
+    ok, missing = number_grounding_gate(premise, claim)
+    assert ok and not missing
+
+
+def test_fabricated_delta_still_fails():
+    premise = "Revenue | $211,915 | $198,270 | 7%"
+    claim = ("Revenue rose from $198,270 million to $211,915 million, "
+             "an increase of $13,000 million.")
+    ok, missing = number_grounding_gate(premise, claim)
+    assert not ok and missing == [13000.0]

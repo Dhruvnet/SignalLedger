@@ -33,7 +33,7 @@ from dataclasses import dataclass
 import dataclasses
 from enum import Enum
 from typing import Callable, Optional, Protocol
-
+from itertools import permutations
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -124,6 +124,9 @@ Rules:
   code. Do not mark neutral because a figure is rounded or expressed in a
   different unit. Judge only whether the entity, period, scope and
   relationship the claim describes are supported.
+- A figure that is the difference or percent change of two figures the PREMISE
+  states is verified separately by code. Do not mark neutral because that
+  derived figure is not printed in the PREMISE.
 - Table rows may be tagged [YYYY] with the year block they belong to. Match
   the claim's period to that tag, not to another year's row.
 - When the claim names a measure ("at cost", "fair value", "net", "gross"),
@@ -401,17 +404,27 @@ _SCALE_MULT = {"thousand": 1e3, "million": 1e6, "billion": 1e9, "trillion": 1e12
 def _clean(text: str) -> str:
     return text.replace("\u202f", " ").replace("\u00a0", " ")
 
+def _is_derived(
+    raw: float, tol: float, is_pct: bool, amounts: list[float]
+) -> bool:
+    for a, b in permutations(amounts, 2):
+        if is_pct:
+            if a and abs(abs(a - b) / abs(a) * 100 - raw) <= tol:
+                return True
+        elif abs(abs(a - b) - raw) <= tol:
+            return True
+    return False
+
 
 def number_grounding_gate(premise: str, hypothesis: str) -> tuple[bool, list[float]]:
     """Every figure the claim states ($-prefixed, scaled, or %) must appear in
-    the cited text, literally, via unit scaling (claim '$53 million' vs table
-    '(in millions)' cell '53'), or within rounding of the claim's own stated
-    precision ('$574.8 billion' vs '574,785'). Bare years/day-numbers are
-    skipped. Returns (ok, missing_numerals). Known false-negative: derived
-    figures (computed % change) fail. Accepted: false positives are worse."""
+    the cited text (literally, via unit scaling, or within rounding), OR be the
+    difference / percent change of two other figures the claim states that ARE
+    grounded. Bare years/day-numbers skipped. Returns (ok, missing_numerals)."""
     premise = _clean(premise)
     premise_nums = {float(m.replace(",", "")) for m in _PLAIN_NUM_RE.findall(premise)}
-    missing: list[float] = []
+    grounded_amounts: list[float] = []
+    pending: list[tuple[float, float, float, bool]] = []
     for m in _CLAIM_NUM_RE.finditer(_clean(hypothesis)):
         scale = (m.group("scale") or "").lower()
         if not (m.group("dollar") or scale):
@@ -421,13 +434,20 @@ def number_grounding_gate(premise: str, hypothesis: str) -> tuple[bool, list[flo
         decimals = len(num_str.split(".")[1]) if "." in num_str else 0
         unit = _SCALE_MULT.get(scale, 1.0)
         raw = n * unit
-        # tolerance = half a unit of the claim's own last digit (rounding)
         tol = max(0.5 * 10 ** (-decimals) * unit, 1e-6 * max(raw, 1.0))
+        is_pct = scale in ("%", "percent")
         grounded = n in premise_nums or any(
             abs(p * k - raw) <= tol for p in premise_nums for k in (1.0, 1e3, 1e6, 1e9)
         )
-        if not grounded:
-            missing.append(n)
+        if grounded:
+            if not is_pct:
+                grounded_amounts.append(raw)
+        else:
+            pending.append((n, raw, tol, is_pct))
+    missing = [
+        n for n, raw, tol, is_pct in pending
+        if not _is_derived(raw, tol, is_pct, grounded_amounts)
+    ]
     return not missing, missing
 
 _KIND_RE = re.compile(r"^\s*\[(NEW|REMOVED|CHANGED)\]\s*(.*)$", re.S)

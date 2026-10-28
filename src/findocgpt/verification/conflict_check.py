@@ -16,7 +16,7 @@ from itertools import combinations
 from findocgpt.verification.citation_checker import _STOPWORDS
 
 NUM_OVERLAP = 0.7     # stem overlap needed to compare numbers
-POL_OVERLAP = 0.6     # stem overlap needed to compare polarity
+POL_OVERLAP = 0.8     # stem overlap needed to compare polarity
 MIN_SHARED = 4        # min shared stems
 MAX_CONFLICTS = 4
 MIN_LEN, MAX_LEN = 40, 700
@@ -48,6 +48,14 @@ _EXTRA_STOP = {
     "year", "years", "company", "during", "approximately",
 }
 
+# "cost of X" vs "X", "gross margin" vs "margin": different metrics, not comparable
+_QUALIFIERS = {
+    "cost", "costs", "expense", "expenses", "margin", "margins", "gross", "net",
+    "operating", "adjusted", "segment", "per", "deferred", "unearned",
+}
+
+def _qualifiers(s: str) -> set[str]:
+    return set(re.findall(r"[a-z]+", s.lower())) & _QUALIFIERS
 
 def item_of(chunk_id) -> str | None:
     parts = str(chunk_id).split(":")
@@ -64,8 +72,9 @@ def _figures(s: str) -> list[tuple[str, float]]:
         u = (unit or "").lower()
         if u in ("%", "percent"):
             out.append(("pct", v))
-        else:
+        elif dollar:
             out.append(("usd", v * _UNIT.get(u, 1.0)))
+        # no "$": "67.0 million subscribers", "347,024 deliveries" = a count, not compared
     return out
 
 
@@ -99,6 +108,7 @@ def _units(text: str) -> list[dict]:
                     "figs": _figures(s),
                     "years": set(_YEAR_RE.findall(s)),
                     "neg": bool(_NEG_RE.search(s)),
+                    "quals": _qualifiers(s),
                 }
             )
     return out
@@ -109,7 +119,7 @@ def _close(x: float, y: float) -> bool:
 
 
 def _disagreement(a: dict, b: dict, overlap: float) -> str | None:
-    if overlap >= NUM_OVERLAP:
+    if overlap >= NUM_OVERLAP and a["quals"] == b["quals"]:
         for kind in ("usd", "pct"):
             va = [v for k, v in a["figs"] if k == kind]
             vb = [v for k, v in b["figs"] if k == kind]
