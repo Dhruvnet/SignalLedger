@@ -1,172 +1,174 @@
 {
-  "n_total": 21,
+  "n_total": 30,
   "n_pipeline_errors": 1,
-  "n_judged": 20,
+  "n_judged": 28,
   "pipeline": {
     "answered": {
-      "k": 20,
-      "n": 20,
-      "rate": 1.0,
+      "k": 28,
+      "n": 29,
+      "rate": 0.966,
       "ci95": [
-        0.839,
-        1.0
+        0.828,
+        0.994
       ]
     },
     "verified": {
-      "k": 17,
-      "n": 20,
-      "rate": 0.85,
+      "k": 25,
+      "n": 29,
+      "rate": 0.862,
       "ci95": [
-        0.64,
-        0.948
+        0.694,
+        0.945
       ]
     },
     "gold_in_evidence": {
-      "k": 19,
-      "n": 20,
-      "rate": 0.95,
+      "k": 28,
+      "n": 29,
+      "rate": 0.966,
       "ci95": [
-        0.764,
-        0.991
+        0.828,
+        0.994
       ]
     },
     "cite_hit": {
-      "k": 13,
-      "n": 20,
-      "rate": 0.65,
+      "k": 19,
+      "n": 29,
+      "rate": 0.655,
       "ci95": [
-        0.433,
-        0.819
+        0.473,
+        0.801
       ]
     },
     "strict_pass": {
-      "k": 7,
-      "n": 20,
-      "rate": 0.35,
+      "k": 10,
+      "n": 29,
+      "rate": 0.345,
       "ci95": [
-        0.181,
-        0.567
+        0.199,
+        0.527
       ]
     }
   },
   "judge": {
     "faithfulness": {
-      "n": 20,
-      "mean": 0.95
+      "n": 28,
+      "mean": 0.929
     },
     "hallucination_rate": {
-      "k": 1,
-      "n": 20,
-      "rate": 0.05,
+      "k": 2,
+      "n": 28,
+      "rate": 0.071,
       "ci95": [
-        0.009,
-        0.236
+        0.02,
+        0.226
       ]
     },
     "citation_precision": {
-      "n": 20,
-      "mean": 0.95
+      "n": 27,
+      "mean": 0.963
     },
     "citation_coverage": {
-      "n": 20,
-      "mean": 1.0
+      "n": 28,
+      "mean": 0.964
     },
     "relevance": {
-      "n": 20,
-      "mean": 4.75
+      "n": 28,
+      "mean": 4.679
     },
     "relevance_ge4": {
-      "k": 19,
-      "n": 20,
-      "rate": 0.95,
+      "k": 26,
+      "n": 28,
+      "rate": 0.929,
       "ci95": [
-        0.764,
-        0.991
+        0.774,
+        0.98
       ]
     }
   },
   "failure_stage": {
-    "pass": 7,
-    "pass_unchecked": 5,
-    "citation": 6,
+    "pass": 10,
+    "pass_unchecked": 7,
+    "citation": 8,
     "unverified": 1,
-    "retrieval": 1
+    "retrieval": 1,
+    "wrong_answer": 1,
+    "synthesis_refusal": 1
   },
   "judge_by_ref_kind": {
     "hand-labeled": {
       "correctness": {
-        "n": 9,
-        "mean": 4.778
+        "n": 14,
+        "mean": 4.857
       },
       "correctness_ge4": {
-        "k": 8,
-        "n": 9,
-        "rate": 0.889,
+        "k": 13,
+        "n": 14,
+        "rate": 0.929,
         "ci95": [
-          0.565,
-          0.98
+          0.685,
+          0.987
         ]
       },
       "completeness": {
-        "n": 11,
-        "mean": 4.818
+        "n": 17,
+        "mean": 4.765
       }
     },
     "gold evidence chunks, not a written answer": {
       "correctness": {
-        "n": 9,
-        "mean": 4.222
+        "n": 11,
+        "mean": 4.0
       },
       "correctness_ge4": {
-        "k": 7,
-        "n": 9,
-        "rate": 0.778,
+        "k": 8,
+        "n": 11,
+        "rate": 0.727,
         "ci95": [
-          0.453,
-          0.937
+          0.434,
+          0.903
         ]
       },
       "completeness": {
-        "n": 9,
-        "mean": 4.222
+        "n": 11,
+        "mean": 4.0
       }
     }
   },
   "strict_pass_by_category": {
     "cross_year": {
       "k": 0,
-      "n": 5,
+      "n": 8,
       "rate": 0.0,
       "ci95": [
         0.0,
-        0.434
+        0.324
       ]
     },
     "exact_lexical": {
       "k": 3,
-      "n": 5,
-      "rate": 0.6,
+      "n": 7,
+      "rate": 0.429,
       "ci95": [
-        0.231,
-        0.882
+        0.158,
+        0.75
       ]
     },
     "numeric_clean": {
-      "k": 2,
-      "n": 4,
-      "rate": 0.5,
+      "k": 4,
+      "n": 6,
+      "rate": 0.667,
       "ci95": [
-        0.15,
-        0.85
+        0.3,
+        0.903
       ]
     },
     "semantic_paraphrase": {
-      "k": 2,
-      "n": 6,
-      "rate": 0.333,
+      "k": 3,
+      "n": 8,
+      "rate": 0.375,
       "ci95": [
-        0.097,
-        0.7
+        0.137,
+        0.694
       ]
     }
   }
