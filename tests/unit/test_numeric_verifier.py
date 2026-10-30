@@ -222,3 +222,19 @@ def test_net_income_loss_label_row():
     text = "(in millions)\nNet income (loss) | 5,644 | 862 | ( 775)"
     r = nv.extract_number_near_keywords(text, ["net income"], row_label_only=True)
     assert r is not None and r.value == 5644e6
+    
+
+def test_path_a_picks_target_year_column_oldest_first_table():
+    from findocgpt.verification.numeric_verifier import extract_number_near_keywords
+
+    text = (
+        "(in millions, except per share data)\n"
+        "Year Ended December 31,\n"
+        "2021 | 2022 | 2023\n"
+        "Total net sales | 469,822 | 513,983 | 574,785\n"
+    )
+    kws = ["total net sales"]
+    assert extract_number_near_keywords(text, kws, row_label_only=True, target_year=2023).value == 574_785_000_000
+    assert extract_number_near_keywords(text, kws, row_label_only=True, target_year=2022).value == 513_983_000_000
+    # no target_year: old behavior (first number)
+    assert extract_number_near_keywords(text, kws, row_label_only=True).value == 469_822_000_000

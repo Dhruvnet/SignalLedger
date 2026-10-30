@@ -1382,6 +1382,25 @@ def _best_window(text, query, size, sub_queries=None):
         if i not in chosen and _UNIT_HDR_RE.search(u) and used + len(u) <= size:
             chosen.add(i)
             used += len(u) + 1
+    # keep the "Cost of sales:" / "Net sales:" label above a chosen table row,
+    # else two rows both named "Services" are indistinguishable
+    for i in sorted(chosen):
+        if " | " not in units[i]:
+            continue
+        j = i - 1
+        while j >= 0 and " | " in units[j]:
+            j -= 1
+        if j >= 0 and j not in chosen:
+            h = units[j].strip()
+            if (
+                len(h) < 60
+                and not re.search(r"\d", h)
+                and not h.endswith(".")
+                and used + len(units[j]) <= size + 120
+            ):
+                chosen.add(j)
+                used += len(units[j]) + 1
+
     if not chosen:
         return text[:size]
 
@@ -1460,28 +1479,126 @@ def _format_synthesis_prompt(
         for v in (numeric_verifications or [])
         if v.get("source_chunk_id")
     }
+    # ranked = sorted(
+    #     chunks,
+    #     key=lambda c: (
+    #         not c.get("in_hint", False),
+    #         c.get("rank_in_year", 0),
+    #         -c.get("score", 0),
+    #     ),
+    # )
+    # logger.warning(
+    #     "[PICK-DBG] ranked=%s",
+    #     [(c["chunk_id"], c.get("fiscal_year"), c.get("rank_in_year"),
+    #       round(c.get("score", 0), 2), c.get("in_hint")) for c in ranked],
+    # )
+    # picked = ranked[:max_chunks] + [
+    #     c for c in ranked[max_chunks:] if c["chunk_id"] in pinned_ctx
+    # ]
+    # # numeric-verified chunks first so dedupe/budget never drop them
+    # picked.sort(key=lambda c: c["chunk_id"] not in pinned_ctx)
+    
+    
     ranked = sorted(
         chunks,
         key=lambda c: (
             not c.get("in_hint", False),
-            c.get("rank_in_year", 0),
             -c.get("score", 0),
+            c.get("rank_in_year", 0),
         ),
     )
-    picked = ranked[:max_chunks] + [
-        c for c in ranked[max_chunks:] if c["chunk_id"] in pinned_ctx
-    ]
-    # numeric-verified chunks first so dedupe/budget never drop them
+
+    logger.warning(
+        "[PICK-DBG] ranked=%s",
+        [
+            (
+                c["chunk_id"],
+                c.get("fiscal_year"),
+                c.get("rank_in_year"),
+                round(c.get("score", 0), 2),
+                c.get("in_hint"),
+            )
+            for c in ranked
+        ],
+    )
+
+    # Select evidence by coverage, not simply the first N ranked chunks.
+    # Multi-sub-query questions must retain evidence for each sub-question/year.
+    picked: list[dict] = []
+    picked_ids: set[str] = set()
+
+    def _add_candidate(c: dict) -> None:
+        cid = c["chunk_id"]
+        if cid not in picked_ids and len(picked) < max_chunks:
+            picked.append(c)
+            picked_ids.add(cid)
+
+    # First pass: guarantee coverage for each requested sub-query.
+    for sq in sub_queries or []:
+        sq_words = set(_content_words(sq))
+        if not sq_words:
+            continue
+
+        candidates = sorted(
+            (
+                c
+                for c in ranked
+                if c["chunk_id"] not in picked_ids
+            ),
+            key=lambda c: (
+                -len(sq_words & _content_words(c.get("text", ""))),
+                -c.get("score", 0),
+                c.get("rank_in_year", 0),
+            ),
+        )
+
+        for c in candidates:
+            overlap = len(sq_words & _content_words(c.get("text", "")))
+            if overlap > 0:
+                _add_candidate(c)
+                break
+
+    # Second pass: preserve coverage across distinct fiscal years.
+    years = []
+    for c in ranked:
+        year = c.get("fiscal_year")
+        if year is not None and year not in years:
+            years.append(year)
+
+    for year in years:
+        candidates = [
+            c
+            for c in ranked
+            if c.get("fiscal_year") == year
+            and c["chunk_id"] not in picked_ids
+        ]
+
+        if candidates:
+            _add_candidate(candidates[0])
+
+    # Third pass: fill remaining slots by reranker score.
+    for c in ranked:
+        _add_candidate(c)
+        if len(picked) >= max_chunks:
+            break
+
+    # Numeric-verified chunks must always survive selection, even past max_chunks.
+    for c in ranked:
+        if c["chunk_id"] in pinned_ctx and c["chunk_id"] not in picked_ids:
+            picked.append(c)
+            picked_ids.add(c["chunk_id"])
+    # pinned first so dedupe/budget never drop them
     picked.sort(key=lambda c: c["chunk_id"] not in pinned_ctx)
 
-    def _view(c: dict) -> str:
+
+    def _view(c: dict, size: int = MAX_CHUNK_CHARS) -> str:
         full = c["text"]
         ctx = pinned_ctx.get(c["chunk_id"])
         if ctx:
             idx = full.find(ctx[:60])
             if idx != -1:
                 start = max(0, idx - 1500)
-                return annotate_year_blocks(full[start : start + MAX_CHUNK_CHARS])
+                return annotate_year_blocks(full[start : start + size])
 
         # Year-block tables (bare "2022" / "2021" lines) must be tagged from
         # the FULL chunk. focus_text can start mid-table and drop the year line.
@@ -1489,20 +1606,27 @@ def _format_synthesis_prompt(
         if annotated != full:
             m = re.search(r"^\s*(?:19|20)\d{2}\s*$", annotated, re.M)
             start = max(0, m.start() - 400) if m else 0  # keep "(in millions)" intro
-            return annotated[start : start + MAX_CHUNK_CHARS]
+            return annotated[start : start + size]
 
-        return _best_window(full, query, MAX_CHUNK_CHARS, sub_queries)
+        return _best_window(full, query, size, sub_queries)
 
+    n_fit = max(1, len(picked))
+    per_chunk = min(
+        MAX_CHUNK_CHARS,
+        max(900, evidence_chars // n_fit - 50),
+    )
     capped = []
     real_to_alias: dict[str, str] = {}
     seen_views: set[str] = set()
     used = 0
     for c in picked:
-        view = _view(c)  # runs on ORIGINAL c so pinned_ctx lookup works
+        view = _view(c, per_chunk)  # runs on ORIGINAL c so pinned_ctx lookup works
         key = " ".join(view.split())
         if key in seen_views:
             continue  # same parent text under several child ids
         if capped and used + len(view) > evidence_chars:
+            logger.warning("[PICK-DBG] BUDGET-DROPPED %s (len=%d used=%d)",
+                           c["chunk_id"], len(view), used)
             continue
         seen_views.add(key)
         used += len(view)
@@ -2101,6 +2225,11 @@ def synthesis_node(
             )
 
         user_prompt = _build(MAX_EVIDENCE_CHARS, MAX_SYNTHESIS_CHUNKS)
+        from pathlib import Path
+        Path("data/traces").mkdir(parents=True, exist_ok=True)
+        Path("data/traces/last_synthesis_prompt.txt").write_text(
+            user_prompt, encoding="utf-8"
+        )
         try:
             raw_answer = _llm(SYNTHESIS_SYSTEM_PROMPT, user_prompt)
         except PromptTooLargeError:
@@ -2221,6 +2350,13 @@ def synthesis_node(
             state["partial_result"] = True  # type: ignore[typeddict-item]
             state["partial_result_reason"] = (  # type: ignore[typeddict-item]
                 state.get("partial_result_reason") or reason
+            )
+
+        if claims and "Not found in the provided filings" in raw_answer:
+            state["partial_result"] = True  # type: ignore[typeddict-item]
+            state["partial_result_reason"] = (  # type: ignore[typeddict-item]
+                state.get("partial_result_reason")
+                or "part of the question was not found in the evidence"
             )
 
         log_trace(

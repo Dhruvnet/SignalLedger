@@ -19,7 +19,9 @@ import re
 from typing import Callable
 from findocgpt.verification.numeric_verifier import CONCEPTS
 from findocgpt.agents.state import FinDocState, log_trace
+import logging
 
+logger = logging.getLogger(__name__)
 _YEAR_RE = re.compile(r"(?<!\d)(?:19|20)\d{2}(?!\d)")
 _MONTH_DATE_RE = re.compile(
     r"\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|"
@@ -31,6 +33,14 @@ _CALENDAR_RE = re.compile(r"\bcalendar\s+(?:year\s+)?(?:19|20)\d{2}\b", re.IGNOR
 _FISCAL_RE = re.compile(r"\b(?:fiscal|fy)(?![a-z])", re.IGNORECASE)
 _MAX_SUB_QUERIES = 3
 
+_YEAR_PHRASE_RE = re.compile(
+    r"\s*\b(?:(?:in|for|during|of)\s+)?(?:fiscal\s+(?:year\s+)?|FY\s?)?(?:19|20)\d{2}\b",
+    re.IGNORECASE,
+)
+
+
+def _strip_years(text: str) -> str:
+    return re.sub(r"\s{2,}", " ", _YEAR_PHRASE_RE.sub("", text)).strip(" .,;")
 
 _DECOMPOSER_SYSTEM_PROMPT = """You are a financial query analyzer for SEC 10-K filings.
 
@@ -87,6 +97,10 @@ Rules for concept (only when query_type is "numeric", otherwise null):
 - Use a concept only if the query clearly asks for that exact metric; otherwise null.
 - Do not map a verb or loosely related word to a concept. The query must be
   asking for that specific figure.
+- Every concept is a COMPANY-WIDE consolidated total. If the query names a
+  segment, business unit, product line, service line, or region (for example
+  AWS, Services, iPhone, North America, International), set concept to null
+  and concepts to []. A segment figure is not the consolidated figure.
 - Set the concept for the quantity being asked about, even when the query
   compares that quantity across several periods.
 - If the query asks for TWO OR MORE of the listed metrics put every matching key in
@@ -115,18 +129,21 @@ Rules for section_hint:
 
 Rules for search_hint:
 - Only for "general" queries, or "numeric" queries whose concept is null. Otherwise null.
-- Questions are often phrased abstractly ... (unchanged)
+- Questions are often phrased abstractly or in different words than the filing
+  uses. Write 8 to 15 keywords or short phrases that a filing passage
+  answering the question would literally contain.
+- If the question names a segment, product line, region, or other entity,
+  include BOTH its full name and the short or abbreviated form a filing
+  would use for it in tables and results discussion. Add the table row and
+  column labels such a passage would show.
 - Use only vocabulary implied by the question's own topic. Do not add numbers,
   company names, years, or claims about what the answer is.
 - When the question asks what a company reported about a measure, write
   vocabulary of the passage that REPORTS results for it: increased,
   decreased, compared to, driven by, change, percent, table column labels.
   Avoid vocabulary of definitions or accounting policy.
-- When the question asks what a company reported about a measure, write
-  vocabulary of the passage that REPORTS results for it: increased,
-  decreased, compared to, driven by, change, percent, table column labels.
-  Avoid vocabulary of definitions or accounting policy.
-- If the question already uses precise filing vocabulary, return null.
+- Return null only if the question already uses precise filing vocabulary AND
+  names no segment, product line, region, or other entity.
 
 Rules for years:
 - Extract every four-digit year the query mentions, exactly as written.
@@ -273,7 +290,10 @@ def make_query_decomposer_node(call_llm: Callable[[str, str], str]):
             concept = concepts[0] if concepts else None
             section_hint = data.get("section_hint") or None
 
-            search_hint = str(data.get("search_hint") or "").strip()[:200] or None
+            _sh = data.get("search_hint") or ""
+            if isinstance(_sh, list):
+                _sh = " ".join(str(x) for x in _sh)
+            search_hint = str(_sh).strip()[:200] or None
             if query_type == "drift" or (query_type == "numeric" and concept):
                 search_hint = None
 
@@ -290,22 +310,27 @@ def make_query_decomposer_node(call_llm: Callable[[str, str], str]):
             if query_type == "drift" and len(comparison) < 2:
                 query_type = "general"
                 section_hint = section_hint or "1A"
-                search_hint = str(data.get("search_hint") or "").strip()[:200] or None
+                search_hint = str(_sh).strip()[:200] or None
 
             if query_type == "drift":
                 sub_queries = _decompose_drift(query, years)
             else:
                 llm_sub = data.get("sub_queries") or []
                 sub_queries = llm_sub[:_MAX_SUB_QUERIES] if llm_sub else [query]
-                # One shared hint would blend unrelated facts back into every
-                # sub-query. Multi-fact -> no shared hint; each sub-query
-                # carries its own filing-vocabulary hint instead.
+                if not concept:
+                    # retrieval already filters per fiscal year; a year inside the
+                    # query text only pulls year-dense audit/cash-flow chunks up
+                    stripped = [_strip_years(q) or q for q in sub_queries]
+                    sub_queries = stripped[:1] if len(set(stripped)) == 1 else stripped
+                    if search_hint:
+                        search_hint = _strip_years(search_hint) or None
                 if len(sub_queries) > 1:
                     search_hint = None
+                    section_hint = None  # multi-fact: one item can't hold all facts
                     hints = data.get("sub_query_hints") or []
                     sub_queries = [
-                        f"{q}. {str(hints[i]).strip()[:200]}"
-                        if i < len(hints) and str(hints[i]).strip()
+                        f"{q}. {_strip_years(str(hints[i]))[:200]}"
+                        if i < len(hints) and _strip_years(str(hints[i]))
                         else q
                         for i, q in enumerate(sub_queries)
                     ]
@@ -345,7 +370,7 @@ def make_query_decomposer_node(call_llm: Callable[[str, str], str]):
             query,
             f"type={query_type} concept={concept} concepts={concepts} section_hint={section_hint} search_hint={search_hint} "
             f"years={years} year_kind={year_kind} comparison={comparison} "
-            f"sq_years={sub_query_years}",
+            f"sq_years={sub_query_years} sub_queries={sub_queries}",
         )
         return state
 
