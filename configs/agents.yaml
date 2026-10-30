@@ -84,6 +84,13 @@ ablation:
 # enforced tool bindings.
 drift:
   sections: ["1A", "1C"]
-  similarity_threshold: 0.72
-  delta_threshold: 0.12
-  max_candidates: 24
+  match_threshold: 0.80
+  absorb_threshold: 0.88
+  pair_overlap: 0.25
+  absorb_overlap: 0.50
+  unchanged_ratio: 0.93
+  rescue_threshold: 0.70
+  rescue_overlap: 0.20
+  max_summaries: 12
+  excerpt_chars: 600
+  prompt_token_budget: 5000

@@ -491,19 +491,28 @@ def _flag_uncited(answer: str, derived: list[str] | None = None) -> str:
 
 
 def _verification_report_from_drift_report(report: dict) -> list[dict]:
-    all_findings = report.get("findings_passed", []) + report.get(
-        "findings_flagged", []
-    )
-    return [
-        {
-            "claim_id": f"finding-{i}",
-            "cited_chunk_id": f.get("cited_chunk_id"),
-            "label": f.get("citation_label"),
-            "passed": f.get("citation_passed"),
-            "category": f.get("category"),
-        }
-        for i, f in enumerate(all_findings)
-    ]
+    """Reshape only. No re-verification. `passed` is True only when a model
+    summary's quote was found verbatim in the source excerpt. Detected-but-not-
+    summarized blocks are NOT passed: nothing about them was checked."""
+    out = []
+    for i, f in enumerate(report.get("findings", [])):
+        status = f.get("summary_status")
+        cur = f.get("current_chunk_ids") or []
+        pri = f.get("prior_chunk_ids") or []
+        label = "detected_not_summarized" if status == "unsummarized" else status
+        out.append(
+            {
+                "claim_id": f.get("block_id", f"finding-{i}"),
+                "cited_chunk_id": (cur or pri or [None])[0],
+                "prior_chunk_ids": pri,
+                "current_chunk_ids": cur,
+                "label": label,
+                "passed": status == "quote_anchored",
+                "category": f.get("category"),
+                "evidence_quote": f.get("evidence_quote", ""),
+            }
+        )
+    return out
 
 
 def _apply_xbrl_markers(
@@ -550,7 +559,7 @@ def answer_verifier_node(
                 "answer_verifier",
                 "answer_verifier",
                 state["query"],
-                "drift path: reused drift_agent's existing entailment checks",
+                "drift path: reshaped drift block statuses (no re-verification)",
             )
             return state
 

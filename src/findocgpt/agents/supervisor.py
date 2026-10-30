@@ -531,6 +531,8 @@ from concurrent.futures import ThreadPoolExecutor
 import dataclasses
 from findocgpt.tracing.trace_logger import dump_trace
 from findocgpt.verification.answer_relevance import check_answer_relevance
+from findocgpt.agents.drift_agent import DriftAgent, load_drift_config
+
 
 logger = logging.getLogger(__name__)
 
@@ -603,7 +605,8 @@ def _record_to_chunk_dict(record, fiscal_year: int) -> dict:
 
 
 def make_retrieval_node(
-    embedder, pg, pc, bm25, reranker, config: RetrievalConfig | None = None
+    embedder, pg, pc, bm25, reranker, config: RetrievalConfig | None = None,
+    drift_sections: tuple[str, ...] = ("1A", "1C"),
 ):
     config = config or load_retrieval_config()
 
@@ -622,7 +625,8 @@ def make_retrieval_node(
         # sample. Query-ranking is appropriate for QA but cannot prove that
         # language is absent from another filing.
         if state.get("query_type") == "drift":
-            item_keys = ["1A", "1C"]
+            hint = state.get("section_hint")
+            item_keys = [hint] if hint in drift_sections else list(drift_sections)
             all_chunks: list[dict] = []
             sections: dict[int, dict[str, list[dict]]] = {}
             missing_years: list[int] = []
@@ -666,14 +670,11 @@ def make_retrieval_node(
                 allowed |= {y + 1 for y in stated}
             return [y for y in years if y in allowed] or years
 
-        if state.get("query_type") == "drift":
-            tasks = [(year, state["query"], 0) for year in years]
-        else:
-            tasks = [
-                (year, sub_q, sq_idx)
-                for sq_idx, sub_q in enumerate(sub_queries)
-                for year in _years_for(sq_idx)
-            ]
+        tasks = [
+            (year, sub_q, sq_idx)
+            for sq_idx, sub_q in enumerate(sub_queries)
+            for year in _years_for(sq_idx)
+        ]
 
         def _run(task):
             year, sub_q, sq_idx = task
@@ -690,13 +691,7 @@ def make_retrieval_node(
                 if (config.use_search_hint and hint and use_hint)
                 else sub_q
             )
-            if query_type == "drift":
-                filters = {
-                    "cik": cik,
-                    "fiscal_year": year,
-                    "item_key": {"$in": ["1A", "1C"]},
-                }
-            elif section_hint and is_general:
+            if section_hint and is_general:
                 # Use section_hint as a Pinecone metadata filter for dense search
                 # to focus on the right section, while BM25 sparse search remains
                 # unfiltered (it already scopes by filing_id).
@@ -897,9 +892,11 @@ def build_graph(
         get_tools_for_agent("supervisor") == []
     ), "supervisor must have zero bound tools (section 8.2)"
 
-    drift_agent = DriftAgent(call_llm=call_llm, entailment_checker=entailment_checker)
+    drift_cfg = load_drift_config()
+    drift_agent = DriftAgent(call_llm=call_llm, embedder=embedder, config=drift_cfg)
     retrieval_node = make_retrieval_node(
-        embedder, pg, pc, bm25, reranker, retrieval_config
+        embedder, pg, pc, bm25, reranker, retrieval_config,
+        drift_sections=drift_cfg.sections,
     )
 
     graph = StateGraph(FinDocState)

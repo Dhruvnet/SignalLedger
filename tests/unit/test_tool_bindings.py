@@ -23,7 +23,7 @@ def test_drift_agent_bindings_load_from_real_config():
     tools = get_tools_for_agent("drift_agent")
     names = {t.__name__ for t in tools}
 
-    assert names == {"get_evidence_pack", "get_prior_year_filing"}
+    assert names == {"get_evidence_pack"}
 
 
 def test_supervisor_has_zero_bound_tools():

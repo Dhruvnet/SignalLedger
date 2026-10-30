@@ -1781,43 +1781,109 @@ def _budget_chunks(
     return [{**c, "text": c["text"][:max_chars_per_chunk]} for c in ranked]
 
 
+# def _build_answer_from_drift_report(report: dict) -> tuple[str, list[str]]:
+#     """Drift path: build answer directly from drift_agent's already-verified
+#     findings, no second LLM call. Passed findings stated plainly; flagged
+#     findings kept but marked unverified, per ADDITION.md §3.2 v1 policy
+#     (flag inline, don't regenerate)."""
+#     prior_year, current_year = report.get("years_compared", [None, None])
+#     lines = [
+#         f"Risk-disclosure changes between fiscal {prior_year} and fiscal {current_year}:"
+#     ]
+#     citations: list[str] = []
+
+#     for f in report.get("findings_passed", []):
+#         lines.append(
+#             f"- ({f['category']}, {f['section']}) {f['claim']} [chunk_id: {f['cited_chunk_id']}]"
+#         )
+#         citations.append(f["cited_chunk_id"])
+
+#     for f in report.get("findings_flagged", []):
+#         label = f.get("citation_label") or "neutral"
+#         lines.append(
+#             f"- ({f['category']}, {f['section']}) {f['claim'] or 'Candidate could not be verified.'} "
+#             f"[chunk_id: {f['cited_chunk_id']}] [unverified: {label}]"
+#         )
+#         if f.get("cited_chunk_id"):
+#             citations.append(f["cited_chunk_id"])
+
+#     if len(lines) == 1:
+#         lines.append("No verified drift findings were produced for this comparison.")
+#     coverage = report.get("coverage") or {}
+#     if coverage:
+#         lines.append(
+#             "Coverage: "
+#             f"{coverage.get('prior_units', 0)} prior / {coverage.get('current_units', 0)} current units; "
+#             f"{coverage.get('aligned_units', 0)} aligned; {coverage.get('candidates', 0)} candidates; "
+#             f"{coverage.get('passed', 0)} verified; {coverage.get('flagged', 0)} flagged."
+#         )
+
+#     return "\n".join(lines), list(dict.fromkeys(citations))
+
+
+_MAX_DRIFT_LISTED = 40
+
+
+def _drift_tags(f: dict) -> str:
+    cat = f.get("category")
+    tags = []
+    if cat in ("removed", "changed"):
+        tags += [f"prior [chunk_id: {i}]" for i in (f.get("prior_chunk_ids") or [])[:2]]
+    if cat in ("new", "changed"):
+        tags += [f"current [chunk_id: {i}]" for i in (f.get("current_chunk_ids") or [])[:2]]
+    return "; ".join(tags)
+
+
 def _build_answer_from_drift_report(report: dict) -> tuple[str, list[str]]:
-    """Drift path: build answer directly from drift_agent's already-verified
-    findings, no second LLM call. Passed findings stated plainly; flagged
-    findings kept but marked unverified, per ADDITION.md §3.2 v1 policy
-    (flag inline, don't regenerate)."""
+    """Drift answer is built from code-detected blocks. Model summaries appear
+    only when their quote was found verbatim in the source excerpt."""
     prior_year, current_year = report.get("years_compared", [None, None])
+    findings = report.get("findings", [])
+    cov = report.get("coverage") or {}
     lines = [
-        f"Risk-disclosure changes between fiscal {prior_year} and fiscal {current_year}:"
+        f"Disclosure changes between fiscal {prior_year} and fiscal {current_year}. "
+        "Differences were detected in code by comparing every sentence of the loaded "
+        "sections; the order is a size-and-keyword heuristic, not a legal materiality ranking."
     ]
     citations: list[str] = []
 
-    for f in report.get("findings_passed", []):
+    if not findings:
+        lines.append("No sentence-level differences were detected.")
+    for f in findings[:_MAX_DRIFT_LISTED]:
+        cat = f.get("category")
+        label = f"{cat}, entire section, {f.get('section')}" if f.get("section_level") else f"{cat}, {f.get('section')}"
+        status = f.get("summary_status")
+        src = f.get("prior_excerpt") if cat == "removed" else f.get("current_excerpt")
+        if status == "quote_anchored":
+            body = f"{f['summary']} Source: \"{f['evidence_quote']}\""
+        elif status == "withheld_injection":
+            body = "Text withheld: it failed the injection screen."
+        elif status == "unverified":
+            body = f"Excerpt: \"{src}\" [unverified: summary failed quote check]"
+        else:
+            body = f"Excerpt (not summarized): \"{src}\""
+        tags = _drift_tags(f) if status != "withheld_injection" else ""
+        lines.append(f"- ({label}) {body} {tags}".rstrip())
+        if status != "withheld_injection":
+            citations += (f.get("prior_chunk_ids") or [])[:2] if cat in ("removed", "changed") else []
+            citations += (f.get("current_chunk_ids") or [])[:2] if cat in ("new", "changed") else []
+    hidden = len(findings) - _MAX_DRIFT_LISTED
+    if hidden > 0:
+        lines.append(f"({hidden} further lower-ranked blocks were detected but are not listed.)")
+    if cov:
+        withheld = cov.get("withheld_injection", 0)
         lines.append(
-            f"- ({f['category']}, {f['section']}) {f['claim']} [chunk_id: {f['cited_chunk_id']}]"
+            f"Coverage: {cov.get('prior_units', 0)} prior / {cov.get('current_units', 0)} current "
+            f"sentences compared; {cov.get('unchanged', 0)} identical, "
+            f"{cov.get('absorbed_prior', 0) + cov.get('absorbed_current', 0)} reworded/moved "
+            f"(not reported as changes); {cov.get('blocks', 0)} change blocks detected. "
+            f"Of these blocks: {cov.get('quote_anchored', 0)} have a model summary whose quote "
+            f"was found in the source text, {cov.get('unverified', 0)} had a summary that failed "
+            f"that check, {cov.get('unsummarized', 0)} have no summary (excerpt only)"
+            + (f", {withheld} withheld by the injection screen" if withheld else "")
+            + ". A found quote shows the text exists in the filing; it does not prove "
+            "the summary is accurate or that the block is a true change."
         )
-        citations.append(f["cited_chunk_id"])
-
-    for f in report.get("findings_flagged", []):
-        label = f.get("citation_label") or "neutral"
-        lines.append(
-            f"- ({f['category']}, {f['section']}) {f['claim'] or 'Candidate could not be verified.'} "
-            f"[chunk_id: {f['cited_chunk_id']}] [unverified: {label}]"
-        )
-        if f.get("cited_chunk_id"):
-            citations.append(f["cited_chunk_id"])
-
-    if len(lines) == 1:
-        lines.append("No verified drift findings were produced for this comparison.")
-    coverage = report.get("coverage") or {}
-    if coverage:
-        lines.append(
-            "Coverage: "
-            f"{coverage.get('prior_units', 0)} prior / {coverage.get('current_units', 0)} current units; "
-            f"{coverage.get('aligned_units', 0)} aligned; {coverage.get('candidates', 0)} candidates; "
-            f"{coverage.get('passed', 0)} verified; {coverage.get('flagged', 0)} flagged."
-        )
-
     return "\n".join(lines), list(dict.fromkeys(citations))
 
 
@@ -1975,12 +2041,8 @@ def synthesis_node(
             state["citations"] = citations  # type: ignore[typeddict-item]
             state["prose_claims"] = []  # type: ignore[typeddict-item]  # already verified via drift_agent's own check_citations_batch, not re-extracted here
             log_trace(
-                state,
-                "synthesis",
-                "synthesis",
-                state["query"],
-                f"drift path: {len(report.get('findings_passed', []))} passed, "
-                f"{len(report.get('findings_flagged', []))} flagged",
+                state, "synthesis", "synthesis", state["query"],
+                f"drift path: {len(report.get('findings', []))} findings",
             )
             return state
 

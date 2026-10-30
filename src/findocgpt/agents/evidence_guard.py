@@ -11,6 +11,11 @@ def evidence_guard_node(state: FinDocState) -> FinDocState:
     state["conflicts"] = []  # type: ignore[typeddict-item]
     state["demoted_chunk_ids"] = []  # type: ignore[typeddict-item]
     state["quarantined_chunks"] = []  # type: ignore[typeddict-item]
+    # Drift aligns complete sections in code and screens each block itself before
+    # any text reaches a model. Dropping chunks here would punch holes that read
+    # as false "new"/"removed" findings.
+    if state.get("query_type") == "drift":
+        return state
 
     pack = state.get("evidence_pack")
     chunks = pack.get("chunks") if isinstance(pack, dict) else None
