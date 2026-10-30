@@ -356,12 +356,46 @@ def _is_table_row_for(line_lower: str, lowered_keywords: list[str]) -> bool:
     )
 
 
+_YEAR_HDR_RE = re.compile(r"^\s*(?:19|20)\d{2}(?:\s*\|\s*(?:19|20)\d{2})+\s*$")
+_YEAR_TOKEN_RE = re.compile(r"\b(?:19|20)\d{2}\b")
+
+
+def _header_years_above(lines: list[str], idx: int, lookback: int = 40) -> Optional[list[int]]:
+    """Nearest pure-year header ("2021 | 2022 | 2023") above a table row.
+    A mixed header ("2023 | Change | 2022") returns None -> caller keeps the
+    old first-number behavior."""
+    for j in range(idx - 1, max(-1, idx - lookback - 1), -1):
+        ln = lines[j]
+        if _YEAR_HDR_RE.match(ln):
+            return [int(y) for y in _YEAR_TOKEN_RE.findall(ln)]
+        if "|" in ln and len(ln) < 120 and _YEAR_TOKEN_RE.search(ln):
+            return None
+    return None
+
+
+def _cell_span_for_year(
+    line: str, years: list[int], target_year: int
+) -> Optional[tuple[int, int]]:
+    """(start, end) of the value cell for target_year. Row must have exactly
+    one '|' per year column, else None."""
+    if target_year not in years:
+        return None
+    bars = [i for i, ch in enumerate(line) if ch == "|"]
+    if len(bars) != len(years):
+        return None
+    k = years.index(target_year)
+    start = bars[k] + 1
+    end = bars[k + 1] if k + 1 < len(bars) else len(line)
+    return start, end
+
+
 def extract_number_near_keywords(
     text: str,
     keywords: list[str],
     window_chars: int = 200,
     line_must_contain: Optional[list[str]] = None,
     row_label_only: bool = False,
+    target_year: Optional[int] = None,
 ) -> Optional[ExtractedNumber]:
     """Path A. Scans line-by-line (filings are line-broken by the html_parser
     into one logical line per paragraph fragment) for a line containing one
@@ -413,6 +447,16 @@ def extract_number_near_keywords(
         if not candidates:
             continue
 
+        if row_label_only and target_year:
+            yrs = _header_years_above(lines, line_idx)
+            span = _cell_span_for_year(line, yrs, target_year) if yrs else None
+            if span:
+                candidates = [
+                    (d, m) for d, m in candidates if span[0] <= m.start() < span[1]
+                ]
+                if not candidates:
+                    continue
+
         candidates.sort(key=lambda pair: pair[0])
         _, best_match = candidates[0]
 
@@ -451,6 +495,7 @@ def extract_number_near_keywords_from_chunks(
     keywords: list[str],
     window_chars: int = 200,
     line_must_contain: Optional[list[str]] = None,
+    target_year: Optional[int] = None,
 ) -> Optional[ExtractedNumber]:
     """Same as extract_number_near_keywords, but runs per-chunk instead of
     on one flattened string, so the winning match keeps its chunk_id.
@@ -474,6 +519,7 @@ def extract_number_near_keywords_from_chunks(
                 window_chars,
                 line_must_contain,
                 row_label_only=row_only,
+                target_year=target_year,
             )
             if result is not None:
                 return dataclasses.replace(
@@ -582,11 +628,13 @@ def verify_numeric_claim(
     line_req = _CONCEPT_LINE_REQUIRES.get(concept)
     if filing_chunks is not None:
         path_a = extract_number_near_keywords_from_chunks(
-            filing_chunks, keywords, line_must_contain=line_req
+            filing_chunks, keywords, line_must_contain=line_req,
+            target_year=fiscal_year,
         )
     elif filing_text is not None:
         path_a = extract_number_near_keywords(
-            filing_text, keywords, line_must_contain=line_req
+            filing_text, keywords, line_must_contain=line_req,
+            target_year=fiscal_year,
         )
     else:
         raise NumericVerifierError(

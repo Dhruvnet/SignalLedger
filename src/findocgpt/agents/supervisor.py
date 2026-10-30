@@ -812,12 +812,12 @@ def make_retrieval_node(
                 f"retrieval returned zero chunks for cik={cik} years={years}"
             )
 
-        seen = set()
-        deduped_chunks = []
+        best_by_id: dict = {}
         for c in all_chunks:
-            if c["chunk_id"] not in seen:
-                seen.add(c["chunk_id"])
-                deduped_chunks.append(c)
+            old = best_by_id.get(c["chunk_id"])
+            if old is None or c["score"] > old["score"]:
+                best_by_id[c["chunk_id"]] = c
+        deduped_chunks = list(best_by_id.values())
 
         if state.get("query_type") != "drift" and deduped_chunks:
             by_year: dict = {}
