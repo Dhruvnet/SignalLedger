@@ -91,6 +91,7 @@ drift:
   unchanged_ratio: 0.93
   rescue_threshold: 0.70
   rescue_overlap: 0.20
-  max_summaries: 12
+  max_summaries: 10
+  summary_batch_size: 5
   excerpt_chars: 600
   prompt_token_budget: 5000
