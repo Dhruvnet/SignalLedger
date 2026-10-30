@@ -1821,16 +1821,16 @@ def _budget_chunks(
 #     return "\n".join(lines), list(dict.fromkeys(citations))
 
 
-_MAX_DRIFT_LISTED = 40
+_MAX_DRIFT_LISTED = 10
 
 
 def _drift_tags(f: dict) -> str:
     cat = f.get("category")
     tags = []
     if cat in ("removed", "changed"):
-        tags += [f"prior [chunk_id: {i}]" for i in (f.get("prior_chunk_ids") or [])[:2]]
+        tags += [f"prior [chunk_id: {i}]" for i in (f.get("prior_chunk_ids") or [])[:1]]
     if cat in ("new", "changed"):
-        tags += [f"current [chunk_id: {i}]" for i in (f.get("current_chunk_ids") or [])[:2]]
+        tags += [f"current [chunk_id: {i}]" for i in (f.get("current_chunk_ids") or [])[:1]]
     return "; ".join(tags)
 
 
@@ -1841,15 +1841,20 @@ def _build_answer_from_drift_report(report: dict) -> tuple[str, list[str]]:
     findings = report.get("findings", [])
     cov = report.get("coverage") or {}
     lines = [
-        f"Disclosure changes between fiscal {prior_year} and fiscal {current_year}. "
-        "Differences were detected in code by comparing every sentence of the loaded "
-        "sections; the order is a size-and-keyword heuristic, not a legal materiality ranking."
+        f"Candidate disclosure changes between fiscal {prior_year} and fiscal {current_year}, "
+        "detected automatically by comparing sentences of the loaded sections. Not exhaustive. "
+        "Ranking is a size / keyword / query-relevance heuristic, not legal materiality. "
+        "Summaries are checked only for a verbatim quote in the filing, not for accuracy."
     ]
     citations: list[str] = []
 
+    text_findings = [f for f in findings if not f.get("numeric_only")]
+    num_only = len(findings) - len(text_findings)
+    listed = text_findings[:_MAX_DRIFT_LISTED]
+
     if not findings:
         lines.append("No sentence-level differences were detected.")
-    for f in findings[:_MAX_DRIFT_LISTED]:
+    for f in listed:
         cat = f.get("category")
         label = f"{cat}, entire section, {f.get('section')}" if f.get("section_level") else f"{cat}, {f.get('section')}"
         status = f.get("summary_status")
@@ -1865,11 +1870,13 @@ def _build_answer_from_drift_report(report: dict) -> tuple[str, list[str]]:
         tags = _drift_tags(f) if status != "withheld_injection" else ""
         lines.append(f"- ({label}) {body} {tags}".rstrip())
         if status != "withheld_injection":
-            citations += (f.get("prior_chunk_ids") or [])[:2] if cat in ("removed", "changed") else []
-            citations += (f.get("current_chunk_ids") or [])[:2] if cat in ("new", "changed") else []
-    hidden = len(findings) - _MAX_DRIFT_LISTED
+            citations += (f.get("prior_chunk_ids") or [])[:1] if cat in ("removed", "changed") else []
+            citations += (f.get("current_chunk_ids") or [])[:1] if cat in ("new", "changed") else []
+    hidden = len(text_findings) - len(listed)
     if hidden > 0:
-        lines.append(f"({hidden} further lower-ranked blocks were detected but are not listed.)")
+        lines.append(f"({hidden} further lower-ranked blocks were detected but are not shown.)")
+    if num_only:
+        lines.append(f"({num_only} numeric-only updates, figures changed but wording did not, are not shown.)")
     if cov:
         withheld = cov.get("withheld_injection", 0)
         lines.append(

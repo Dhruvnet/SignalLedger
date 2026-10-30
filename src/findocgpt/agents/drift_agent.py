@@ -897,6 +897,7 @@ class DriftFinding:
     prior_excerpt: str
     current_excerpt: str
     salience: float
+    numeric_only: bool = False
 
 
 @dataclass(frozen=True)
@@ -909,7 +910,8 @@ class DriftConfig:
     unchanged_ratio: float = 0.93
     rescue_threshold: float = 0.70
     rescue_overlap: float = 0.20
-    max_summaries: int = 12
+    max_summaries: int = 10
+    summary_batch_size: int = 5
     excerpt_chars: int = 600
     prompt_token_budget: int = 5000
 
@@ -947,6 +949,7 @@ def load_drift_config(path: Path | None = None) -> DriftConfig:
         rescue_threshold=float(raw.get("rescue_threshold", d.rescue_threshold)),
         rescue_overlap=float(raw.get("rescue_overlap", d.rescue_overlap)),
         max_summaries=int(raw.get("max_summaries", d.max_summaries)),
+        summary_batch_size=int(raw.get("summary_batch_size", d.summary_batch_size)),
         excerpt_chars=int(raw.get("excerpt_chars", d.excerpt_chars)),
         prompt_token_budget=int(raw.get("prompt_token_budget", d.prompt_token_budget)),
     )
@@ -959,6 +962,7 @@ def get_evidence_pack(state: FinDocState) -> dict[str, Any]:
         raise RuntimeError("evidence_pack not populated — retrieval stage must run first")
     return pack
 
+_REL_WEIGHT = 6.0  # query-relevance weight in ranking; was 3.0. Tune by eye on 2 queries
 
 _DRIFT_SYSTEM_PROMPT = (
     "You summarize differences between two fiscal years of an SEC 10-K disclosure. "
@@ -1009,6 +1013,8 @@ def _verify(item: dict, shown_prior: str, shown_current: str, category: str) -> 
     nq = norm(quote)
     if len(nq.split()) < 5:
         return False, "quote too short"
+    if len(nq.split()) > 35:
+        return False, "quote too long"
     if re.search(r"[.!?][\"')\]]?\s+[A-Z0-9]", quote.strip()):
         return False, "quote spans a sentence boundary"
     if category == "changed":
@@ -1066,32 +1072,35 @@ class DriftAgent:
         return "\n\n".join(parts), shown
 
     def _summarize(self, eligible: list[Block]):
-        """ONE model call. Returns (sent_blocks, shown, described, error)."""
-        n = min(self._cfg.max_summaries, len(eligible))
-        while n > 1:
-            prompt, _ = self._build_prompt(eligible[:n])
-            if (len(_DRIFT_SYSTEM_PROMPT) + len(prompt)) / 3 <= self._cfg.prompt_token_budget:
-                break
-            n -= 1
-        if n < 1:
-            return [], {}, {}, None
-        sent = eligible[:n]
-        prompt, shown = self._build_prompt(sent)
+        """Batched model calls. A failed batch loses only its own blocks.
+        Returns (sent_blocks, shown, described, errors_by_block_id)."""
+        sent = eligible[: self._cfg.max_summaries]
+        shown: dict[str, tuple[str, str]] = {}
         described: dict[str, dict] = {}
-        error = None
-        for attempt in range(2):
-            error = None
-            try:
-                for item in _parse_batch(self._call_llm(_DRIFT_SYSTEM_PROMPT, prompt)):
-                    iid = item.get("id")
-                    if isinstance(iid, str) and iid in shown and iid not in described:
-                        described[iid] = item
-                break
-            except Exception as exc:
-                logger.warning("drift summary call failed (attempt %d): %s", attempt + 1, exc)
-                error = f"summary call failed: {exc}"
-        return sent, shown, described, error
-
+        errors: dict[str, str] = {}
+        size = max(1, self._cfg.summary_batch_size)
+        for start in range(0, len(sent), size):
+            batch = sent[start : start + size]
+            prompt, batch_shown = self._build_prompt(batch)
+            shown.update(batch_shown)
+            last_err = ""
+            for attempt in range(2):
+                try:
+                    for item in _parse_batch(self._call_llm(_DRIFT_SYSTEM_PROMPT, prompt)):
+                        iid = item.get("id")
+                        if isinstance(iid, str) and iid in batch_shown and iid not in described:
+                            described[iid] = item
+                    last_err = ""
+                    break
+                except Exception as exc:
+                    logger.warning("drift summary batch failed (attempt %d): %s", attempt + 1, exc)
+                    last_err = f"summary call failed: {exc}"
+            if last_err:
+                for b in batch:
+                    errors[b.block_id] = last_err
+        return sent, shown, described, errors
+    
+    
     def run(self, state: FinDocState) -> FinDocState:
         years = sorted(state.get("resolved_years", []))
         if len(years) < 2:
@@ -1134,7 +1143,7 @@ class DriftAgent:
             rel = vecs[1:] @ vecs[0]
             span = float(rel.max() - rel.min()) or 1.0
             for b, r in zip(blocks, rel):
-                b.salience += 3.0 * float((r - rel.min()) / span)
+                b.salience += _REL_WEIGHT * float((r - rel.min()) / span)
             blocks.sort(key=lambda b: (b.numeric_only, -b.salience))
         for n, b in enumerate(blocks):
             b.block_id = f"b{n}"
@@ -1144,7 +1153,7 @@ class DriftAgent:
         t_rel = time.perf_counter() - t1
         eligible = [b for b in blocks if b.block_id not in hostile and not b.numeric_only]
         t2 = time.perf_counter()
-        sent, shown, described, error = self._summarize(eligible) if eligible else ([], {}, {}, None)
+        sent, shown, described, errors = self._summarize(eligible) if eligible else ([], {}, {}, {})
         t_llm = time.perf_counter() - t2
         logger.warning(
             "[DRIFT-TIMING] detect=%.2fs relevance=%.2fs llm=%.2fs",
@@ -1165,8 +1174,8 @@ class DriftAgent:
                 prior_x = current_x = "[text withheld: failed injection screen]"
             elif b.block_id in sent_ids:
                 item = described.get(b.block_id)
-                if error:
-                    why = error
+                if b.block_id in errors:
+                    why = errors[b.block_id]
                 elif item is None:
                     status, why = "unverified", "model returned no entry for this block"
                 else:
@@ -1185,6 +1194,7 @@ class DriftAgent:
                     prior_chunk_ids=b.prior_chunk_ids, current_chunk_ids=b.current_chunk_ids,
                     prior_excerpt=prior_x, current_excerpt=current_x,
                     salience=round(b.salience, 3),
+                    numeric_only=b.numeric_only,
                 )
             )
 
@@ -1199,14 +1209,17 @@ class DriftAgent:
         state["report"] = report  # type: ignore[typeddict-item]
 
         notes = []
-        if error:
-            notes.append(error)
+        if errors:
+            notes.append(
+                f"{len(errors)} block(s) lost their summary "
+                f"(summary call failed after retry): {next(iter(errors.values()))}"
+            )
         if hostile:
             notes.append(f"{len(hostile)} block(s) withheld by the injection screen")
         if counts["unverified"]:
             notes.append(f"{counts['unverified']} summary(ies) failed the quote check")
         num_only = sum(1 for b in blocks if b.numeric_only)
-        over_limit = counts["unsummarized"] - num_only
+        over_limit = len(eligible) - len(sent)
         if over_limit > 0:
             notes.append(
                 f"{over_limit} detected block(s) listed as excerpts only "
