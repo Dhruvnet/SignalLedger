@@ -2,7 +2,7 @@
 
 Agentic RAG over SEC 10-K filings. Ask a question about one company and get a cited answer. Numeric answers are cross-checked against SEC XBRL data, prose claims are checked by an entailment judge, and a separate path compares risk-factor language between two fiscal years ("drift").
 
-> **Status: research / portfolio system, not production.** Read [Known issues](#known-issues) before trusting any output. How it works internally is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+> **Status: research / portfolio system, not production.** Read [Known issues](#known-issues) before trusting any output. How it works internally is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ---
 
@@ -89,7 +89,7 @@ cp .env.example .env
 | `FINDOC_DRIFT_DUMP` | no | Path to dump drift blocks for threshold calibration |
 | `GEMINI_API_KEY`, `EVAL_JUDGE_MODEL` | eval only | End-to-end eval judge. Check the model id exists for your key. |
 
-Tunable pipeline parameters live in `configs/`. **Only `retrieval.yaml` and parts of `agents.yaml` are actually read by the code.** See [docs/ARCHITECTURE.md §15](docs/ARCHITECTURE.md#15-configuration-and-tunables) before editing the others.
+Tunable pipeline parameters live in `configs/`. **Only `retrieval.yaml` and parts of `agents.yaml` are actually read by the code.** See [ARCHITECTURE.md §15](ARCHITECTURE.md#15-configuration-and-tunables) before editing the others.
 
 ## Running it
 
@@ -206,7 +206,7 @@ eval_sets/               golden QA, injection corpus, snapshots
 pytest tests/unit tests/eval
 ```
 
-**Test status: not verified.** The suite has not been run as part of documenting this repo. [docs/DRIFT_AGENT.md](docs/DRIFT_AGENT.md) says only the original Phase 1 drift tests were ever confirmed passing, so expect some failures around drift and supervisor tests.
+**Test status: not verified.** The suite has not been run as part of documenting this repo. [DRIFT_AGENT.md](DRIFT_AGENT.md) says only the original Phase 1 drift tests were ever confirmed passing, so expect some failures around drift and supervisor tests.
 
 Eval scripts (repo root):
 
@@ -247,7 +247,7 @@ End-to-end run, n = 49 (`docs/e2e_summary.json`, 48 completed):
 
 ## Known issues
 
-Short list. IDs refer to [docs/IMPROVEMENTS.md](docs/IMPROVEMENTS.md), which holds every defect with evidence and a fix.
+Short list. IDs refer to [IMPROVEMENTS.md](IMPROVEMENTS.md), which holds every defect with evidence and a fix.
 
 - **Single worker only.** In-process state; multiple workers corrupt ingest tracking. (B5)
 - **New filings are invisible to BM25 until restart.** The BM25 index is cached in memory and never rebuilt after live ingest. Dense search sees them; the sparse leg does not. (A1)
@@ -255,16 +255,16 @@ Short list. IDs refer to [docs/IMPROVEMENTS.md](docs/IMPROVEMENTS.md), which hol
 - **Most YAML configs are not read by the code.** Editing `embedding.yaml`, `verification.yaml` or `eval.yaml` changes nothing. (B1)
 - **The entailment judge can silently fall back to a smaller model** (`gpt-oss-20b`) when the daily token quota runs out, despite what `agents.yaml` says. (B2)
 - **Judge calibration is statistically meaningless** (Cohen's kappa 0.563 on n = 7). (C5)
-- **Drift output is a candidate finder, not a verified diff.** No recall or precision has been measured. A quote-anchored summary proves the quote exists, not that the summary is right. See [docs/DRIFT_AGENT.md](docs/DRIFT_AGENT.md).
+- **Drift output is a candidate finder, not a verified diff.** No recall or precision has been measured. A quote-anchored summary proves the quote exists, not that the summary is right. See [DRIFT_AGENT.md](DRIFT_AGENT.md).
 - **No authentication or rate limiting** on the API. (B4)
 - **Every request writes evidence text to disk** under `data/traces/`. (B5)
 - Company-name leftovers: the compose project is `signalledger` and `GET /` returns "SignalLedger API". (B6)
 
 ## Further reading
 
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): design, data flow, decisions and trade-offs, evaluation
-- [docs/IMPROVEMENTS.md](docs/IMPROVEMENTS.md): defects, risks and fixes, in priority order
-- [docs/DRIFT_AGENT.md](docs/DRIFT_AGENT.md): drift detection in depth
+- [ARCHITECTURE.md](ARCHITECTURE.md): design, data flow, decisions and trade-offs, evaluation
+- [IMPROVEMENTS.md](IMPROVEMENTS.md): defects, risks and fixes, in priority order
+- [DRIFT_AGENT.md](DRIFT_AGENT.md): drift detection in depth
 
 ## License
 
