@@ -1,0 +1,1192 @@
+﻿question_id,category,company,fiscal_years,query,gold_chunk_ids,gold_chunk_text,gold_values,unit,gold_answer_summary
+g3_001,numeric_clean,AAPL,2022,What were Apple's total net sales in fiscal 2022?,17:8:child:0002:0000,"[17:8:child:0002:0000]
+Note 2 – Revenue
+Net sales disaggregated by significant products and services for 2022, 2021 and 2020 were as follows (in millions):
+2022 | 2021 | 2020
+iPhone (1) | $205,489 | $191,973 | $137,781
+Mac (1) | 40,177 | 35,190 | 28,622
+iPad (1) | 29,292 | 31,862 | 23,724
+Wearables, Home and Accessories (1)(2) | 41,241 | 38,367 | 30,620
+Services (3) | 78,129 | 68,425 | 53,768
+Total net sales (4) | $394,328 | $365,817 | $274,515
+(1)Products net sales include amortization of the deferred value of unspecified software upgrade rights, which are bundled in the sales price of the respective product.
+(2)Wearables, Home and Accessories net sales include sales of AirPods, Apple TV, Apple Watch, Beats products, HomePod mini and accessories.
+(3)Services net sales include sales from the Company’s advertising, AppleCare, cloud, digital content, payment and other services. Services net sales also include amortization of the deferred value of services bundled in the sales price of certain products.
+(4)Includes $7.5 billion of revenue recognized in 2022 that was included in deferred revenue as of September 25, 2021, $6.7 billion of revenue recognized in 2021 that was included in deferred revenue as of September 26, 2020, and $5.0 billion of revenue recognized in 2020 that was included in deferred revenue as of September 28, 2019. The Company’s proportion of net sales by disaggregated revenue source was generally consistent for each reportable segment in Note 11, “Segment Information and Geographic Data” for 2022, 2021 and 2020, except in Greater China, where iPhone revenue represented a moderately higher proportion of net sales in 2022 and 2021. As of September 24, 2022 and September 25, 2021, the Company had total deferred revenue of $12.4 billion and $11.9 billion, respectively. As of September 24, 2022, the Company expects 64% of total deferred revenue to be realized in less than a year, 27% within one-to-two years, 7% within two-to-three years and 2% in greater than three years. Apple Inc. | 2022 Form 10-K | 37
+Note 3 – Financial Instruments
+Cash, Cash Equivalents and Marketable Securities
+The following tables show the Company’s cash, cash equivalents and marketable securities by significant investment category as of September 24, 2022 and September 25, 2021 (in millions):
+2022
+Adjusted Cost | Unrealized Gains | Unrealized Losses | Fair Value | Cash and Cash Equivalents | Current Marketable Securities | Non-Current Marketable Securities
+Cash | $18,546 | $— | $— | $18,546 | ",,,
+g3_003,numeric_clean,AAPL,2022,"How many full-time equivalent employees did Apple have as of September 24, 2022?",17:1:child:0000:0003,"[17:1:child:0000:0003]
+Apple Inc. | 2022 Form 10-K | 3
+Business Seasonality and Product Introductions
+The Company has historically experienced higher net sales in its first quarter compared to other quarters in its fiscal year due in part to seasonal holiday demand. Additionally, new product and service introductions can significantly impact net sales, cost of sales and operating expenses. The timing of product introductions can also impact the Company’s net sales to its indirect distribution channels as these channels are filled with new inventory following a product launch, and channel inventory of an older product often declines as the launch of a newer product approaches. Net sales can also be affected when consumers and distributors anticipate a product introduction. Human Capital
+The Company believes it has a talented, motivated and dedicated team, and works to create an inclusive, safe and supportive environment for all of its team members. As of September 24, 2022, the Company had approximately 164,000 full-time equivalent employees. Workplace Practices and Policies
+The Company is an equal opportunity employer committed to inclusion and diversity and to providing a workplace free of harassment or discrimination. Compensation and Benefits
+The Company believes that compensation should be competitive and equitable, and should enable employees to share in the Company’s success. The Company recognizes its people are most likely to thrive when they have the resources to meet their needs and the time and support to succeed in their professional and personal lives. In support of this, the Company offers a wide variety of benefits for employees around the world and invests in tools and resources that are designed to support employees’ individual growth and development. Inclusion and Diversity
+The Company remains committed to its vision to build and sustain a more inclusive workforce that is representative of the communities it serves. The Company continues to work to increase diverse representation at every level, foster an inclusive culture, and support equitable pay and access to opportunity for all employees. Engagement
+The Company believes that open and honest communication among team members, managers and leaders helps create an open, collaborative work environment where everyone can contribute, grow and succeed. Team members are encouraged to come to their managers with questions, feedback or concerns, and the Company conducts surveys that gauge employee sentiment in areas ",,,
+g3_004,numeric_clean,AAPL,2022,How much common stock did Apple repurchase during fiscal 2022?,17:8:child:0004:0001,"[17:8:child:0004:0001]
+The effective interest rates for the Notes include the interest on the Notes, amortization of the discount or premium and, if applicable, adjustments related to hedging. The Company recognized $2.8 billion, $2.6 billion and $2.8 billion of interest expense on its term debt for 2022, 2021 and 2020, respectively. Apple Inc. | 2022 Form 10-K | 45
+The future principal payments for the Company’s Notes as of September 24, 2022, are as follows (in millions):
+2023 | $11,139
+2024 | 9,910
+2025 | 10,645
+2026 | 11,209
+2027 | 9,631
+Thereafter | 59,290
+Total term debt | $111,824
+As of September 24, 2022 and September 25, 2021, the fair value of the Company’s Notes, based on Level 2 inputs, was $98.8 billion and $125.3 billion, respectively. Note 8 – Shareholders’ Equity
+Share Repurchase Program
+During 2022, the Company repurchased 569 million shares of its common stock for $90.2 billion under a share repurchase program authorized by the Board of Directors (the “Program”). The Program does not obligate the Company to acquire a minimum amount of shares. Under the Program, shares may be repurchased in privately negotiated and/or open market transactions, including under plans complying with Rule 10b5-1 under the Securities Exchange Act of 1934, as amended. Shares of Common Stock
+The following table shows the changes in shares of common stock for 2022, 2021 and 2020 (in thousands):
+2022 | 2021 | 2020
+Common stock outstanding, beginning balances | 16,426,786 | 16,976,763 | 17,772,945
+Common stock repurchased | ( 568,589 ) | ( 656,340 ) | ( 917,270 )
+Common stock issued, net of shares withheld for employee taxes | 85,228 | 106,363 | 121,088
+Common stock outstanding, ending balances | 15,943,425 | 16,426,786 | 16,976,763
+Note 9 – Benefit Plans
+2022 Employee Stock Plan
+In the second quarter of 2022, shareholders approved the Apple Inc. 2022 Employee Stock Plan (the “2022 Plan”), which provides for broad-based equity grants to employees, including executive officers, and permits the granting of restricted stock units (“RSUs”), stock grants, performance-based awards, stock options and stock appreciation rights. RSUs granted under the 2022 Plan generally vest over four years, based on continued employment, and are settled upon vesting in shares of the Company’s common stock on a one-for-one basis. RSUs granted under the 2022 Plan reduce the number of shares available for grant under the plan by a factor of two times the number of RSUs granted. RSUs canceled and shares withheld to ",,,
+g3_013,numeric_clean,AAPL,2022,What were Greater China net sales for fiscal 2022?,17:8:child:0005:0001;17:7:child:0000:0002,"[17:8:child:0005:0001]
+Apple Inc. | 2022 Form 10-K | 48
+Note 11 – Segment Information and Geographic Data
+The following table shows information by reportable segment for 2022, 2021 and 2020 (in millions):
+2022 | 2021 | 2020
+Americas:
+Net sales | $169,658 | $153,306 | $124,556
+Operating income | $62,683 | $53,382 | $37,722
+Europe:
+Net sales | $95,118 | $89,307 | $68,640
+Operating income | $35,233 | $32,505 | $22,170
+Greater China:
+Net sales | $74,200 | $68,366 | $40,308
+Operating income | $31,153 | $28,504 | $15,261
+Japan:
+Net sales | $25,977 | $28,482 | $21,418
+Operating income | $12,257 | $12,798 | $9,279
+Rest of Asia Pacific:
+Net sales | $29,375 | $26,356 | $19,593
+Operating income | $11,569 | $9,817 | $6,808
+A reconciliation of the Company’s segment operating income to the Consolidated Statements of Operations for 2022, 2021 and 2020 is as follows (in millions):
+2022 | 2021 | 2020
+Segment operating income | $152,895 | $137,006 | $91,240
+Research and development expense | ( 26,251 ) | ( 21,914 ) | ( 18,752 )
+Other corporate expenses, net | ( 7,207 ) | ( 6,143 ) | ( 6,200 )
+Total operating income | $119,437 | $108,949 | $66,288
+The U.S. and China were the only countries that accounted for more than 10% of the Company’s net sales in 2022, 2021 and 2020. Net sales for 2022, 2021 and 2020 and long-lived assets as of September 24, 2022 and September 25, 2021 were as follows (in millions):
+2022 | 2021 | 2020
+Net sales:
+U.S. | $147,859 | $133,803 | $109,197
+China (1) | 74,200 | 68,366 | 40,308
+Other countries | 172,269 | 163,648 | 125,010
+Total net sales | $394,328 | $365,817 | $274,515
+2022 | 2021
+Long-lived assets:
+U.S. | $31,119 | $28,203
+China (1) | 7,260 | 7,521
+Other countries | 3,738 | 3,716
+Total long-lived assets | $42,117 | $39,440
+(1)China includes Hong Kong and Taiwan. Long-lived assets located in China consist primarily of assets related to product manufacturing, retail stores and related infrastructure. Apple Inc. | 2022 Form 10-K | 49
+Report of Independent Registered Public Accounting Firm
+To the Shareholders and the Board of Directors of Apple Inc. Opinion on the Financial Statements
+We have audited the accompanying consolidated balance sheets of Apple Inc. as of September 24, 2022 and September 25, 2021, the related consolidated statements of operations, comprehensive income, shareholders’ equity and cash flows for each of the three years in the period ended September 24, 2022, and the related notes (collectively referred to as the “financial statements”). In our opi
+
+[17:7:child:0000:0002]
+Further information regarding the Company’s reportable segments can be found in Part II, Item 8 of this Form 10-K in the Notes to Consolidated Financial Statements in Note 11, “Segment Information and Geographic Data.”
+The following table shows net sales by reportable segment for 2022, 2021 and 2020 (dollars in millions):
+2022 | Change | 2021 | Change | 2020
+Net sales by reportable segment:
+Americas | $169,658 | 11% | $153,306 | 23% | $124,556
+Europe | 95,118 | 7% | 89,307 | 30% | 68,640
+Greater China | 74,200 | 9% | 68,366 | 70% | 40,308
+Japan | 25,977 | (9)% | 28,482 | 33% | 21,418
+Rest of Asia Pacific | 29,375 | 11% | 26,356 | 35% | 19,593
+Total net sales | $394,328 | 8% | $365,817 | 33% | $274,515
+Americas
+Americas net sales increased during 2022 compared to 2021 due primarily to higher net sales of iPhone, Services and Mac. Europe
+Europe net sales increased during 2022 compared to 2021 due primarily to higher net sales of iPhone and Services. The weakness in foreign currencies relative to the U.S. dollar had a net unfavorable year-over-year impact on Europe net sales during 2022. Greater China
+Greater China net sales increased during 2022 compared to 2021 due primarily to higher net sales of iPhone and Services. The strength of the renminbi relative to the U.S. dollar had a favorable year-over-year impact on Greater China net sales during 2022. Japan
+Japan net sales decreased during 2022 compared to 2021 due to the weakness of the yen relative to the U.S. dollar. Rest of Asia Pacific
+Rest of Asia Pacific net sales increased during 2022 compared to 2021 due primarily to higher net sales of iPhone, Mac and Services. The weakness in foreign currencies relative to the U.S. dollar had an unfavorable year-over-year impact on Rest of Asia Pacific net sales during 2022. Apple Inc. | 2022 Form 10-K | 22
+Gross Margin
+Products and Services gross margin and gross margin percentage for 2022, 2021 and 2020 were as follows (dollars in millions):
+2022 | 2021 | 2020
+Gross margin:
+Products | $114,728 | $105,126 | $69,461
+Services | 56,054 | 47,710 | 35,495
+Total gross margin | $170,782 | $152,836 | $104,956
+Gross margin percentage:
+Products | 36.3% | 35.3% | 31.5%
+Services | 71.7% | 69.7% | 66.0%
+Total gross margin percentage | 43.3% | 41.8% | 38.2%
+Products Gross Margin
+Products gross margin increased during 2022 compared to 2021 due primarily to a different Products mix and higher Products volume, partially offset by the weakness in foreign currencies relative to the",,,
+g3_025,numeric_clean,AAPL,2023,What were Apple's total net sales in fiscal 2023?,15:7:child:0000:0002;15:7:child:0000:0001;15:8:child:0004:0002,"[15:7:child:0000:0002]
+Apple Inc. | 2023 Form 10-K | 21
+Products and Services Performance
+The following table shows net sales by category for 2023, 2022 and 2021 (dollars in millions):
+2023 | Change | 2022 | Change | 2021
+Net sales by category:
+iPhone (1) | $200,583 | (2)% | $205,489 | 7% | $191,973
+Mac (1) | 29,357 | (27)% | 40,177 | 14% | 35,190
+iPad (1) | 28,300 | (3)% | 29,292 | (8)% | 31,862
+Wearables, Home and Accessories (1) | 39,845 | (3)% | 41,241 | 7% | 38,367
+Services (2) | 85,200 | 9% | 78,129 | 14% | 68,425
+Total net sales | $383,285 | (3)% | $394,328 | 8% | $365,817
+(1)Products net sales include amortization of the deferred value of unspecified software upgrade rights, which are bundled in the sales price of the respective product.
+(2)Services net sales include amortization of the deferred value of services bundled in the sales price of certain products.
+iPhone
+iPhone net sales decreased 2% or $4.9 billion during 2023 compared to 2022 due to lower net sales of non-Pro iPhone models, partially offset by higher net sales of Pro iPhone models. Mac
+Mac net sales decreased 27% or $10.8 billion during 2023 compared to 2022 due primarily to lower net sales of laptops.
+iPad
+iPad net sales decreased 3% or $1.0 billion during 2023 compared to 2022 due primarily to lower net sales of iPad mini and iPad Air, partially offset by the combined net sales of iPad 9th and 10th generation. Wearables, Home and Accessories
+Wearables, Home and Accessories net sales decreased 3% or $1.4 billion during 2023 compared to 2022 due primarily to lower net sales of Wearables and Accessories. Services
+Services net sales increased 9% or $7.1 billion during 2023 compared to 2022 due to higher net sales across all lines of business. Apple Inc. | 2023 Form 10-K | 22
+Gross Margin
+Products and Services gross margin and gross margin percentage for 2023, 2022 and 2021 were as follows (dollars in millions):
+2023 | 2022 | 2021
+Gross margin:
+Products | $108,803 | $114,728 | $105,126
+Services | 60,345 | 56,054 | 47,710
+Total gross margin | $169,148 | $170,782 | $152,836
+Gross margin percentage:
+Products | 36.5% | 36.3% | 35.3%
+Services | 70.8% | 71.7% | 69.7%
+Total gross margin percentage | 44.1% | 43.3% | 41.8%
+Products Gross Margin
+Products gross margin decreased during 2023 compared to 2022 due to the weakness in foreign currencies relative to the U.S. dollar and lower Products volume, partially offset by cost savings and a different Products mix. Products gross margin percentage increased during 2023 co
+
+[15:7:child:0000:0001]
+Apple Inc. | 2023 Form 10-K | 20
+Segment Operating Performance
+The following table shows net sales by reportable segment for 2023, 2022 and 2021 (dollars in millions):
+2023 | Change | 2022 | Change | 2021
+Net sales by reportable segment:
+Americas | $162,560 | (4)% | $169,658 | 11% | $153,306
+Europe | 94,294 | (1)% | 95,118 | 7% | 89,307
+Greater China | 72,559 | (2)% | 74,200 | 9% | 68,366
+Japan | 24,257 | (7)% | 25,977 | (9)% | 28,482
+Rest of Asia Pacific | 29,615 | 1% | 29,375 | 11% | 26,356
+Total net sales | $383,285 | (3)% | $394,328 | 8% | $365,817
+Americas
+Americas net sales decreased 4% or $7.1 billion during 2023 compared to 2022 due to lower net sales of iPhone and Mac, partially offset by higher net sales of Services. Europe
+Europe net sales decreased 1% or $824 million during 2023 compared to 2022. The weakness in foreign currencies relative to the U.S. dollar accounted for more than the entire year-over-year decrease in Europe net sales, which consisted primarily of lower net sales of Mac and Wearables, Home and Accessories, partially offset by higher net sales of iPhone and Services. Greater China
+Greater China net sales decreased 2% or $1.6 billion during 2023 compared to 2022. The weakness in the renminbi relative to the U.S. dollar accounted for more than the entire year-over-year decrease in Greater China net sales, which consisted primarily of lower net sales of Mac and iPhone. Japan
+Japan net sales decreased 7% or $1.7 billion during 2023 compared to 2022. The weakness in the yen relative to the U.S. dollar accounted for more than the entire year-over-year decrease in Japan net sales, which consisted primarily of lower net sales of iPhone, Wearables, Home and Accessories and Mac. Rest of Asia Pacific
+Rest of Asia Pacific net sales increased 1% or $240 million during 2023 compared to 2022. The weakness in foreign currencies relative to the U.S. dollar had a significantly unfavorable year-over-year impact on Rest of Asia Pacific net sales. The net sales increase consisted of higher net sales of iPhone and Services, partially offset by lower net sales of Mac and iPad.
+
+[15:8:child:0004:0002]
+The following table shows information by reportable segment for 2023, 2022 and 2021 (in millions):
+2023 | 2022 | 2021
+Americas:
+Net sales | $162,560 | $169,658 | $153,306
+Operating income | $60,508 | $62,683 | $53,382
+Europe:
+Net sales | $94,294 | $95,118 | $89,307
+Operating income | $36,098 | $35,233 | $32,505
+Greater China:
+Net sales | $72,559 | $74,200 | $68,366
+Operating income | $30,328 | $31,153 | $28,504
+Japan:
+Net sales | $24,257 | $25,977 | $28,482
+Operating income | $11,888 | $12,257 | $12,798
+Rest of Asia Pacific:
+Net sales | $29,615 | $29,375 | $26,356
+Operating income | $12,066 | $11,569 | $9,817
+A reconciliation of the Company’s segment operating income to the Consolidated Statements of Operations for 2023, 2022 and 2021 is as follows (in millions):
+2023 | 2022 | 2021
+Segment operating income | $150,888 | $152,895 | $137,006
+Research and development expense | ( 29,915 ) | ( 26,251 ) | ( 21,914 )
+Other corporate expenses, net (1) | ( 6,672 ) | ( 7,207 ) | ( 6,143 )
+Total operating income | $114,301 | $119,437 | $108,949
+(1)Includes corporate marketing expenses, certain share-based compensation expenses, various nonrecurring charges, and other separately managed general and administrative costs. Apple Inc. | 2023 Form 10-K | 47
+The U.S. and China were the only countries that accounted for more than 10% of the Company’s net sales in 2023, 2022 and 2021. Net sales for 2023, 2022 and 2021 and long-lived assets as of September 30, 2023 and September 24, 2022 were as follows (in millions):
+2023 | 2022 | 2021
+Net sales:
+U.S. | $138,573 | $147,859 | $133,803
+China (1) | 72,559 | 74,200 | 68,366
+Other countries | 172,153 | 172,269 | 163,648
+Total net sales | $383,285 | $394,328 | $365,817
+2023 | 2022
+Long-lived assets:
+U.S. | $33,276 | $31,119
+China (1) | 5,778 | 7,260
+Other countries | 4,661 | 3,738
+Total long-lived assets | $43,715 | $42,117
+(1)China includes Hong Kong and Taiwan. Apple Inc. | 2023 Form 10-K | 48
+Report of Independent Registered Public Accounting Firm
+To the Shareholders and the Board of Directors of Apple Inc. Opinion on the Financial Statements
+We have audited the accompanying consolidated balance sheets of Apple Inc. as of September 30, 2023 and September 24, 2022, the related consolidated statements of operations, comprehensive income, shareholders’ equity and cash flows for each of the three years in the period ended September 30, 2023, and the related notes (collectively referred to as the “financial statements”). In our opinio",,,
+g3_030,numeric_clean,AAPL,2023,How much common stock did Apple repurchase in fiscal 2023?,15:8:child:0003:0003;15:7:child:0000:0000,"[15:8:child:0003:0003]
+Note 10 – Shareholders’ Equity
+Share Repurchase Program
+During 2023, the Company repurchased 471 million shares of its common stock for $76.6 billion, excluding excise tax due under the Inflation Reduction Act of 2022. The Company’s share repurchase programs do not obligate the Company to acquire a minimum amount of shares. Under the programs, shares may be repurchased in privately negotiated or open market transactions, including under plans complying with Rule 10b5-1 under the Exchange Act. Apple Inc. | 2023 Form 10-K | 44
+Shares of Common Stock
+The following table shows the changes in shares of common stock for 2023, 2022 and 2021 (in thousands):
+2023 | 2022 | 2021
+Common stock outstanding, beginning balances | 15,943,425 | 16,426,786 | 16,976,763
+Common stock repurchased | ( 471,419 ) | ( 568,589 ) | ( 656,340 )
+Common stock issued, net of shares withheld for employee taxes | 78,055 | 85,228 | 106,363
+Common stock outstanding, ending balances | 15,550,061 | 15,943,425 | 16,426,786
+Note 11 – Share-Based Compensation
+2022 Employee Stock Plan
+The Apple Inc. 2022 Employee Stock Plan (the “2022 Plan”) is a shareholder-approved plan that provides for broad-based equity grants to employees, including executive officers, and permits the granting of RSUs, stock grants, performance-based awards, stock options and stock appreciation rights. RSUs granted under the 2022 Plan generally vest over four years, based on continued employment, and are settled upon vesting in shares of the Company’s common stock on a one-for-one basis. All RSUs granted under the 2022 Plan have dividend equivalent rights, which entitle holders of RSUs to the same dividend value per share as holders of common stock. A maximum of approximately 1.3 billion shares were authorized for issuance pursuant to 2022 Plan awards at the time the plan was approved on March 4, 2022. 2014 Employee Stock Plan
+The Apple Inc. 2014 Employee Stock Plan (the “2014 Plan”) is a shareholder-approved plan that provided for broad-based equity grants to employees, including executive officers. The 2014 Plan permitted the granting of substantially the same types of equity awards with substantially the same terms as the 2022 Plan. The 2014 Plan also permitted the granting of cash bonus awards. In the third quarter of 2022, the Company terminated the authority to grant new awards under the 2014 Plan.
+
+[15:7:child:0000:0000]
+The following discussion should be read in conjunction with the consolidated financial statements and accompanying notes included in Part II, Item 8 of this Form 10-K. This Item generally discusses 2023 and 2022 items and year-to-year comparisons between 2023 and 2022. Discussions of 2021 items and year-to-year comparisons between 2022 and 2021 are not included, and can be found in “Management’s Discussion and Analysis of Financial Condition and Results of Operations” in Part II, Item 7 of the Company’s Annual Report on Form 10-K for the fiscal year ended September 24, 2022. Fiscal Period
+The Company’s fiscal year is the 52- or 53-week period that ends on the last Saturday of September. An additional week is included in the first fiscal quarter every five or six years to realign the Company’s fiscal quarters with calendar quarters, which occurred in the first quarter of 2023. The Company’s fiscal year 2023 spanned 53 weeks, whereas fiscal years 2022 and 2021 spanned 52 weeks each. Fiscal Year Highlights
+The Company’s total net sales were $383.3 billion and net income was $97.0 billion during 2023. The Company’s total net sales decreased 3% or $11.0 billion during 2023 compared to 2022. The weakness in foreign currencies relative to the U.S. dollar accounted for more than the entire year-over-year decrease in total net sales, which consisted primarily of lower net sales of Mac and iPhone, partially offset by higher net sales of Services. The Company announces new product, service and software offerings at various times during the year. Significant announcements during fiscal year 2023 included the following:
+First Quarter 2023:
+•iPad and iPad Pro;
+•Next-generation Apple TV 4K; and
+•MLS Season Pass, a Major League Soccer subscription streaming service. Second Quarter 2023:
+•MacBook Pro 14”, MacBook Pro 16” and Mac mini; and
+•Second-generation HomePod. Third Quarter 2023:
+•MacBook Air 15”, Mac Studio and Mac Pro;
+•Apple Vision Pro™, the Company’s first spatial computer featuring its new visionOS™, expected to be available in early calendar year 2024; and
+•iOS 17, macOS Sonoma, iPadOS 17, tvOS 17 and watchOS 10, updates to the Company’s operating systems. Fourth Quarter 2023:
+•iPhone 15, iPhone 15 Plus, iPhone 15 Pro and iPhone 15 Pro Max; and
+•Apple Watch Series 9 and Apple Watch Ultra 2. In May 2023, the Company announced a new share repurchase program of up to $90 billion and raised its quarterly dividend from $0.23 to $0.24 per share beginning in May 2023.",,,
+g3_042,numeric_clean,AAPL,2023,What non-cancelable manufacturing purchase obligations did Apple disclose at fiscal 2023 year-end?,15:7:child:0001:0000,"[15:7:child:0001:0000]
+Other Purchase Obligations
+The Company’s other purchase obligations primarily consist of noncancelable obligations to acquire capital assets, including assets related to product manufacturing, and noncancelable obligations related to supplier arrangements, licensed intellectual property and content, and distribution rights. As of September 30, 2023, the Company had other purchase obligations of $21.9 billion, with $5.6 billion payable within 12 months. Deemed Repatriation Tax Payable
+As of September 30, 2023, the balance of the deemed repatriation tax payable imposed by the U.S. Tax Cuts and Jobs Act of 2017 (the “Act”) was $22.0 billion, with $6.5 billion expected to be paid within 12 months. Apple Inc. | 2023 Form 10-K | 24
+Capital Return Program
+In addition to its contractual cash requirements, the Company has an authorized share repurchase program. The program does not obligate the Company to acquire a minimum amount of shares. As of September 30, 2023, the Company’s quarterly cash dividend was $0.24 per share. The Company intends to increase its dividend on an annual basis, subject to declaration by the Board of Directors. Critical Accounting Estimates
+The preparation of financial statements and related disclosures in conformity with U.S. generally accepted accounting principles (“GAAP”) and the Company’s discussion and analysis of its financial condition and operating results require the Company’s management to make judgments, assumptions and estimates that affect the amounts reported. Note 1, “Summary of Significant Accounting Policies” of the Notes to Consolidated Financial Statements in Part II, Item 8 of this Form 10-K describes the significant accounting policies and methods used in the preparation of the Company’s consolidated financial statements. Management bases its estimates on historical experience and on various other assumptions it believes to be reasonable under the circumstances, the results of which form the basis for making judgments about the carrying values of assets and liabilities. Uncertain Tax Positions
+The Company is subject to income taxes in the U.S. and numerous foreign jurisdictions. The evaluation of the Company’s uncertain tax positions involves significant judgment in the interpretation and application of GAAP and complex domestic and international tax laws, including the Act and matters related to the allocation of international taxation rights between countries. Although management believes the Company’s reserves are ",,,
+g3_045,numeric_clean,AAPL,2023,What were Greater China net sales for fiscal 2023?,15:8:child:0004:0002;15:7:child:0000:0001,"[15:8:child:0004:0002]
+The following table shows information by reportable segment for 2023, 2022 and 2021 (in millions):
+2023 | 2022 | 2021
+Americas:
+Net sales | $162,560 | $169,658 | $153,306
+Operating income | $60,508 | $62,683 | $53,382
+Europe:
+Net sales | $94,294 | $95,118 | $89,307
+Operating income | $36,098 | $35,233 | $32,505
+Greater China:
+Net sales | $72,559 | $74,200 | $68,366
+Operating income | $30,328 | $31,153 | $28,504
+Japan:
+Net sales | $24,257 | $25,977 | $28,482
+Operating income | $11,888 | $12,257 | $12,798
+Rest of Asia Pacific:
+Net sales | $29,615 | $29,375 | $26,356
+Operating income | $12,066 | $11,569 | $9,817
+A reconciliation of the Company’s segment operating income to the Consolidated Statements of Operations for 2023, 2022 and 2021 is as follows (in millions):
+2023 | 2022 | 2021
+Segment operating income | $150,888 | $152,895 | $137,006
+Research and development expense | ( 29,915 ) | ( 26,251 ) | ( 21,914 )
+Other corporate expenses, net (1) | ( 6,672 ) | ( 7,207 ) | ( 6,143 )
+Total operating income | $114,301 | $119,437 | $108,949
+(1)Includes corporate marketing expenses, certain share-based compensation expenses, various nonrecurring charges, and other separately managed general and administrative costs. Apple Inc. | 2023 Form 10-K | 47
+The U.S. and China were the only countries that accounted for more than 10% of the Company’s net sales in 2023, 2022 and 2021. Net sales for 2023, 2022 and 2021 and long-lived assets as of September 30, 2023 and September 24, 2022 were as follows (in millions):
+2023 | 2022 | 2021
+Net sales:
+U.S. | $138,573 | $147,859 | $133,803
+China (1) | 72,559 | 74,200 | 68,366
+Other countries | 172,153 | 172,269 | 163,648
+Total net sales | $383,285 | $394,328 | $365,817
+2023 | 2022
+Long-lived assets:
+U.S. | $33,276 | $31,119
+China (1) | 5,778 | 7,260
+Other countries | 4,661 | 3,738
+Total long-lived assets | $43,715 | $42,117
+(1)China includes Hong Kong and Taiwan. Apple Inc. | 2023 Form 10-K | 48
+Report of Independent Registered Public Accounting Firm
+To the Shareholders and the Board of Directors of Apple Inc. Opinion on the Financial Statements
+We have audited the accompanying consolidated balance sheets of Apple Inc. as of September 30, 2023 and September 24, 2022, the related consolidated statements of operations, comprehensive income, shareholders’ equity and cash flows for each of the three years in the period ended September 30, 2023, and the related notes (collectively referred to as the “financial statements”). In our opinio
+
+[15:7:child:0000:0001]
+Apple Inc. | 2023 Form 10-K | 20
+Segment Operating Performance
+The following table shows net sales by reportable segment for 2023, 2022 and 2021 (dollars in millions):
+2023 | Change | 2022 | Change | 2021
+Net sales by reportable segment:
+Americas | $162,560 | (4)% | $169,658 | 11% | $153,306
+Europe | 94,294 | (1)% | 95,118 | 7% | 89,307
+Greater China | 72,559 | (2)% | 74,200 | 9% | 68,366
+Japan | 24,257 | (7)% | 25,977 | (9)% | 28,482
+Rest of Asia Pacific | 29,615 | 1% | 29,375 | 11% | 26,356
+Total net sales | $383,285 | (3)% | $394,328 | 8% | $365,817
+Americas
+Americas net sales decreased 4% or $7.1 billion during 2023 compared to 2022 due to lower net sales of iPhone and Mac, partially offset by higher net sales of Services. Europe
+Europe net sales decreased 1% or $824 million during 2023 compared to 2022. The weakness in foreign currencies relative to the U.S. dollar accounted for more than the entire year-over-year decrease in Europe net sales, which consisted primarily of lower net sales of Mac and Wearables, Home and Accessories, partially offset by higher net sales of iPhone and Services. Greater China
+Greater China net sales decreased 2% or $1.6 billion during 2023 compared to 2022. The weakness in the renminbi relative to the U.S. dollar accounted for more than the entire year-over-year decrease in Greater China net sales, which consisted primarily of lower net sales of Mac and iPhone. Japan
+Japan net sales decreased 7% or $1.7 billion during 2023 compared to 2022. The weakness in the yen relative to the U.S. dollar accounted for more than the entire year-over-year decrease in Japan net sales, which consisted primarily of lower net sales of iPhone, Wearables, Home and Accessories and Mac. Rest of Asia Pacific
+Rest of Asia Pacific net sales increased 1% or $240 million during 2023 compared to 2022. The weakness in foreign currencies relative to the U.S. dollar had a significantly unfavorable year-over-year impact on Rest of Asia Pacific net sales. The net sales increase consisted of higher net sales of iPhone and Services, partially offset by lower net sales of Mac and iPad.",,,
+g3_049,numeric_clean,MSFT,2020,What was Microsoft's total revenue in fiscal year 2020?,1:7:child:0001:0002,"[1:7:child:0001:0002]
+SEGMENT RESULTS OF OPERATIONS
+(In millions, except percentages) | 2020 | 2019 | 2018 | Percentage Change 2020 Versus 2019 | Percentage Change 2019 Versus 2018
+Revenue
+Productivity and Business Processes | $46,398 | $41,160 | $35,865 | 13% | 15%
+Intelligent Cloud | 48,366 | 38,985 | 32,219 | 24% | 21%
+More Personal Computing | 48,251 | 45,698 | 42,276 | 6% | 8%
+Total | $143,015 | $125,843 | $110,360 | 14% | 14%
+Operating Income
+Productivity and Business Processes | $18,724 | $16,219 | $12,924 | 15% | 25%
+Intelligent Cloud | 18,324 | 13,920 | 11,524 | 32% | 21%
+More Personal Computing | 15,911 | 12,820 | 10,610 | 24% | 21%
+Total | $52,959 | $42,959 | $35,058 | 23% | 23%
+Reportable Segments
+Fiscal Year 2020 Compared with Fiscal Year 2019
+Productivity and Business Processes
+Revenue increased $5.2 billion or 13%.
+• | Office Commercial products and cloud services revenue increased $3.1 billion or 12%, driven by Office 365 Commercial, offset in part by lower revenue from products licensed on-premises, reflecting a continued shift to cloud offerings. Office 365 Commercial revenue grew 24%, due to seat growth and higher revenue per user.
+• | Office Consumer products and cloud services revenue increased $458 million or 11%, driven by Microsoft 365 Consumer subscription revenue and transactional strength in Japan. Office 365 Consumer subscribers increased 23% to 42.7 million with increased demand from remote work and learn scenarios.
+• | LinkedIn revenue increased $1.3 billion or 20%, driven by growth across all businesses.
+• | Dynamics products and cloud services revenue increased 14%, driven by Dynamics 365 growth of 42%. 40
+PART II
+Item 7
+Operating income increased $2.5 billion or 15%.
+• | Gross margin increased $4.1 billion or 13%, driven by growth in Office Commercial and LinkedIn. Gross margin percentage was relatively unchanged, due to gross margin percentage improvement in LinkedIn, offset in part by an increased mix of cloud offerings.
+• | Operating expenses increased $1.6 billion or 11%, driven by investments in LinkedIn and cloud engineering. Revenue, gross margin, and operating income included an unfavorable foreign currency impact of 2%, 2%, and 4%, respectively. Intelligent Cloud
+Revenue increased $9.4 billion or 24%.
+• | Server products and cloud services revenue increased $8.8 billion or 27%, driven by Azure. Azure revenue grew 56%, due to growth in our consumption-based services. Server products revenue increased 8% , due to hybrid and premium soluti",,,
+g3_051,numeric_clean,MSFT,2020,"How many people did Microsoft employ as of June 30, 2020?",1:1:child:0004:0000,"[1:1:child:0004:0000]
+Nadella also serves on the Board of Directors of Starbucks Corporation. Mr. Capossela was appointed Executive Vice President, Marketing and Consumer Business, and Chief Marketing Officer in July 2016. He had served as Executive Vice President, Chief Marketing Officer since March 2014. Previously, he served as the worldwide leader of the Consumer Channels Group, responsible for sales and marketing activities with OEMs, operators, and retail partners. In his more than 26 years at Microsoft, Mr. Capossela has held a variety of marketing leadership roles in the Microsoft Office Division. He was responsible for marketing productivity solutions including Microsoft Office, Office 365, SharePoint, Exchange, Skype for Business, Project, and Visio. Mr. Courtois was appointed Executive Vice President and President, Microsoft Global Sales, Marketing and Operations in July 2016. Before that he was President of Microsoft International since 2005. He was Chief Executive Officer, Microsoft Europe, Middle East, and Africa from 2003 to 2005. He was Senior Vice President and President, Microsoft Europe, Middle East, and Africa from 2000 to 2003. He was Corporate Vice President, Worldwide Customer Marketing from 1998 to 2000. Mr. Courtois joined Microsoft in 1984. Ms. Hogan was appointed Executive Vice President, Human Resources in November 2014. Prior to that Ms. Hogan was Corporate Vice President of Microsoft Services. She also served as Corporate Vice President of Customer Service and Support. Ms. Hogan joined Microsoft in 2003. Ms. Hogan also serves on the Board of Directors of Alaska Air Group, Inc. Ms. Hood was appointed Executive Vice President and Chief Financial Officer in July 2013, subsequent to her appointment as Chief Financial Officer in May 2013. From 2010 to 2013, Ms. Hood was Chief Financial Officer of the Microsoft Business Division. From 2006 through 2009, Ms. Hood was General Manager, Microsoft Business Division Strategy. Since joining Microsoft in 2002, Ms. Hood has also held finance-related positions in the Server and Tools Business and the corporate finance organization. Ms. Hood also serves on the Board of Directors of 3M Corporation. Mr. Smith was appointed President and Chief Legal Officer in September 2015. He served as Executive Vice President, General Counsel, and Secretary from 2011 to 2015, and served as Senior Vice President, General Counsel, and Secretary from 2001 to 2011. Mr. Smith was also named Chief Compliance Officer in 2002. Since joini",,,
+g3_062,numeric_clean,MSFT,2020,"How much unearned revenue did Microsoft have at June 30, 2020?",1:8:child:0006:0002,"[1:8:child:0006:0002]
+NOTE 13 — UNEARNED REVENUE
+Unearned revenue by segment was as follows:
+(In millions)
+June 30, | 2020 | 2019
+Productivity and Business Processes | $18,643 | $16,831
+Intelligent Cloud | 16,620 | 16,988
+More Personal Computing | 3,917 | 3,387
+Total | $39,180 | $37,206
+Changes in unearned revenue were as follows:
+(In millions)
+Year Ended June 30, 2020
+Balance, beginning of period | $37,206
+Deferral of revenue | 78,922
+Recognition of unearned revenue | ( 76,948)
+Balance, end of period | $39,180
+82
+PART II
+Item 8
+Revenue allocated to remaining performance obligations, which includes unearned revenue and amounts that will be invoiced and recognized as revenue in future periods, was $111 billion as of June 30, 2020, of which $107 billion is related to the commercial portion of revenue. We expect to recognize approximately 50% of this revenue over the next 12 months and the remainder thereafter. NOTE 14 — LEASES
+We have operating and finance leases for datacenters, corporate offices, research and development facilities, retail stores, and certain equipment. Our leases have remaining lease terms of 1 year to 20 years, some of which include options to extend the leases for up to 5 years, and some of which include options to terminate the leases within 1 year.",,,
+g3_065,numeric_clean,MSFT,2020,"What were Microsoft's cash, cash equivalents, and short-term investments at June 30, 2020?",1:8:child:0000:0001,"[1:8:child:0000:0001]
+56
+PART II
+Item 8
+BALANCE SHEETS
+(In millions)
+June 30, | 2020 | 2019
+Assets
+Current assets:
+Cash and cash equivalents | $13,576 | $11,356
+Short-term investments | 122,951 | 122,463
+Total cash, cash equivalents, and short-term investments | 136,527 | 133,819
+Accounts receivable, net of allowance for doubtful accounts of $ 788 and $ 411 | 32,011 | 29,524
+Inventories | 1,895 | 2,063
+Other current assets | 11,482 | 10,146
+Total current assets | 181,915 | 175,552
+Property and equipment, net of accumulated depreciation of $ 43,197 and $ 35,330 | 44,151 | 36,477
+Operating lease right-of-use assets | 8,753 | 7,379
+Equity investments | 2,965 | 2,649
+Goodwill | 43,351 | 42,026
+Intangible assets, net | 7,038 | 7,750
+Other long-term assets | 13,138 | 14,723
+Total assets | $301,311 | $286,556
+Liabilities and stockholders’ equity
+Current liabilities:
+Accounts payable | $12,530 | $9,382
+Current portion of long-term debt | 3,749 | 5,516
+Accrued compensation | 7,874 | 6,830
+Short-term income taxes | 2,130 | 5,665
+Short-term unearned revenue | 36,000 | 32,676
+Other current liabilities | 10,027 | 9,351
+Total current liabilities | 72,310 | 69,420
+Long-term debt | 59,578 | 66,662
+Long-term income taxes | 29,432 | 29,612
+Long-term unearned revenue | 3,180 | 4,530
+Deferred income taxes | 204 | 233
+Operating lease liabilities | 7,671 | 6,188
+Other long-term liabilities | 10,632 | 7,581
+Total liabilities | 183,007 | 184,226
+Commitments and contingencies
+Stockholders’ equity:
+Common stock and paid-in capital – shares authorized 24,000 ; outstanding 7,571 and 7,643 | 80,552 | 78,520
+Retained earnings | 34,566 | 24,150
+Accumulated other comprehensive income (loss) | 3,186 | ( 340)
+Total stockholders’ equity | 118,304 | 102,330
+Total liabilities and stockholders’ equity | $301,311 | $286,556
+Refer to accompanying notes.",,,
+g3_068,numeric_clean,MSFT,2020,"What was revenue from Gaming, including Xbox content and services, in fiscal year 2020?",1:7:child:0001:0003,"[1:7:child:0001:0003]
+Gross margin percentage increased slightly, due to gross margin percentage improvement in Azure, offset in part by an increased mix of cloud offerings.
+• | Operating expenses increased $2.5 billion or 19%, driven by investments in Azure. Revenue, gross margin, and operating income included an unfavorable foreign currency impact of 2%, 2%, and 4%, respectively. More Personal Computing
+Revenue increased $2.6 billion or 6%.
+• | Windows revenue increased $1.9 billion or 9%, driven by growth in Windows Commercial and Windows OEM. Windows Commercial products and cloud services revenue increased 18%, driven by increased demand for Microsoft 365. Windows OEM revenue increased 9%, ahead of PC market growth. Windows OEM Pro revenue grew 11%, driven by Windows 7 end of support and healthy Windows 10 demand, offset in part by weakness in small and medium businesses. Windows OEM non-Pro revenue grew 5%, driven by consumer demand from remote work and learn scenarios.
+• | Surface revenue increased $457 million or 8%, driven by increased demand from remote work and learn scenarios.
+• | Gaming revenue increased $189 million or 2%, driven by an increase in Xbox content and services, offset in part by a decrease in Xbox hardware. Xbox content and services revenue increased $943 million or 11% on a strong prior year comparable, driven by growth in Minecraft, third-party titles, and subscriptions, accelerated by higher engagement during stay-at-home guidelines. Xbox hardware revenue declined 31%, primarily due to a decrease in volume and price of consoles sold.
+• | Search advertising revenue increased $112 million or 1%. Search advertising revenue, excluding traffic acquisition costs, was relatively unchanged. Operating income increased $3.1 billion or 24%.
+• | Gross margin increased $3.0 billion or 12%, driven by growth in Windows, Gaming, and Surface. Gross margin percentage increased, due to sales mix shift to higher margin businesses and gross margin percentage improvement in Gaming.
+• | Operating expenses decreased $119 million or 1%, driven by the redeployment of engineering resources, offset in part by charges associated with the closing of our Microsoft Store physical locations and investments in Gaming. 41
+PART II
+Item 7
+Gross margin and operating income included an unfavorable foreign currency impact of 2% and 3%, respectively. Fiscal Year 2019 Compared with Fiscal Year 2018
+Productivity and Business Processes
+Revenue increased $5.3 billion or 15%.
+• | Office Commerc",,,
+g3_070,numeric_clean,MSFT,2020,By how much did Intelligent Cloud segment revenue increase in fiscal year 2020?,1:7:child:0001:0002,"[1:7:child:0001:0002]
+SEGMENT RESULTS OF OPERATIONS
+(In millions, except percentages) | 2020 | 2019 | 2018 | Percentage Change 2020 Versus 2019 | Percentage Change 2019 Versus 2018
+Revenue
+Productivity and Business Processes | $46,398 | $41,160 | $35,865 | 13% | 15%
+Intelligent Cloud | 48,366 | 38,985 | 32,219 | 24% | 21%
+More Personal Computing | 48,251 | 45,698 | 42,276 | 6% | 8%
+Total | $143,015 | $125,843 | $110,360 | 14% | 14%
+Operating Income
+Productivity and Business Processes | $18,724 | $16,219 | $12,924 | 15% | 25%
+Intelligent Cloud | 18,324 | 13,920 | 11,524 | 32% | 21%
+More Personal Computing | 15,911 | 12,820 | 10,610 | 24% | 21%
+Total | $52,959 | $42,959 | $35,058 | 23% | 23%
+Reportable Segments
+Fiscal Year 2020 Compared with Fiscal Year 2019
+Productivity and Business Processes
+Revenue increased $5.2 billion or 13%.
+• | Office Commercial products and cloud services revenue increased $3.1 billion or 12%, driven by Office 365 Commercial, offset in part by lower revenue from products licensed on-premises, reflecting a continued shift to cloud offerings. Office 365 Commercial revenue grew 24%, due to seat growth and higher revenue per user.
+• | Office Consumer products and cloud services revenue increased $458 million or 11%, driven by Microsoft 365 Consumer subscription revenue and transactional strength in Japan. Office 365 Consumer subscribers increased 23% to 42.7 million with increased demand from remote work and learn scenarios.
+• | LinkedIn revenue increased $1.3 billion or 20%, driven by growth across all businesses.
+• | Dynamics products and cloud services revenue increased 14%, driven by Dynamics 365 growth of 42%. 40
+PART II
+Item 7
+Operating income increased $2.5 billion or 15%.
+• | Gross margin increased $4.1 billion or 13%, driven by growth in Office Commercial and LinkedIn. Gross margin percentage was relatively unchanged, due to gross margin percentage improvement in LinkedIn, offset in part by an increased mix of cloud offerings.
+• | Operating expenses increased $1.6 billion or 11%, driven by investments in LinkedIn and cloud engineering. Revenue, gross margin, and operating income included an unfavorable foreign currency impact of 2%, 2%, and 4%, respectively. Intelligent Cloud
+Revenue increased $9.4 billion or 24%.
+• | Server products and cloud services revenue increased $8.8 billion or 27%, driven by Azure. Azure revenue grew 56%, due to growth in our consumption-based services. Server products revenue increased 8% , due to hybrid and premium soluti",,,
+g3_075,numeric_clean,MSFT,2022,"How many employees did Microsoft have as of June 30, 2022?",9:1:child:0001:0003,"[9:1:child:0001:0003]
+We strive to maximize the potential of our human capital resources by creating a respectful, rewarding, and inclusive work environment that enables our global employees to create products and services that further our mission to empower every person and every organization on the planet to achieve more. As of June 30, 2022, we employed approximately 221,000 people on a full-time basis, 122,000 in the U.S. and 99,000 internationally. Of the total employed people, 85,000 were in operations, including manufacturing, distribution, product support, and consulting services; 73,000 were in product research and development; 47,000 were in sales and marketing; and 16,000 were in general and administration. Certain employees are subject to collective bargaining agreements. Our Culture
+Microsoft’s culture is grounded in the growth mindset. This means everyone is on a continuous journey to learn and grow. We believe potential can be nurtured and is not pre-determined, and we should always be learning and curious – trying new things without fear of failure. We identified four attributes that allow growth mindset to flourish:
+• | Obsessing over what matters to our customers.
+• | Becoming more diverse and inclusive in everything we do.
+• | Operating as one company, One Microsoft, instead of multiple siloed businesses.
+• | Making a difference in the lives of each other, our customers, and the world around us. Our employee listening systems enable us to gather feedback directly from our workforce to inform our programs and employee needs globally. Seventy percent of employees globally participated in our fiscal year 2022 Employee Signals survey, which covers a variety of topics such as thriving, inclusion, team culture, wellbeing, and learning and development. Throughout the fiscal year, we collect over 75,000 Daily Pulse employee survey responses. During fiscal year 2022, our Daily Pulse surveys gave us invaluable insights into ways we could support employees through the COVID-19 pandemic, addressing racial injustice, the war in Ukraine, and their general wellbeing. In addition to Employee Signals and Daily Pulse surveys, we gain insights through onboarding, internal mobility, leadership, performance and development, exit surveys, internal Yammer channels, employee Q&A sessions, and AskHR Service support. 8
+PART I
+Item 1
+Diversity and Inclusion
+At Microsoft we have an inherently inclusive mission: to empower every person and every organization on the planet to achieve more",,,
+g3_087,numeric_clean,MSFT,2022,What was Microsoft's net income in fiscal year 2022?,9:7:child:0001:0000,"[9:7:child:0001:0000]
+Windows OEM revenue growth | Revenue from sales of Windows Pro and non-Pro licenses sold through the OEM channel
+Windows Commercial products and cloud services revenue growth | Revenue from Windows Commercial products and cloud services, comprising volume licensing of the Windows operating system, Windows cloud services, and other Windows commercial offerings
+Surface revenue growth | Revenue from Surface devices and accessories
+Xbox content and services revenue growth | Revenue from Xbox content and services, comprising first- and third-party content (including games and in-game content), Xbox Game Pass and other subscriptions, Xbox Cloud Gaming, third-party disc royalties, advertising, and other cloud services
+Search and news advertising revenue, excluding TAC, growth | Revenue from search and news advertising excluding traffic acquisition costs (“TAC”) paid to Bing Ads network publishers and news partners
+SUMMARY RESULTS OF OPERATIONS
+(In millions, except percentages and per share amounts) | 2022 | 2021 | Percentage Change
+Revenue | $198,270 | $168,088 | 18%
+Gross margin | 135,620 | 115,856 | 17%
+Operating income | 83,383 | 69,916 | 19%
+Net income | 72,738 | 61,271 | 19%
+Diluted earnings per share | 9.65 | 8.05 | 20%
+Adjusted net income (non-GAAP) | 69,447 | 60,651 | 15%
+Adjusted diluted earnings per share (non-GAAP) | 9.21 | 7.97 | 16%
+Adjusted net income and adjusted diluted earnings per share (“EPS”) are non-GAAP financial measures which exclude the net income tax benefit related to transfer of intangible properties in the first quarter of fiscal year 2022 and the net income tax benefit related to an India Supreme Court decision on withholding taxes in the third quarter of fiscal year 2021. Refer to the Non-GAAP Financial Measures section below for a reconciliation of our financial results reported in accordance with GAAP to non-GAAP financial results. See Note 12 – Income Taxes of the Notes to Financial Statements (Part II, Item 8 of this Form 10-K) for further discussion. Fiscal Year 2022 Compared with Fiscal Year 2021
+Revenue increased $30.2 billion or 18% driven by growth across each of our segments. Intelligent Cloud revenue increased driven by Azure and other cloud services. Productivity and Business Processes revenue increased driven by Office 365 Commercial and LinkedIn. More Personal Computing revenue increased driven by Search and news advertising and Windows. Cost of revenue increased $10.4 billion or 20% driven by growth in Microsoft Cloud",,,
+g3_112,numeric_clean,MSFT,2023,What was the effect of the useful life change on fiscal year 2023 operating income?,11:8:child:0000:0004,"[11:8:child:0000:0004]
+In July 2022, we completed an assessment of the useful lives of our server and network equipment. Due to investments in software that increased efficiencies in how we operate our server and network equipment, as well as advances in technology, we determined we should increase the estimated useful lives of both server and network equipment from four years to six years. This change in accounting estimate was effective beginning fiscal year 2023. Based on the carrying amount of server and network equipment included in property and equipment, net as of June 30, 2022, the effect of this change in estimate for fiscal year 2023 was an increase in operating income of $3.7 billion and net income of $3.0 billion, or $0.40 per both basic and diluted share. Foreign Currencies
+Assets and liabilities recorded in foreign currencies are translated at the exchange rate on the balance sheet date. Revenue and expenses are translated at average rates of exchange prevailing during the year. Translation adjustments resulting from this process are recorded to other comprehensive income. Revenue
+Product Revenue and Service and Other Revenue
+Product revenue includes sales from operating systems, cross-device productivity and collaboration applications, server applications, business solution applications, desktop and server management tools, software development tools, video games, and hardware such as PCs, tablets, gaming and entertainment consoles, other intelligent devices, and related accessories. Service and other revenue includes sales from cloud-based solutions that provide customers with software, services, platforms, and content such as Office 365, Azure, Dynamics 365, and Xbox; solution support; and consulting services. Service and other revenue also includes sales from online advertising and LinkedIn. 63
+PART II
+Item 8
+Revenue Recognition
+Revenue is recognized upon transfer of control of promised products or services to customers in an amount that reflects the consideration we expect to receive in exchange for those products or services. We enter into contracts that can include various combinations of products and services, which are generally capable of being distinct and accounted for as separate performance obligations. Revenue is recognized net of allowances for returns and any taxes collected from customers, which are subsequently remitted to governmental authorities. Nature of Products and Services
+Licenses for on-premises software provide the customer with a right",,,
+g3_130,numeric_clean,TSLA,2021,What was total automotive gross margin for Tesla in 2021?,5:7:child:0003:0000;5:7:child:0002:0003,"[5:7:child:0003:0000]
+Cost of services and other revenue increased $1.24 billion, or 46%, in the year ended December 31, 2021 as compared to the year ended December 31, 2020, primarily due to an increase in used vehicle cost of revenue driven by increases in volume and costs of non-Tesla used vehicles, costs to support our increase in non-warranty maintenance services revenue and costs of retail merchandise as our sales have increased. Gross margin for total automotive increased from 25.6% in the year ended December 31, 2020 to 29.3% in the year ended December 31, 2021. The increase was primarily due to favorable changes in sales and production mix of Model 3 and Model Y as Gigafactory Shanghai has ramped in capacity. The average Model 3 and Model Y costs per unit have decreased significantly due to localized procurement and manufacturing in China despite rising raw material, commodity, logistics and expedite costs. Additionally, our Model Y gross margin has benefitted from shared manufacturing of Model 3 and learnings from the scaling of past products. These increases were partially offset by a decrease of $115 million in sales of regulatory credits, which have negligible incremental costs associated with them. Gross margin for total automotive & services and other segment increased from 22.4% in the year ended December 31, 2020 to 26.9% in the year ended December 31, 2021, primarily due to the automotive gross margin impacts discussed above and an improvement in our services and other gross margin. Additionally, there was a lower proportion of services and other, which operated at a lower gross margin than our automotive business, within the segment in the year ended December 31, 2021 compared to the prior year. Energy Generation and Storage Segment
+Cost of energy generation and storage revenue includes direct and indirect material and labor costs, warehouse rent, freight, warranty expense, other overhead costs and amortization of certain acquired intangible assets. Cost of energy generation and storage revenue also includes charges to write down the carrying value of our inventory when it exceeds its estimated net realizable value and to provide for obsolete and on-hand inventory in excess of forecasted demand. In agreements for solar energy system and PPAs where we are the lessor, the cost of revenue is primarily comprised of depreciation of the cost of leased solar energy systems, maintenance costs associated with those systems and amortization of any initial direct costs.
+
+[5:7:child:0002:0003]
+2019 Change
+(Dollars in millions) | 2021 | 2020 | 2019 | $% | $%
+Cost of revenues
+Automotive sales | $32,415 | $19,696 | $15,939 | $12,719 | 65% | $3,757 | 24%
+Automotive leasing | 978 | 563 | 459 | 415 | 74% | 104 | 23%
+Total automotive cost of revenues | 33,393 | 20,259 | 16,398 | 13,134 | 65% | 3,861 | 24%
+Services and other | 3,906 | 2,671 | 2,770 | 1,235 | 46% | (99) | -4%
+Total automotive & services and other segment cost of revenues | 37,299 | 22,930 | 19,168 | 14,369 | 63% | 3,762 | 20%
+Energy generation and storage segment | 2,918 | 1,976 | 1,341 | 942 | 48% | 635 | 47%
+Total cost of revenues | $40,217 | $24,906 | $20,509 | $15,311 | 61% | $4,397 | 21%
+Gross profit total automotive | $13,839 | $6,977 | $4,423
+Gross margin total automotive | 29.3% | 25.6% | 21.2%
+Gross profit total automotive & services and other segment | $13,735 | $6,612 | $3,879
+Gross margin total automotive & services and other segment | 26.9% | 22.4% | 16.8%
+Gross profit energy generation and storage segment | $(129) | $18 | $190
+Gross margin energy generation and storage segment | -4.6% | 0.9% | 12.4%
+Total gross profit | $13,606 | $6,630 | $4,069
+Total gross margin | 25.3% | 21.0% | 16.6%
+Automotive & Services and Other Segment
+Cost of automotive sales revenue includes direct and indirect materials, labor costs, manufacturing overhead, including depreciation costs of tooling and machinery, shipping and logistic costs, vehicle connectivity costs, allocations of electricity and infrastructure costs related to our Supercharger network and reserves for estimated warranty expenses. Cost of automotive sales revenues also includes adjustments to warranty expense and charges to write down the carrying value of our inventory when it exceeds its estimated net realizable value and to provide for obsolete and on-hand inventory in excess of forecasted demand. Cost of automotive leasing revenue includes the depreciation of operating lease vehicles, cost of goods sold associated with direct sales-type leases and warranty expense related to leased vehicles. Cost of automotive leasing revenue also includes vehicle connectivity costs and allocations of electricity and infrastructure costs related to our Supercharger network for vehicles under our leasing programs. Cost of services and other revenue includes costs associated with providing non-warranty after-sales services, cost of used vehicles including refurbishment costs, costs for retail merchandise, and costs to provide vehicle insurance",,,
+g3_131,numeric_clean,TSLA,2021,"How much cash and cash equivalents did Tesla hold at December 31, 2021?",5:8:child:0000:0003,"[5:8:child:0000:0003]
+Professionals with specialized skill and knowledge were used to assist in developing an independent estimate of a portion of the automotive warranty reserve and in evaluating the appropriateness of certain aspects of management’s model for estimating the nature and frequency of future claims.
+/s/ PricewaterhouseCoopers LLP
+San Jose, California
+February 4, 2022
+We have served as the Company’s auditor since 2005. 48
+Tesla, Inc. Consolidated Balance Sheets
+(in millions, except per share data)
+December 31, | December 31,
+2021 | 2020
+Assets
+Current assets
+Cash and cash equivalents | $17,576 | $19,384
+Short-term marketable securities | 131 | —
+Accounts receivable, net | 1,913 | 1,886
+Inventory | 5,757 | 4,101
+Prepaid expenses and other current assets | 1,723 | 1,346
+Total current assets | 27,100 | 26,717
+Operating lease vehicles, net | 4,511 | 3,091
+Solar energy systems, net | 5,765 | 5,979
+Property, plant and equipment, net | 18,884 | 12,747
+Operating lease right-of-use assets | 2,016 | 1,558
+Digital assets, net | 1,260 | —
+Intangible assets, net | 257 | 313
+Goodwill | 200 | 207
+Other non-current assets | 2,138 | 1,536
+Total assets | $62,131 | $52,148
+Liabilities
+Current liabilities
+Accounts payable | $10,025 | $6,051
+Accrued liabilities and other | 5,719 | 3,855
+Deferred revenue | 1,447 | 1,458
+Customer deposits | 925 | 752
+Current portion of debt and finance leases | 1,589 | 2,132
+Total current liabilities | 19,705 | 14,248
+Debt and finance leases, net of current portion | 5,245 | 9,556
+Deferred revenue, net of current portion | 2,052 | 1,284
+Other long-term liabilities | 3,546 | 3,330
+Total liabilities | 30,548 | 28,418
+Commitments and contingencies (Note 15)
+Redeemable noncontrolling interests in subsidiaries | 568 | 604
+Convertible senior notes (Note 11) | — | 51
+Equity
+Stockholders' equity
+Preferred stock; $ 0.001 par value; 100 shares authorized; no shares issued and outstanding | — | —
+Common stock; $ 0.001 par value; 2,000 shares authorized; 1,033 and 960 shares issued and outstanding as of December 31, 2021 and December 31, 2020, respectively | 1 | 1
+Additional paid-in capital | 29,803 | 27,260
+Accumulated other comprehensive income | 54 | 363
+Retained earnings (accumulated deficit) | 331 | ( 5,399)
+Total stockholders' equity | 30,189 | 22,225
+Noncontrolling interests in subsidiaries | 826 | 850
+Total liabilities and equity | $62,131 | $52,148
+The accompanying notes are an integral part of these consolidated financial statements. 49
+Tesla, Inc.",,,
+g3_170,numeric_clean,TSLA,2023,What was Tesla's net income attributable to common stockholders in 2023?,13:8:child:0001:0000,"[13:8:child:0001:0000]
+Consolidated Statements of Operations
+(in millions, except per share data)
+Year Ended December 31,
+2023 | 2022 | 2021
+Revenues
+Automotive sales | $78,509 | $67,210 | $44,125
+Automotive regulatory credits | 1,790 | 1,776 | 1,465
+Automotive leasing | 2,120 | 2,476 | 1,642
+Total automotive revenues | 82,419 | 71,462 | 47,232
+Energy generation and storage | 6,035 | 3,909 | 2,789
+Services and other | 8,319 | 6,091 | 3,802
+Total revenues | 96,773 | 81,462 | 53,823
+Cost of revenues
+Automotive sales | 65,121 | 49,599 | 32,415
+Automotive leasing | 1,268 | 1,509 | 978
+Total automotive cost of revenues | 66,389 | 51,108 | 33,393
+Energy generation and storage | 4,894 | 3,621 | 2,918
+Services and other | 7,830 | 5,880 | 3,906
+Total cost of revenues | 79,113 | 60,609 | 40,217
+Gross profit | 17,660 | 20,853 | 13,606
+Operating expenses
+Research and development | 3,969 | 3,075 | 2,593
+Selling, general and administrative | 4,800 | 3,946 | 4,517
+Restructuring and other | — | 176 | ( 27 )
+Total operating expenses | 8,769 | 7,197 | 7,083
+Income from operations | 8,891 | 13,656 | 6,523
+Interest income | 1,066 | 297 | 56
+Interest expense | ( 156 ) | ( 191 ) | ( 371 )
+Other income (expense), net | 172 | ( 43 ) | 135
+Income before income taxes | 9,973 | 13,719 | 6,343
+(Benefit from) provision for income taxes | ( 5,001 ) | 1,132 | 699
+Net income | 14,974 | 12,587 | 5,644
+Net (loss) income attributable to noncontrolling interests and redeemable noncontrolling interests in subsidiaries | ( 23 ) | 31 | 125
+Net income attributable to common stockholders | $14,997 | $12,556 | $5,519
+Net income per share of common stock attributable to common stockholders
+Basic | $4.73 | $4.02 | $1.87
+Diluted | $4.30 | $3.62 | $1.63
+Weighted average shares used in computing net income per share of common stock
+Basic | 3,174 | 3,130 | 2,959
+Diluted | 3,485 | 3,475 | 3,386
+The accompanying notes are an integral part of these consolidated financial statements. 50
+Tesla, Inc. Consolidated Statements of Comprehensive Income
+(in millions)
+Year Ended December 31,
+2023 | 2022 | 2021
+Net income | $14,974 | $12,587 | $5,644
+Other comprehensive income (loss):
+Foreign currency translation adjustment | 198 | ( 392 ) | ( 308 )
+Unrealized net gain (loss) on investments | 16 | ( 23 ) | ( 1 )
+Adjustment for net loss realized and included in net income | 4 | — | —
+Comprehensive income | 15,192 | 12,172 | 5,335
+Less: Comprehensive (loss) income attributable to noncontrolling interests and redeemable noncontrolling interes",,,
+g3_180,numeric_clean,TSLA,2023,"How much cash, cash equivalents, and investments did Tesla have at December 31, 2023?",13:8:child:0007:0003;13:8:child:0000:0003,"[13:8:child:0007:0003]
+Our cash, cash equivalents and investments classified by security type as of December 31, 2023 and 2022 consisted of the following (in millions):
+December 31, 2023
+Adjusted Cost | Gross Unrealized Gains | Gross Unrealized Losses | Fair Value | Cash and Cash Equivalents | Short-Term Investments
+Cash | $15,903 | $— | $— | $15,903 | $15,903 | $—
+Money market funds | 109 | — | — | 109 | 109 | —
+U.S. government securities | 5,136 | 1 | ( 1 ) | 5,136 | 277 | 4,859
+Corporate debt securities | 485 | 1 | ( 6 ) | 480 | — | 480
+Certificates of deposit and time deposits | 6,995 | 1 | — | 6,996 | — | 6,996
+Commercial paper | 470 | — | — | 470 | 109 | 361
+Total cash, cash equivalents and short-term investments | $29,098 | $3 | $( 7 ) | $29,094 | $16,398 | $12,696
+December 31, 2022
+Adjusted Cost | Gross Unrealized Gains | Gross Unrealized Losses | Fair Value | Cash and Cash Equivalents | Short-Term Investments
+Cash | $13,965 | $— | $— | $13,965 | $13,965 | $—
+Money market funds | 2,188 | — | — | 2,188 | 2,188 | —
+U.S. government securities | 897 | — | ( 3 ) | 894 | — | 894
+Corporate debt securities | 907 | — | ( 22 ) | 885 | — | 885
+Certificates of deposit and time deposits | 4,252 | 1 | — | 4,253 | 100 | 4,153
+Total cash, cash equivalents and short-term investments | $22,209 | $1 | $( 25 ) | $22,185 | $16,253 | $5,932
+We record gross realized gains, losses and credit losses as a component of Other income (expense), net in the consolidated statements of operations. For the years ended December 31, 2023 and 2022, we did not recognize any material gross realized gains, losses or credit losses. The ending allowance balances for credit losses were immaterial as of December 31, 2023 and 2022. We have determined that the gross unrealized losses on our investments as of December 31, 2023 and 2022 were temporary in nature. 71
+The following table summarizes the fair value of our investments by stated contractual maturities as of December 31, 2023 (in millions):
+Due in 1 year or less | $12,374
+Due in 1 year through 5 years | 297
+Due in 5 years through 10 years | 25
+Total | $12,696
+Disclosure of Fair Values
+Our financial instruments that are not re-measured at fair value include accounts receivable, financing receivables, other receivables, digital assets, accounts payable, accrued liabilities, customer deposits and debt. The carrying values of these financial instruments materially approximate their fair values, other than our 2.00% Convertible Senior Notes due in 2024 (“2024 Note
+
+[13:8:child:0000:0003]
+Professionals with specialized skill and knowledge were used to assist in developing an independent estimate of the automotive warranty reserve for certain Tesla vehicle models and in evaluating the appropriateness of certain aspects of management’s significant assumptions related to the nature and frequency of future claims.
+/s/ PricewaterhouseCoopers LLP
+San Jose, California
+January 26, 2024
+We have served as the Company’s auditor since 2005. 48
+Tesla, Inc. Consolidated Balance Sheets
+(in millions, except per share data)
+December 31, 2023 | December 31, 2022
+Assets
+Current assets
+Cash and cash equivalents | $16,398 | $16,253
+Short-term investments | 12,696 | 5,932
+Accounts receivable, net | 3,508 | 2,952
+Inventory | 13,626 | 12,839
+Prepaid expenses and other current assets | 3,388 | 2,941
+Total current assets | 49,616 | 40,917
+Operating lease vehicles, net | 5,989 | 5,035
+Solar energy systems, net | 5,229 | 5,489
+Property, plant and equipment, net | 29,725 | 23,548
+Operating lease right-of-use assets | 4,180 | 2,563
+Digital assets, net | 184 | 184
+Intangible assets, net | 178 | 215
+Goodwill | 253 | 194
+Deferred tax assets | 6,733 | 328
+Other non-current assets | 4,531 | 3,865
+Total assets | $106,618 | $82,338
+Liabilities
+Current liabilities
+Accounts payable | $14,431 | $15,255
+Accrued liabilities and other | 9,080 | 8,205
+Deferred revenue | 2,864 | 1,747
+Current portion of debt and finance leases | 2,373 | 1,502
+Total current liabilities | 28,748 | 26,709
+Debt and finance leases, net of current portion | 2,857 | 1,597
+Deferred revenue, net of current portion | 3,251 | 2,804
+Other long-term liabilities | 8,153 | 5,330
+Total liabilities | 43,009 | 36,440
+Commitments and contingencies (Note 15)
+Redeemable noncontrolling interests in subsidiaries | 242 | 409
+Equity
+Stockholders’ equity
+Preferred stock; $ 0.001 par value; 100 shares authorized; no shares issued and outstanding | — | —
+Common stock; $ 0.001 par value; 6,000 shares authorized; 3,185 and 3,164 shares issued and outstanding as of December 31, 2023 and 2022, respectively | 3 | 3
+Additional paid-in capital | 34,892 | 32,177
+Accumulated other comprehensive loss | ( 143 ) | ( 361 )
+Retained earnings | 27,882 | 12,885
+Total stockholders’ equity | 62,634 | 44,704
+Noncontrolling interests in subsidiaries | 733 | 785
+Total liabilities and equity | $106,618 | $82,338
+The accompanying notes are an integral part of these consolidated financial statements. 49
+Tesla, Inc.",,,
+g3_181,numeric_clean,TSLA,2023,How many GWh of energy storage products did Tesla deploy in 2023?,13:7:child:0000:0000,"[13:7:child:0000:0000]
+The following discussion and analysis should be read in conjunction with the consolidated financial statements and the related notes included elsewhere in this Annual Report on Form 10-K. For further discussion of our products and services, technology and competitive strengths, refer to Item 1- Business. For discussion related to changes in financial condition and the results of operations for fiscal year 2022-related items, refer to Part II, Item 7. Management’s Discussion and Analysis of Financial Condition and Results of Operations in our Annual Report on Form 10-K for fiscal year 2022, which was filed with the Securities and Exchange Commission on January 31, 2023. Overview and 2023 Highlights
+Our mission is to accelerate the world’s transition to sustainable energy. We design, develop, manufacture, lease and sell high-performance fully electric vehicles, solar energy generation systems and energy storage products. We also offer maintenance, installation, operation, charging, insurance, financial and other services related to our products. Additionally, we are increasingly focused on products and services based on artificial intelligence, robotics and automation. In 2023, we produced 1,845,985 consumer vehicles and delivered 1,808,581 consumer vehicles. We are currently focused on increasing vehicle production, capacity and delivery capabilities, reducing costs, improving and developing our vehicles and battery technologies, vertically integrating and localizing our supply chain, improving and further deploying our FSD capabilities, increasing the affordability and efficiency of our vehicles, bringing new products to market and expanding our global infrastructure, including our service and charging infrastructure. In 2023, we deployed 14.72 GWh of energy storage products and 223 megawatts of solar energy systems. We are currently focused on ramping production of energy storage products, improving our Solar Roof installation capability and efficiency, and increasing market share of retrofit solar energy systems. In 2023, we recognized total revenues of $96.77 billion, representing an increase of $15.31 billion, compared to the prior year. We continue to ramp production, build new manufacturing capacity and expand our operations to enable increased deliveries and deployments of our products, and invest in research and development to accelerate our AI, software and fleet-based profits for further revenue growth. In 2023, our net income attributable to com",,,
+g3_189,numeric_clean,TSLA,2023,"What was the fair value of Tesla's digital assets at December 31, 2023?",13:8:child:0007:0004,"[13:8:child:0007:0004]
+We estimate the fair value of the 2024 Notes using commonly accepted valuation methodologies and market-based risk measurements that are indirectly observable, such as credit risk (Level II). In addition, we estimate the fair values of our digital assets based on quoted prices in active markets (Level I). The following table presents the estimated fair values and the carrying values (in millions):
+December 31, 2023 | December 31, 2022
+Carrying Value | Fair Value | Carrying Value | Fair Value
+2024 Notes | $37 | $443 | $37 | $223
+Digital assets, net | $184 | $487 | $184 | $191
+Note 6 – Inventory
+Our inventory consisted of the following (in millions):
+December 31, 2023 | December 31, 2022
+Raw materials | $5,390 | $6,137
+Work in process | 2,016 | 2,385
+Finished goods (1) | 5,049 | 3,475
+Service parts | 1,171 | 842
+Total | $13,626 | $12,839
+(1)Finished goods inventory includes products in transit to fulfill customer orders, new vehicles available for sale, used vehicles and energy products available for sale. We write-down inventory for any excess or obsolete inventories or when we believe that the net realizable value of inventories is less than the carrying value. During the years ended December 31, 2023, 2022 and 2021 we recorded write-downs of $233 million, $144 million and $106 million, respectively, in Cost of revenues in the consolidated statements of operations.",,,
+g3_218,numeric_clean,ADBE,2023,What was Digital Experience segment revenue in fiscal 2023?,63:7:child:0001:0003,"[63:7:child:0001:0003]
+Segment Information
+(dollars in millions) | 2023 | 2022 | 2021 | % Change 2023-2022
+Digital Media | $14,216 | $12,842 | $11,520 | 11%
+Percentage of total revenue | 73% | 73% | 73%
+Digital Experience | 4,893 | 4,422 | 3,867 | 11%
+Percentage of total revenue | 25% | 25% | 24%
+Publishing and Advertising | 300 | 342 | 398 | (12)%
+Percentage of total revenue | 2% | 2% | 3%
+Total revenue | $19,409 | $17,606 | $15,785 | 10%
+Digital Media
+Revenue by major offerings in our Digital Media reportable segment for fiscal 2023, 2022 and 2021 were as follows:
+(dollars in millions) | 2023 | 2022 | 2021 | % Change 2023-2022
+Creative Cloud | $11,517 | $10,459 | $9,546 | 10%
+Document Cloud | 2,699 | 2,383 | 1,974 | 13%
+Total Digital Media revenue | $14,216 | $12,842 | $11,520 | 11%
+Revenue from Digital Media increased $1.37 billion during fiscal 2023 as compared to fiscal 2022, driven by increases in revenue associated with our Creative and Document Cloud subscription offerings due to continued demand amid an increasingly digital environment, strong engagement across customer segments and migrating our customers to higher valued subscription offerings with increased revenue per subscription, partially offset by the impact of foreign currency exchange rate fluctuations. Digital Experience
+Revenue from Digital Experience increased $471 million during fiscal 2023 as compared to fiscal 2022 primarily due to net new additions across our subscription offerings, partially offset by the impact of foreign currency exchange rate fluctuations. Geographical Information
+(dollars in millions) | 2023 | 2022 | 2021 | % Change 2023-2022
+Americas | $11,654 | $10,251 | $8,996 | 14%
+Percentage of total revenue | 60% | 58% | 57%
+EMEA | 4,881 | 4,593 | 4,252 | 6%
+Percentage of total revenue | 25% | 26% | 27%
+APAC | 2,874 | 2,762 | 2,537 | 4%
+Percentage of total revenue | 15% | 16% | 16%
+Total revenue | $19,409 | $17,606 | $15,785 | 10%
+41
+Table of Contents
+Overall revenue during fiscal 2023 increased in all geographic regions as compared to fiscal 2022. Within each geographic region, the fluctuations in revenue by reportable segment were attributable to the factors noted in the segment information above. Included in the overall change in revenue for fiscal 2023 as compared to fiscal 2022 were impacts associated with foreign currency which were mitigated in part by our foreign currency hedging program. During fiscal 2023, the U.S. Dollar primarily strengthened against EMEA and APAC foreign currenci",,,
+g3_233,numeric_clean,AMZN,2023,How many employees did Amazon have at the end of 2023?,31:1:child:0000:0002,"[31:1:child:0000:0002]
+We have registered, or applied for the registration of, a number of U.S. and international domain names, trademarks, service marks, and copyrights. Additionally, we have filed U.S. and international patent applications covering certain of our proprietary technology. Seasonality
+Our business is affected by seasonality, which historically has resulted in higher sales volume during our fourth quarter, which ends December 31. Human Capital
+Our employees are critical to our mission of being Earth’s most customer-centric company. As of December 31, 2023, we employed approximately 1,525,000 full-time and part-time employees. Additionally, we use independent contractors and temporary personnel to supplement our workforce. Competition for qualified personnel is intense, particularly for software engineers, computer scientists, and other technical staff, and constrained labor markets have increased competition for personnel across other parts of our business. As we strive to be Earth’s best employer, we focus on investment and innovation, inclusion and diversity, safety, and engagement to hire and develop the best talent. We rely on numerous and evolving initiatives to implement these objectives and invent mechanisms for talent development, including competitive pay and benefits, flexible work arrangements, and skills training and educational programs such as Amazon Career Choice (education funding for eligible employees) and the Amazon Technical Academy (software development engineer training). Over 175,000 Amazon employees around the world have participated in Career Choice. We also continue to inspect and refine the mechanisms we use to hire, develop, evaluate, and retain our employees to promote equity for all candidates and employees. In addition, safety is integral to everything we do at Amazon and we continue to invest in safety improvements such as capital improvements, new safety technology, vehicle safety controls, and engineering ergonomic solutions. Our safety team is dedicated to using the science of safety to solve complex problems and establish new industry best practices. We also provide mentorship and support resources to our employees, and have deployed numerous programs that advance employee engagement, communication, and feedback. 4
+Table of Contents
+Available Information
+Our investor relations website is amazon.com/ir and we encourage investors to use it as a way of easily finding information about us. We promptly make available on this website,",,,
+g3_235,numeric_clean,CSCO,2022,What was Cisco's total revenue in fiscal 2022?,53:8:child:0001:0001;53:7:child:0000:0002,"[53:8:child:0001:0001]
+Consolidated Statements of Operations
+(in millions, except per-share amounts)
+Years Ended | July 30, 2022 | July 31, 2021 | July 25, 2020
+REVENUE:
+Product | $38,018 | $36,014 | $35,978
+Service | 13,539 | 13,804 | 13,323
+Total revenue | 51,557 | 49,818 | 49,301
+COST OF SALES:
+Product | 14,814 | 13,300 | 13,199
+Service | 4,495 | 4,624 | 4,419
+Total cost of sales | 19,309 | 17,924 | 17,618
+GROSS MARGIN | 32,248 | 31,894 | 31,683
+OPERATING EXPENSES:
+Research and development | 6,774 | 6,549 | 6,347
+Sales and marketing | 9,085 | 9,259 | 9,169
+General and administrative | 2,101 | 2,152 | 1,925
+Amortization of purchased intangible assets | 313 | 215 | 141
+Restructuring and other charges | 6 | 886 | 481
+Total operating expenses | 18,279 | 19,061 | 18,063
+OPERATING INCOME | 13,969 | 12,833 | 13,620
+Interest income | 476 | 618 | 920
+Interest expense | ( 360 ) | ( 434 ) | ( 585 )
+Other income (loss), net | 392 | 245 | 15
+Interest and other income (loss), net | 508 | 429 | 350
+INCOME BEFORE PROVISION FOR INCOME TAXES | 14,477 | 13,262 | 13,970
+Provision for income taxes | 2,665 | 2,671 | 2,756
+NET INCOME | $11,812 | $10,591 | $11,214
+Net income per share:
+Basic | $2.83 | $2.51 | $2.65
+Diluted | $2.82 | $2.50 | $2.64
+Shares used in per-share calculation:
+Basic | 4,170 | 4,222 | 4,236
+Diluted | 4,192 | 4,236 | 4,254
+See Notes to Consolidated Financial Statements. 60
+Table of Contents
+CISCO SYSTEMS, INC.
+
+[53:7:child:0000:0002]
+While the overall environment remains uncertain, we continue to aggressively invest in priority areas with the objective of driving profitable growth over the long term. Total revenue increased by 3% compared with fiscal 2021. Within total revenue, product revenue increased by 6% and service revenue decreased by 2%. Fiscal 2022 had 52 weeks, compared with 53 weeks in fiscal 2021, thus our results for fiscal 2022 reflect one less week compared with fiscal 2021. In fiscal 2022, total software revenue was flat at $15.1 billion across all product areas and service. Within total software revenue, subscription revenue increased 3%. Total gross margin decreased by 1.5 percentage points. Product gross margin decreased by 2.1 percentage points, largely driven by increased costs related to supply constraints and to a lesser extent, product mix, partially offset by favorable pricing. As a percentage of revenue, research and development, sales and marketing, and general and administrative expenses, collectively, decreased by 1.3 percentage points. Operating income as a percentage of revenue increased by 1.3 percentage points. Diluted earnings per share increased 13%, driven by an increase of 12% in net income and a decrease in diluted share count of 44 million shares. In terms of our geographic segments, revenue from the Americas increased by $0.7 billion, EMEA revenue increased by $0.8 billion and revenue in our APJC segment increased by $0.3 billion. From a customer market standpoint, we experienced product revenue growth in the commercial, enterprise and service provider markets partially offset by a decline in the public sector market. From a product category perspective, total product revenue increased 6% year over year, driven by growth in revenue in Secure, Agile Networks of 5%; Internet for the Future of 17%; End-to-End Security of 9% and Optimized Application Experiences of 11%; partially offset by a product revenue decline in Collaboration of 5%. Russia and Ukraine War
+In March 2022, in connection with the Russian invasion of Ukraine, Cisco announced its intention to stop business operations in Russia and Belarus for the foreseeable future. Those operations in Russia and Belarus included sales, services and related support functions. Further, on June 23, 2022, we announced that we will begin an orderly wind-down and exit of our business in Russia and Belarus. Our business operations in Russia, Belarus and Ukraine, collectively, comprised approximately 1% of ",,,
+g3_244,numeric_clean,CSCO,2023,What were Cisco's remaining performance obligations at the end of fiscal 2023?,55:7:child:0005:0000,"[55:7:child:0005:0000]
+Any advances under the 5-year credit agreement will accrue interest at rates that are equal to, based on certain conditions, either (a) with respect to loans in U.S. dollars, (i) Term SOFR (plus a 0.10% credit spread adjustment) or (ii) the Base Rate (to be defined as the highest of (x) the Bank of America prime rate, (y) the Federal Funds rate plus 0.50% and (z) Term SOFR plus 1.0%), (b) with respect to loans in Euros, EURIBOR, (c) with respect to loans in Yen, TIBOR and (d) with respect to loans in Pounds Sterling, SONIA, plus a margin that is based on our senior debt credit ratings as published by Standard & Poor’s Financial Services, LLC and Moody’s Investors Service, Inc., provided that in no event will the interest rate be less than 0.0%. We will pay a quarterly commitment fee during the term of the 5-year credit agreement which may vary depending on our senior debt credit ratings. In addition, the 5-year credit agreement incorporates certain sustainability-linked metrics. Specifically, our applicable interest rate and commitment fee are subject to upward or downward adjustments if we achieve, or fail to achieve, certain specified targets based on two key performance indicator metrics: (i) social impact and (ii) foam reduction. We may also, upon the agreement of either the then-existing lenders or additional lenders not currently parties to the agreement, increase the commitments under the credit facility by up to an additional $2.0 billion and, at our option, extend the maturity of the facility for an additional year up to two times. The credit agreement requires that we comply with certain covenants, including that we maintain an interest coverage ratio as defined in the agreement. 49
+Table of Contents
+Remaining Performance Obligations The following table presents the breakdown of remaining performance obligations (in millions):
+July 29, 2023 | July 30, 2022 | Increase (Decrease)
+Product | $15,802 | $14,090 | $1,712
+Service | 19,066 | 17,449 | 1,617
+Total | $34,868 | $31,539 | $3,329
+Short-term RPO | $17,910 | $16,936 | $974
+Long-term RPO | 16,958 | 14,603 | 2,355
+Total | $34,868 | $31,539 | $3,329
+Total remaining performance obligations increased 11% in fiscal 2023. Remaining performance obligations for product increased 12% and remaining performance obligations for service increased 9%, compared to fiscal 2022. We expect approximately 51% of total remaining performance obligations to be recognized as revenue over the next 12 months. Deferred Reve",,,
+g3_247,numeric_clean,F,2022,What were Ford's total company revenues in 2022?,65:16:child:0001:0002,"[65:16:child:0001:0002]
+109
+FORD MOTOR COMPANY AND SUBSIDIARIES
+CONSOLIDATED INCOME STATEMENTS
+(in millions, except per share amounts)
+For the years ended December 31,
+2020 | 2021 | 2022
+Revenues
+Automotive | $115,894 | $126,150 | $148,980
+Ford Credit | 11,203 | 10,073 | 8,978
+Mobility | 47 | 118 | 99
+Total revenues (Note 4) | 127,144 | 136,341 | 158,057
+Costs and expenses
+Cost of sales | 112,752 | 114,651 | 134,397
+Selling, administrative, and other expenses | 10,193 | 11,915 | 10,888
+Ford Credit interest, operating, and other expenses | 8,607 | 5,252 | 6,496
+Total costs and expenses | 131,552 | 131,818 | 151,781
+Operating income/(loss) | ( 4,408 ) | 4,523 | 6,276
+Interest expense on Company debt excluding Ford Credit | 1,649 | 1,803 | 1,259
+Other income/(loss), net (Note 5) | 4,899 | 14,733 | ( 5,150 )
+Equity in net income/(loss) of affiliated companies (Note 14) | 42 | 327 | ( 2,883 )
+Income/(Loss) before income taxes | ( 1,116 ) | 17,780 | ( 3,016 )
+Provision for/(Benefit from) income taxes (Note 7) | 160 | ( 130 ) | ( 864 )
+Net income/(loss) | ( 1,276 ) | 17,910 | ( 2,152 )
+Less: Income/(Loss) attributable to noncontrolling interests | 3 | ( 27 ) | ( 171 )
+Net income/(loss) attributable to Ford Motor Company | $( 1,279 ) | $17,937 | $( 1,981 )
+EARNINGS/(LOSS) PER SHARE ATTRIBUTABLE TO FORD MOTOR COMPANY COMMON AND CLASS B STOCK (Note 8)
+Basic income/(loss) | $( 0.32 ) | $4.49 | $( 0.49 )
+Diluted income/(loss) | ( 0.32 ) | 4.45 | ( 0.49 )
+Weighted-average shares used in computation of earnings/(loss) per share
+Basic shares | 3,973 | 3,991 | 4,014
+Diluted shares | 3,973 | 4,034 | 4,014
+CONSOLIDATED STATEMENTS OF COMPREHENSIVE INCOME
+(in millions)
+For the years ended December 31,
+2020 | 2021 | 2022
+Net income/(loss) | $( 1,276 ) | $17,910 | $( 2,152 )
+Other comprehensive income/(loss), net of tax (Note 23)
+Foreign currency translation | ( 901 ) | 43 | ( 933 )
+Marketable securities | 85 | ( 175 ) | ( 423 )
+Derivative instruments | 222 | 73 | 322
+Pension and other postretirement benefits | 27 | 18 | 30
+Total other comprehensive income/(loss), net of tax | ( 567 ) | ( 41 ) | ( 1,004 )
+Comprehensive income/(loss) | ( 1,843 ) | 17,869 | ( 3,156 )
+Less: Comprehensive income/(loss) attributable to noncontrolling interests | 2 | ( 23 ) | ( 175 )
+Comprehensive income/(loss) attributable to Ford Motor Company | $( 1,845 ) | $17,892 | $( 2,981 )
+The accompanying notes are part of the consolidated financial statements.",,,
+g3_249,numeric_clean,F,2022,What was Ford's net loss attributable to Ford Motor Company in 2022?,65:16:child:0001:0002,"[65:16:child:0001:0002]
+109
+FORD MOTOR COMPANY AND SUBSIDIARIES
+CONSOLIDATED INCOME STATEMENTS
+(in millions, except per share amounts)
+For the years ended December 31,
+2020 | 2021 | 2022
+Revenues
+Automotive | $115,894 | $126,150 | $148,980
+Ford Credit | 11,203 | 10,073 | 8,978
+Mobility | 47 | 118 | 99
+Total revenues (Note 4) | 127,144 | 136,341 | 158,057
+Costs and expenses
+Cost of sales | 112,752 | 114,651 | 134,397
+Selling, administrative, and other expenses | 10,193 | 11,915 | 10,888
+Ford Credit interest, operating, and other expenses | 8,607 | 5,252 | 6,496
+Total costs and expenses | 131,552 | 131,818 | 151,781
+Operating income/(loss) | ( 4,408 ) | 4,523 | 6,276
+Interest expense on Company debt excluding Ford Credit | 1,649 | 1,803 | 1,259
+Other income/(loss), net (Note 5) | 4,899 | 14,733 | ( 5,150 )
+Equity in net income/(loss) of affiliated companies (Note 14) | 42 | 327 | ( 2,883 )
+Income/(Loss) before income taxes | ( 1,116 ) | 17,780 | ( 3,016 )
+Provision for/(Benefit from) income taxes (Note 7) | 160 | ( 130 ) | ( 864 )
+Net income/(loss) | ( 1,276 ) | 17,910 | ( 2,152 )
+Less: Income/(Loss) attributable to noncontrolling interests | 3 | ( 27 ) | ( 171 )
+Net income/(loss) attributable to Ford Motor Company | $( 1,279 ) | $17,937 | $( 1,981 )
+EARNINGS/(LOSS) PER SHARE ATTRIBUTABLE TO FORD MOTOR COMPANY COMMON AND CLASS B STOCK (Note 8)
+Basic income/(loss) | $( 0.32 ) | $4.49 | $( 0.49 )
+Diluted income/(loss) | ( 0.32 ) | 4.45 | ( 0.49 )
+Weighted-average shares used in computation of earnings/(loss) per share
+Basic shares | 3,973 | 3,991 | 4,014
+Diluted shares | 3,973 | 4,034 | 4,014
+CONSOLIDATED STATEMENTS OF COMPREHENSIVE INCOME
+(in millions)
+For the years ended December 31,
+2020 | 2021 | 2022
+Net income/(loss) | $( 1,276 ) | $17,910 | $( 2,152 )
+Other comprehensive income/(loss), net of tax (Note 23)
+Foreign currency translation | ( 901 ) | 43 | ( 933 )
+Marketable securities | 85 | ( 175 ) | ( 423 )
+Derivative instruments | 222 | 73 | 322
+Pension and other postretirement benefits | 27 | 18 | 30
+Total other comprehensive income/(loss), net of tax | ( 567 ) | ( 41 ) | ( 1,004 )
+Comprehensive income/(loss) | ( 1,843 ) | 17,869 | ( 3,156 )
+Less: Comprehensive income/(loss) attributable to noncontrolling interests | 2 | ( 23 ) | ( 175 )
+Comprehensive income/(loss) attributable to Ford Motor Company | $( 1,845 ) | $17,892 | $( 2,981 )
+The accompanying notes are part of the consolidated financial statements.",,,
+g3_270,numeric_clean,GM,2023,What was GM's net income attributable to stockholders in 2023?,73:8:child:0012:0004,"[73:8:child:0012:0004]
+Years Ended December 31,
+2023 | 2022 | 2021
+Basic earnings per share
+Net income (loss) attributable to stockholders | $10,127 | $9,934 | $10,019
+Less: cumulative dividends on subsidiary preferred stock(a) | ( 106 ) | ( 1,019 ) | ( 182 )
+Net income (loss) attributable to common stockholders | $10,022 | $8,915 | $9,837
+Weighted-average common shares outstanding | 1,364 | 1,445 | 1,451
+Basic earnings per common share | $7.35 | $6.17 | $6.78
+Diluted earnings per share
+Net income (loss) attributable to common stockholders – diluted | $10,022 | $8,915 | $9,837
+Weighted-average common shares outstanding – basic | 1,364 | 1,445 | 1,451
+Dilutive effect of warrants and awards under stock incentive plans | 6 | 10 | 17
+Weighted-average common shares outstanding – diluted | 1,369 | 1,454 | 1,468
+Diluted earnings per common share | $7.32 | $6.13 | $6.70
+Potentially dilutive securities(b) | 23 | 10 | 2
+__________
+(a) Includes a $909 million deemed dividend related to the redemption of Cruise preferred shares from SoftBank and an insignificant amount in participating securities income from a subsidiary for the year ended December 31, 2022.
+(b) Potentially dilutive securities attributable to outstanding stock options at December 31, 2023, 2022 and 2021 and RSUs at December 31, 2023 and 2022, were excluded from the computation of diluted EPS because the securities would have had an antidilutive effect. Note 22. Stock Incentive Plans
+GM Stock Incentive Awards We grant to certain employees RSUs, PSUs and stock options (collectively, stock incentive awards) under our 2020 LTIP and prior to the 2020 LTIP, under our 2017 and 2014 LTIP. The 2020 LTIP was approved by stockholders in June 2020. Any new awards granted after the approval of the 2020 LTIP in June 2020 will be issued under the 2020 LTIP. To the extent any shares remain available for issuance under the 2017 LTIP and/or the 2014 LTIP, such shares will only be used to settle outstanding awards that were previously granted under such plans prior to June 2020. Shares awarded under the plans are subject to forfeiture if the participant leaves the company for reasons other than those permitted under the plans such as retirement, death or disability. RSU awards granted either cliff vest or ratably vest generally over a three-year service period, as defined in the terms of each award. PSU awards vest at the end of a three-year performance period, based on performance criteria determined by the Executive Compensation Committee o",,,
+g3_273,numeric_clean,GOOGL,2022,What was Alphabet's total revenues in 2022?,19:8:child:0001:0000,"[19:8:child:0001:0000]
+CONSOLIDATED STATEMENTS OF INCOME
+(in millions, except per share amounts)
+Year Ended December 31,
+2020 | 2021 | 2022
+Revenues | $182,527 | $257,637 | $282,836
+Costs and expenses:
+Cost of revenues | 84,732 | 110,939 | 126,203
+Research and development | 27,573 | 31,562 | 39,500
+Sales and marketing | 17,946 | 22,912 | 26,567
+General and administrative | 11,052 | 13,510 | 15,724
+Total costs and expenses | 141,303 | 178,923 | 207,994
+Income from operations | 41,224 | 78,714 | 74,842
+Other income (expense), net | 6,858 | 12,020 | ( 3,514 )
+Income before income taxes | 48,082 | 90,734 | 71,328
+Provision for income taxes | 7,813 | 14,701 | 11,356
+Net income | $40,269 | $76,033 | $59,972
+Basic net income per share of Class A, Class B, and Class C stock | $2.96 | $5.69 | $4.59
+Diluted net income per share of Class A, Class B, and Class C stock | $2.93 | $5.61 | $4.56
+See accompanying notes. 48
+Table of Contents | Alphabet Inc. Alphabet Inc. CONSOLIDATED STATEMENTS OF COMPREHENSIVE INCOME
+(in millions)
+Year Ended December 31,
+2020 | 2021 | 2022
+Net income | $40,269 | $76,033 | $59,972
+Other comprehensive income (loss):
+Change in foreign currency translation adjustment | 1,139 | ( 1,442 ) | ( 1,836 )
+Available-for-sale investments:
+Change in net unrealized gains (losses) | 1,313 | ( 1,312 ) | ( 4,720 )
+Less: reclassification adjustment for net (gains) losses included in net income | ( 513 ) | ( 64 ) | 1,007
+Net change, net of income tax benefit (expense) of $( 230 ), $ 394 , and $ 1,056 | 800 | ( 1,376 ) | ( 3,713 )
+Cash flow hedges:
+Change in net unrealized gains (losses) | 42 | 716 | 1,275
+Less: reclassification adjustment for net (gains) losses included in net income | ( 116 ) | ( 154 ) | ( 1,706 )
+Net change, net of income tax benefit (expense) of $ 11 , $( 122 ), and $ 110 | ( 74 ) | 562 | ( 431 )
+Other comprehensive income (loss) | 1,865 | ( 2,256 ) | ( 5,980 )
+Comprehensive income | $42,134 | $73,777 | $53,992
+See accompanying notes. 49
+Table of Contents | Alphabet Inc. Alphabet Inc.",,,
+g3_299,numeric_clean,META,2022,What was Meta's total revenue in 2022?,33:8:child:0001:0001,"[33:8:child:0001:0001]
+CONSOLIDATED STATEMENTS OF INCOME
+(In millions, except per share amounts)
+Year Ended December 31,
+2022 | 2021 | 2020
+Revenue | $116,609 | $117,929 | $85,965
+Costs and expenses:
+Cost of revenue | 25,249 | 22,649 | 16,692
+Research and development | 35,338 | 24,655 | 18,447
+Marketing and sales | 15,262 | 14,043 | 11,591
+General and administrative | 11,816 | 9,829 | 6,564
+Total costs and expenses | 87,665 | 71,176 | 53,294
+Income from operations | 28,944 | 46,753 | 32,671
+Interest and other income (expense), net | ( 125 ) | 531 | 509
+Income before provision for income taxes | 28,819 | 47,284 | 33,180
+Provision for income taxes | 5,619 | 7,914 | 4,034
+Net income | $23,200 | $39,370 | $29,146
+Earnings per share attributable to Class A and Class B common stockholders:
+Basic | $8.63 | $13.99 | $10.22
+Diluted | $8.59 | $13.77 | $10.09
+Weighted-average shares used to compute earnings per share attributable to Class A and Class B common stockholders:
+Basic | 2,687 | 2,815 | 2,851
+Diluted | 2,702 | 2,859 | 2,888
+Share-based compensation expense included in costs and expenses:
+Cost of revenue | $768 | $577 | $447
+Research and development | 9,361 | 7,106 | 4,918
+Marketing and sales | 1,004 | 837 | 691
+General and administrative | 859 | 644 | 480
+Total share-based compensation expense | $11,992 | $9,164 | $6,536
+See Accompanying Notes to Consolidated Financial Statements. 86
+Table of Contents
+META PLATFORMS, INC. CONSOLIDATED STATEMENTS OF COMPREHENSIVE INCOME
+(In millions)
+Year Ended December 31,
+2022 | 2021 | 2020
+Net income | $23,200 | $39,370 | $29,146
+Other comprehensive income (loss):
+Change in foreign currency translation adjustment, net of tax | ( 1,184 ) | ( 1,116 ) | 1,056
+Change in unrealized gain (loss) on available-for-sale investments and other, net of tax | ( 1,653 ) | ( 504 ) | 360
+Comprehensive income | $20,363 | $37,750 | $30,562
+See Accompanying Notes to Consolidated Financial Statements. 87
+Table of Contents
+META PLATFORMS, INC.",,,
+g3_302,numeric_clean,META,2022,How many daily active people did Meta report for December 2022?,33:7:child:0000:0003,"[33:7:child:0000:0003]
+See Note 3 — Restructuring in the notes to the consolidated financial statements included in Part II, Item 8, ""Financial Statements and Supplementary Data"" of this Annual Report on Form 10-K for additional information regarding restructuring charges. 55
+Table of Contents
+Family of Apps Metrics
+•Family daily active people (DAP) was 2.96 billion on average for December 2022, an increase of 5% year-over-year.
+•Family monthly active people (MAP) was 3.74 billion as of December 31, 2022, an increase of 4% year-over-year.
+•Facebook daily active users (DAUs) were 2.00 billion on average for December 2022, an increase of 4% year-over-year.
+•Facebook monthly active users (MAUs) were 2.96 billion as of December 31, 2022, an increase of 2% year-over-year.
+•Ad impressions delivered across our Family of Apps increased by 18% year-over-year in 2022, and the average price per ad decreased by 16% year-over-year in 2022. Developments in Advertising
+Substantially all of our revenue is currently generated from advertising on Facebook and Instagram. We rely on targeting and measurement tools that incorporate data signals from user activity on websites and services that we do not control in order to deliver relevant and effective ads to our users. Our advertising revenue has been, and we expect will continue to be, adversely affected by reduced marketer spending as a result of limitations on our ad targeting and measurement tools arising from changes to the regulatory environment and third-party mobile operating systems and browsers. In particular, legislative and regulatory developments such as the General Data Protection Regulation, ePrivacy Directive, and California Privacy Rights Act have impacted our ability to use data signals in our ad products, and we expect these and other developments such as the Digital Markets Act will have further impact in the future. As a result, we have implemented, and we will continue to implement, changes to our products and user data practices, which reduce our ability to effectively target and measure ads. In addition, mobile operating system and browser providers, such as Apple and Google, have implemented product changes and/or announced future plans to limit the ability of websites and application developers to collect and use these signals to target and measure advertising. For example, in 2021, Apple made certain changes to its products and data use policies in connection with changes to its iOS operating system that reduce our and ot",,,
+g3_310,numeric_clean,META,2023,How did Reality Labs operating loss change in 2023?,37:7:child:0004:0000,"[37:7:child:0004:0000]
+The increase was primarily from higher payroll and related expenses driven by an increase in share-based compensation expenses. Marketing and sales
+Year Ended December 31,
+2023 | 2022 | 2021 | 2023 vs 2022 % change | 2022 vs 2021 % change
+(in millions, except percentages)
+Marketing and sales | $12,301 | $15,262 | $14,043 | (19)% | 9%
+Percentage of revenue | 9% | 13% | 12%
+Marketing and sales expenses in 2023 decreased $2.96 billion, or 19%, compared to 2022. The decrease was mainly due to decreases in marketing and promotional expenses as well as payroll and related expenses. The payroll and related expenses decreased as a result of a decrease in employee headcount from December 31, 2022 to December 31, 2023 in our marketing and sales functions. 76
+Table of Contents
+General and administrative
+Year Ended December 31,
+2023 | 2022 | 2021 | 2023 vs 2022 % change | 2022 vs 2021 % change
+(in millions, except percentages)
+General and administrative | $11,408 | $11,816 | $9,829 | (3)% | 20%
+Percentage of revenue | 8% | 10% | 8%
+General and administrative expenses in 2023 decreased $408 million, or 3%, compared to 2022. The decrease was mainly due to lower payroll and related expenses, as a result of a decrease in employee headcount from December 31, 2022 to December 31, 2023 in our general and administrative functions. Segment profitability
+The following table sets forth income (loss) from operations by segment:
+Year Ended December 31,
+2023 | 2022 | 2021 | 2023 vs 2022 % change | 2022 vs 2021 % change
+(in millions, except percentages)
+Family of Apps | $62,871 | $42,661 | $56,946 | 47% | (25)%
+Reality Labs | (16,120) | (13,717) | (10,193) | (18)% | (35)%
+Total income from operations | $46,751 | $28,944 | $46,753 | 62% | (38)%
+Family of Apps
+FoA income from operations in 2023 increased $20.21 billion, or 47%, compared to 2022. The increase was mostly driven by higher advertising revenue and a decrease in marketing and sales expenses. Reality Labs
+RL loss from operations in 2023 increased $2.40 billion, or 18%, compared to 2022. The increase in loss was mainly due to an increase in payroll and related expenses and a decrease in RL revenue. Interest and other income (expense), net
+Year Ended December 31,
+2023 | 2022 | 2021 | 2023 vs 2022 % change | 2022 vs 2021 % change
+(in millions, except percentages)
+Interest income | $1,639 | $461 | $484 | 256% | (5)%
+Interest expense | (446) | (185) | (23) | (141)% | NM
+Foreign currency exchange losses, net | (366) | (81) | (140)",,,
+g3_318,numeric_clean,NVDA,2023,What was NVIDIA's total revenue in fiscal 2023?,41:7:child:0001:0003;41:15:child:0008:0001,"[41:7:child:0001:0003]
+Results of Operations
+A discussion regarding our financial condition and results of operations for fiscal year 2023 compared to fiscal year 2022 is presented below. A discussion regarding our financial condition and results of operations for fiscal year 2022 compared to fiscal year 2021 can be found under Item 7 in our Annual Report on Form 10-K for the fiscal year ended January 30, 2022, filed with the SEC on March 18, 2022, which is available free of charge on the SEC’s website at http://www.sec.gov and at our investor relations website, http://investor.nvidia.com. The following table sets forth, for the periods indicated, certain items in our Consolidated Statements of Income expressed as a percentage of revenue. Year Ended
+January 29, 2023 | January 30, 2022
+Revenue | 100.0% | 100.0%
+Cost of revenue | 43.1 | 35.1
+Gross profit | 56.9 | 64.9
+Operating expenses
+Research and development | 27.2 | 19.6
+Sales, general and administrative | 9.1 | 8.0
+Acquisition termination cost | 5.0 | —
+Total operating expenses | 41.3 | 27.6
+Income from operations | 15.6 | 37.3
+Interest income | 1.0 | 0.1
+Interest expense | (1.0) | (0.9)
+Other, net | (0.1) | 0.4
+Other income (expense), net | (0.1) | (0.4)
+Income before income tax | 15.5 | 36.9
+Income tax expense (benefit) | (0.7) | 0.7
+Net income | 16.2% | 36.2%
+41
+Table of Contents
+Revenue
+Revenue by Reportable Segments
+Year Ended
+January 29, 2023 | January 30, 2022 | $ Change | % Change
+($ in millions)
+Compute & Networking | $15,068 | $11,046 | $4,022 | 36%
+Graphics | 11,906 | 15,868 | (3,962) | (25)%
+Total | $26,974 | $26,914 | $60 | —%
+Compute & Networking - The year-on-year increase was led by growth from hyperscale customers and also reflects purchases made by several CSP partners to support multi-year cloud service agreements for our new NVIDIA AI cloud service offerings and our research and development activities. The increase was also related to the growth in Automotive. CMP contributed an insignificant amount in fiscal year 2023 compared to $550 million in fiscal year 2022. Graphics - The year-on-year decrease primarily reflects lower sell-in to partners to help reduce channel inventory levels as global macro-economic conditions and COVID-19 related disruptions in China weighed on gaming demand. Concentration of Revenue
+Revenue from sales to customers outside of the United States accounted for 69% and 84% of total revenue for fiscal years 2023 and 2022, respectively. The decline in revenue outside the U.S. was prima
+
+[41:15:child:0008:0001]
+84
+Table of Contents
+NVIDIA CORPORATION AND SUBSIDIARIES
+NOTES TO THE CONSOLIDATED FINANCIAL STATEMENTS
+(Continued)
+Compute & Networking | Graphics | All Other | Consolidated
+(In millions)
+Year Ended January 29, 2023:
+Revenue | $15,068 | $11,906 | $— | $26,974
+Operating income (loss) | $5,083 | $4,552 | $( 5,411 ) | $4,224
+Year Ended January 30, 2022:
+Revenue | $11,046 | $15,868 | $— | $26,914
+Operating income (loss) | $4,598 | $8,492 | $( 3,049 ) | $10,041
+Year Ended January 31, 2021:
+Revenue | $6,841 | $9,834 | $— | $16,675
+Operating income (loss) | $2,548 | $4,612 | $( 2,628 ) | $4,532
+Year Ended
+January 29, 2023 | January 30, 2022 | January 31, 2021
+(In millions)
+Reconciling items included in ""All Other"" category:
+Stock-based compensation expense | $( 2,710 ) | $( 2,004 ) | $( 1,397 )
+Acquisition termination cost | ( 1,353 ) | — | —
+Acquisition-related and other costs | ( 674 ) | ( 636 ) | ( 836 )
+Unallocated cost of revenue and operating expenses | ( 595 ) | ( 399 ) | ( 357 )
+Restructuring costs and other | ( 54 ) | — | —
+IP-related and legal settlement costs | ( 23 ) | ( 10 ) | ( 38 )
+Contributions | ( 2 ) | — | —
+Total | $( 5,411 ) | $( 3,049 ) | $( 2,628 )
+Revenue by geographic region is allocated to individual countries based on the billing location of the customer. End customer location may be different than our customer’s billing location. The following table summarizes information pertaining to our revenue from customers based on the invoicing address by geographic regions:
+Year Ended
+January 29, 2023 | January 30, 2022 | January 31, 2021
+Revenue: | (In millions)
+United States | $8,292 | $4,349 | $3,214
+Taiwan | 6,986 | 8,544 | 4,531
+China (including Hong Kong) | 5,785 | 7,111 | 3,886
+Other countries | 5,911 | 6,910 | 5,044
+Total revenue | $26,974 | $26,914 | $16,675
+No customer represented 10% or more of total revenue for fiscal years 2023, 2022 and 2021. 85
+Table of Contents
+NVIDIA CORPORATION AND SUBSIDIARIES
+NOTES TO THE CONSOLIDATED FINANCIAL STATEMENTS
+(Continued)
+Two customers accounted for 14% and 11% of our accounts receivable balance as of January 29, 2023. Two customers each accounted for 11% of our accounts receivable balance as of January 30, 2022.",,,
+g3_354,numeric_clean,WMT,2023,What was Walmart's consolidated net income in fiscal 2023?,67:8:child:0001:0000,"[67:8:child:0001:0000]
+Consolidated Statements of Comprehensive Income
+Fiscal Years Ended January 31,
+(Amounts in millions) | 2023 | 2022 | 2021
+Consolidated net income | $11,292 | $13,940 | $13,706
+Consolidated net (income) loss attributable to noncontrolling interest | 388 | ( 267 ) | ( 196 )
+Consolidated net income attributable to Walmart | 11,680 | 13,673 | 13,510
+Other comprehensive income (loss), net of income taxes
+Currency translation and other | ( 1,858 ) | 2,442 | 842
+Net investment hedges | — | ( 1,202 ) | ( 221 )
+Cash flow hedges | ( 203 ) | ( 444 ) | 235
+Minimum pension liability | 5 | 1,974 | ( 30 )
+Other comprehensive income (loss), net of income taxes | ( 2,056 ) | 2,770 | 826
+Other comprehensive loss attributable to noncontrolling interest | 404 | 230 | 213
+Other comprehensive income (loss) attributable to Walmart | ( 1,652 ) | 3,000 | 1,039
+Comprehensive income, net of income taxes | 9,236 | 16,710 | 14,532
+Comprehensive (income) loss attributable to noncontrolling interest | 792 | ( 37 ) | 17
+Comprehensive income attributable to Walmart | $10,028 | $16,673 | $14,549
+See accompanying notes. 55
+Walmart Inc. Consolidated Balance Sheets
+As of January 31,
+(Amounts in millions) | 2023 | 2022
+ASSETS
+Current assets:
+Cash and cash equivalents | $8,625 | $14,760
+Receivables, net | 7,933 | 8,280
+Inventories | 56,576 | 56,511
+Prepaid expenses and other | 2,521 | 1,519
+Total current assets | 75,655 | 81,070
+Property and equipment, net | 100,760 | 94,515
+Operating lease right-of-use assets | 13,555 | 13,758
+Finance lease right-of-use assets, net | 4,919 | 4,351
+Goodwill | 28,174 | 29,014
+Other long-term assets | 20,134 | 22,152
+Total assets | $243,197 | $244,860
+LIABILITIES, REDEEMABLE NONCONTROLLING INTEREST, AND EQUITY
+Current liabilities:
+Short-term borrowings | $372 | $410
+Accounts payable | 53,742 | 55,261
+Accrued liabilities | 31,126 | 26,060
+Accrued income taxes | 727 | 851
+Long-term debt due within one year | 4,191 | 2,803
+Operating lease obligations due within one year | 1,473 | 1,483
+Finance lease obligations due within one year | 567 | 511
+Total current liabilities | 92,198 | 87,379
+Long-term debt | 34,649 | 34,864
+Long-term operating lease obligations | 12,828 | 13,009
+Long-term finance lease obligations | 4,843 | 4,243
+Deferred income taxes and other | 14,688 | 13,474
+Commitments and contingencies
+Redeemable noncontrolling interest | 237 | —
+Equity:
+Common stock | 269 | 276
+Capital in excess of par value | 4,969 | 4,839
+Retained earnings | 83,135 | 86,904
+Accum",,,
