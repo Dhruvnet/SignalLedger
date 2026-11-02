@@ -13,7 +13,6 @@ Two retrieval families:
 Parent-level conventions (all functions agree):
   * Retrieved chunks are collapsed to unique parents, order preserved.
   * Rank / MRR / hit@k are computed over that deduped parent list.
-   `````Precision = relevant parents / parents returned (len(top)), not / k.``````
   * Precision = relevant parents in top-k / k.
   * Recall    = relevant parents found / total gold parents.
   * Unanswerable (no gold): per-row score is 1.0 if nothing retrieved, else 0.0.

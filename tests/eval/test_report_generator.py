@@ -15,7 +15,7 @@ def test_raises_if_first_row_not_naive_baseline(tmp_path):
     with pytest.raises(ValueError, match="naive_baseline"):
         generate_ablation_report(
             [dense_row],
-            precision_cis={},
+            cis={},
             comparisons={},
             output_path=tmp_path / "report.md",
         )
@@ -25,7 +25,7 @@ def test_raises_on_empty_results(tmp_path):
     with pytest.raises(ValueError, match="naive_baseline"):
         generate_ablation_report(
             [],
-            precision_cis={},
+            cis={},
             comparisons={},
             output_path=tmp_path / "report.md",
         )
@@ -42,12 +42,12 @@ def test_succeeds_when_naive_baseline_is_first(tmp_path):
 
     out_path = generate_ablation_report(
         [baseline_row],
-        precision_cis={"naive_baseline": ci},
+        cis={"naive_baseline": {"P@5": ci}},
         comparisons={},
         output_path=tmp_path / "report.md",
     )
 
     assert out_path.exists()
-    content = out_path.read_text()
+    content = out_path.read_text(encoding="utf-8")
     assert "naive_baseline" in content
-    assert "Batch 11 Evaluation Report" in content
+    assert "Retrieval Ablation Report" in content
