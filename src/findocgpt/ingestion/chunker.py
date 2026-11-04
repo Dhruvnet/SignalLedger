@@ -30,8 +30,8 @@ from findocgpt.storage.chunk_record import ChunkRecord
 
 PARENT_MIN_TOKENS = 1200
 PARENT_MAX_TOKENS = 2000
-CHILD_MIN_TOKENS = 300
-CHILD_MAX_TOKENS = 500
+CHILD_MIN_TOKENS = 250
+CHILD_MAX_TOKENS = 450
 
 # Sections this small in the whole document are legitimately short
 # (DESIGN.md / html_parser's _is_legitimately_short concept — e.g. "Refer to
@@ -50,6 +50,37 @@ def _approx_token_count(text: str) -> int:
     be trusted for anything requiring exact model-context-length guarantees.
     """
     return len(text.split())
+
+
+_TOK = None
+
+
+def _real_token_count(text: str) -> int:
+    """bge-small-en-v1.5 WordPiece count. Must match the embedder's tokenizer."""
+    global _TOK
+    if _TOK is None:
+        from transformers import AutoTokenizer
+        _TOK = AutoTokenizer.from_pretrained("BAAI/bge-small-en-v1.5")
+        _TOK.model_max_length = 10**9  # silence length warning; we only count
+    return len(_TOK(text, add_special_tokens=False, truncation=False)["input_ids"])
+
+
+def _hard_split(sentence: str, max_tokens: int, counter: TokenCounter) -> list[str]:
+    """Split a single oversized 'sentence' (tables, exhibit lists have no periods)
+    on word boundaries so no child exceeds max_tokens."""
+    if counter(sentence) <= max_tokens:
+        return [sentence]
+    pieces, cur, cur_t = [], [], 0
+    for w in sentence.split():
+        wt = counter(w)
+        if cur and cur_t + wt > max_tokens:
+            pieces.append(" ".join(cur))
+            cur, cur_t = [], 0
+        cur.append(w)
+        cur_t += wt
+    if cur:
+        pieces.append(" ".join(cur))
+    return pieces
 
 
 def _split_sentences(text: str) -> list[str]:
@@ -116,6 +147,7 @@ class ChunkerConfig:
     child_min_tokens: int = CHILD_MIN_TOKENS
     child_max_tokens: int = CHILD_MAX_TOKENS
     token_counter: TokenCounter = _approx_token_count
+    child_token_counter: TokenCounter = _real_token_count      # children
 
 
 def chunk_section(
@@ -161,8 +193,13 @@ def chunk_section(
             )
         )
 
+        child_input = [
+            piece
+            for s in parent_sentences
+            for piece in _hard_split(s, config.child_max_tokens, config.child_token_counter)
+        ]
         child_windows = _window_sentences(
-            parent_sentences, config.child_min_tokens, config.child_max_tokens, config.token_counter
+            child_input, config.child_min_tokens, config.child_max_tokens, config.child_token_counter
         )
         for c_idx, child_sentences in enumerate(child_windows):
             child_text = " ".join(child_sentences)
@@ -176,7 +213,7 @@ def chunk_section(
                     item_key=section.item_key,
                     section_title=section.title,
                     parent_chunk_id=parent_id,
-                    token_count=config.token_counter(child_text),
+                    token_count=config.child_token_counter(child_text),
                     metadata={**base_metadata, "item_key": section.item_key, "section_title": section.title},
                 )
             )

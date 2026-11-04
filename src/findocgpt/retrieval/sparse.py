@@ -29,16 +29,7 @@ from findocgpt.storage.bm25_store import BM25Store
 from findocgpt.storage.postgres_store import PostgresStore
 import logging
 import re
-
-_TOKEN_RE = re.compile(r"[a-z0-9]+")
-
-
-def _tokenize(text: str) -> list[str]:
-    """Must match BM25Store's tokenizer exactly (storage/bm25_store.py) --
-    was text.lower().split(), diverged from indexer's regex tokenizer,
-    silently broke matching on any punctuation-adjacent term. Fixed to
-    reuse the same regex."""
-    return _TOKEN_RE.findall(text.lower())
+from findocgpt.storage.bm25_store import _tokenize  # single source of truth: index and query must match
 
 
 def concept_search(
