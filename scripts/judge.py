@@ -106,7 +106,7 @@
 import json, os, time
 import requests
 from dotenv import load_dotenv
-
+import re
 load_dotenv()
 MODEL = os.getenv("EVAL_JUDGE_MODEL", "gemini-3.5-flash-lite")  # confirm this id exists for your key
 METRICS = ("correctness", "completeness", "relevance")
@@ -144,15 +144,24 @@ def _call(prompt: str) -> dict:
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent"
     body = {"contents": [{"parts": [{"text": prompt}]}],
             "generationConfig": {"temperature": 0, "responseMimeType": "application/json"}}
+    # for attempt in range(4):
+    #     resp = requests.post(url, params={"key": key}, json=body, timeout=90)
+    #     if resp.status_code == 429:
+    #         time.sleep(20 * (attempt + 1))
+    #         continue
+    #     resp.raise_for_status()
+    #     return json.loads(resp.json()["candidates"][0]["content"]["parts"][0]["text"])
+    # raise RuntimeError("judge rate limited 4x")
+    headers = {"x-goog-api-key": key}
     for attempt in range(4):
-        resp = requests.post(url, params={"key": key}, json=body, timeout=90)
-        if resp.status_code == 429:
-            time.sleep(20 * (attempt + 1))
+        resp = requests.post(url, headers=headers, json=body, timeout=90)
+        if resp.status_code in (429, 500, 502, 503, 504):
+            time.sleep(10 * (attempt + 1))
             continue
-        resp.raise_for_status()
+        if not resp.ok:
+            raise RuntimeError(f"judge HTTP {resp.status_code}")
         return json.loads(resp.json()["candidates"][0]["content"]["parts"][0]["text"])
-    raise RuntimeError("judge rate limited 4x")
-
+    raise RuntimeError("judge unavailable after 4 tries (429/5xx)")
 
 def derive(claims: list[dict]) -> dict:
     n = len(claims)
@@ -180,6 +189,8 @@ def judge_one(row: dict, r: dict) -> dict:
 
         gs = (row.get("gold_answer_summary") or "").strip()
         gn = row.get("gold_numeric_value")
+        if gn is None:
+            gn = row.get("gold_numeric_values")
         if gs or gn is not None:
             ref_kind, ref = "hand-labeled", f"summary: {gs or 'n/a'}\nnumeric value (raw units): {gn}"
         elif r.get("gold_chunk_texts"):
@@ -193,15 +204,19 @@ def judge_one(row: dict, r: dict) -> dict:
         res = {**derive(out.get("claims") or []), "ref_kind": ref_kind, "reason": out.get("reason", "")}
         for m in METRICS:
             v = out.get(m)
-            if v is None and m != "relevance":
+            # if v is None and m != "relevance":
+            if v in (None, 0) and m != "relevance":
                 res[m] = None
             elif isinstance(v, int) and 1 <= v <= 5:
                 res[m] = v
             else:
                 return {"error": f"bad score {m}: {v}"}
         return res
+    # except Exception as exc:  # noqa: BLE001
+    #     return {"error": f"{type(exc).__name__}: {exc}"}
     except Exception as exc:  # noqa: BLE001
-        return {"error": f"{type(exc).__name__}: {exc}"}
+        msg = re.sub(r"(key=)[^&\s'\"]+", r"\1REDACTED", str(exc))
+        return {"error": f"{type(exc).__name__}: {msg}"}
 
 
 def print_judge_summary(results: list[dict]) -> None:

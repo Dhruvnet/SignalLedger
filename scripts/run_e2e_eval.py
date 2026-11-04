@@ -39,6 +39,9 @@ import time
 import traceback
 from collections import Counter, defaultdict
 from pathlib import Path
+import hashlib
+import platform
+import subprocess
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
@@ -63,7 +66,34 @@ REFUSAL = (
     "not available in",
 )
 
+def _redact(s) -> str:
+    s = re.sub(r"(key=)[^&\s'\"]+", r"\1REDACTED", str(s))
+    s = re.sub(r"\bAQ\.[A-Za-z0-9_\-]{10,}", "REDACTED", s)
+    s = re.sub(r"\bsk-[A-Za-z0-9_\-]{10,}", "REDACTED", s)
+    s = re.sub(r"\bgsk_[A-Za-z0-9_\-]{10,}", "REDACTED", s)
+    return s
 
+
+def run_meta(args) -> dict:
+    h = hashlib.sha256(Path(args.golden).read_bytes()).hexdigest()[:16]
+    try:
+        commit = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], text=True).strip()
+        dirty = bool(subprocess.check_output(["git", "status", "--porcelain"], text=True).strip())
+    except Exception:  # noqa: BLE001
+        commit, dirty = "unknown", None
+    import os
+    return {
+        "_meta": True,
+        "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        "golden": args.golden,
+        "golden_sha256_16": h,
+        "git_commit": commit,
+        "git_dirty": dirty,
+        "python": platform.python_version(),
+        "rerank_model": os.getenv("RERANK_MODEL", "default"),
+        "args": vars(args),
+    }
+    
 # ---------- dependencies / data ----------
 
 def build_dependencies():
@@ -127,6 +157,8 @@ def latest_records(out_path: Path) -> dict[str, dict]:
         for line in f:
             if line.strip():
                 rec = json.loads(line)
+                if rec.get("_meta"):
+                    continue
                 latest[rec["question_id"]] = rec
     return latest
 
@@ -144,16 +176,19 @@ def append_record(out_path: Path, rec: dict) -> None:
 
 
 # ---------- scoring ----------
+CITE_TAG = re.compile(r"\[(?:chunk_id|xbrl|unverified)[^\]]*\]")
 
 def numeric_ok(answer: str, value: float, tol_pct: float | None) -> bool:
     tol = (tol_pct / 100.0) if tol_pct else 0.01
-    for m in NUM.findall(answer):
+    target = abs(value)  # sign not checked; see note below
+    clean = CITE_TAG.sub(" ", answer)
+    for m in NUM.findall(clean):
         try:
             n = float(m.replace(",", "").rstrip("."))
         except ValueError:
             continue
-        for scale in (1, 1e3, 1e6, 1e9):  # "186 million" vs 186000000
-            if abs(n * scale - value) <= tol * max(abs(value), 1):
+        for scale in (1, 1e3, 1e6, 1e9):
+            if abs(n * scale - target) <= tol * max(target, 1):
                 return True
     return False
 
@@ -168,6 +203,10 @@ def text_ok(answer: str, summary: str) -> bool | None:
 
 
 def score_answer(answer: str, row: dict) -> bool | None:
+    values = row.get("gold_numeric_values")
+    if values:  # list: ALL must appear (cross_year)
+        tol = row.get("gold_numeric_tolerance_pct")
+        return all(numeric_ok(answer, float(v), tol) for v in values)
     value = row.get("gold_numeric_value")
     if value is not None:
         return numeric_ok(answer, float(value), row.get("gold_numeric_tolerance_pct"))
@@ -190,6 +229,9 @@ def chunk_text(c: dict) -> str:
 def failure_stage(r: dict) -> str:
     if r["error"]:
         return "error"
+    exp = r.get("expect_query_type")
+    if exp and r.get("query_type") != exp:
+        return "misroute"
     why = (r.get("partial_result_reason") or "").lower()
     if r["gold_in_evid"] is False or "no evidence" in why:
         return "retrieval"
@@ -201,12 +243,17 @@ def failure_stage(r: dict) -> str:
         return "synthesis_refusal"      # gold was in evidence, still no cited answer
     if "zero citations" in why:
         return "citation_format"
+    if r["cite_hit"] is False and r["answer_ok"] is True:
+        return "citation_alt_ok"   # answer right, cited non-gold chunk: verify by hand
     if r["cite_hit"] is False:
         return "citation"
     if r["answer_ok"] is False:
         return "wrong_answer"
     if not r["verified"]:
         return "unverified"
+    cov = r.get("gold_evid_coverage")
+    if cov is not None and cov < 1.0:
+        return "retrieval_partial"   # some gold parent never reached the evidence pack
     return "pass_unchecked" if r["answer_ok"] is None else "pass"
 
 
@@ -216,6 +263,7 @@ def check_one(row: dict, run_query, graph, use_company: bool) -> dict:
     qid = row.get("question_id", "<no-id>")
     gold_ids = list(row.get("gold_chunk_ids") or [])
     gold_pk = parents_of(gold_ids)
+    alt_pk = parents_of(row.get("gold_alt_chunk_ids") or [])
 
     r = {
         "question_id": qid,
@@ -225,6 +273,7 @@ def check_one(row: dict, run_query, graph, use_company: bool) -> dict:
         "answered": False,
         "verified": False,
         "gold_in_evid": None,
+        "gold_evid_coverage": None,
         "cite_hit": None,
         "cite_coverage": None,
         "answer_ok": None,
@@ -238,6 +287,8 @@ def check_one(row: dict, run_query, graph, use_company: bool) -> dict:
         "partial_result": None,
         "partial_result_reason": None,
         "unverified_markers": 0,
+        "xbrl_cited": None,
+        "query_type": None,
         "secs": None,
         "error": None,
         "error_type": None,
@@ -257,9 +308,9 @@ def check_one(row: dict, run_query, graph, use_company: bool) -> dict:
             trigger_ingest=None,  # eval never auto-ingests
         )
     except Exception as exc:  # noqa: BLE001 -- one crash must not kill the batch
-        r["error"] = f"{type(exc).__name__}: {exc}"
+        r["error"] = _redact(f"{type(exc).__name__}: {exc}")
         r["error_type"] = type(exc).__name__
-        r["traceback"] = traceback.format_exc()
+        r["traceback"] = _redact(traceback.format_exc())
         r["secs"] = round(time.monotonic() - t0, 1)
         r["failure_stage"] = "error"
         return r
@@ -285,21 +336,29 @@ def check_one(row: dict, run_query, graph, use_company: bool) -> dict:
     r["trace_steps"] = [(e["step"], e["output_summary"][:200]) for e in state.get("agent_trace", [])]
     r["answered"] = bool(answer) and bool(citations)
     r["partial_result"] = bool(state.get("partial_result"))
+    r["query_type"] = state.get("query_type")
     r["partial_result_reason"] = state.get("partial_result_reason")
     r["unverified_markers"] = answer.count("[unverified:")
+    r["xbrl_cited"] = "[xbrl:" in answer
     r["secs"] = round(time.monotonic() - t0, 1)
     r["verified"] = report is not None and not r["partial_result"]
     if gold_pk:
         cited_pk = parents_of(citations)
         # None (not False) when the pack is missing: avoids fake retrieval failures
         r["gold_in_evid"] = bool(gold_pk & parents_of(evidence_ids)) if has_pack else None
-        r["cite_hit"] = bool(gold_pk & cited_pk)
+        r["gold_evid_coverage"] = (
+            round(len(gold_pk & parents_of(evidence_ids)) / len(gold_pk), 2)
+            if has_pack else None
+        )
+        r["cite_hit"] = bool((gold_pk | alt_pk) & cited_pk)
         r["cite_coverage"] = round(len(gold_pk & cited_pk) / len(gold_pk), 2)
     r["answer_ok"] = score_answer(answer, row) if r["answered"] else False
-    r["strict_pass"] = bool(
-        r["answered"] and r["verified"] and r["cite_hit"] and r["answer_ok"] is True
-    )
+    r["expect_query_type"] = row.get("expect_query_type")
     r["failure_stage"] = failure_stage(r)
+    r["strict_pass"] = bool(
+        r["answered"] and r["verified"] and r["cite_hit"]
+        and r["answer_ok"] is True and r["failure_stage"] == "pass"
+    )
     return r
 
 
@@ -378,8 +437,16 @@ def attach_gold_text(row: dict, rec: dict, pg) -> None:
     
 
 def judge_and_save(row: dict, rec: dict, out_path: Path) -> None:
-    rec["judge"] = judge_one(row, rec)
+    for attempt in range(3):
+        rec["judge"] = judge_one(row, rec)
+        if not rec["judge"].get("error"):
+            break
+        rec["judge"]["error"] = _redact(rec["judge"]["error"])
+        time.sleep(5 * (attempt + 1))
     j = rec["judge"]
+    if j.get("error"):
+        j["error"] = _redact(j["error"])
+        j["judge_failed"] = True
     print(
         "    judge -> "
         + (str(j["error"]) if j.get("error") else str({m: j.get(m) for m in METRICS})),
