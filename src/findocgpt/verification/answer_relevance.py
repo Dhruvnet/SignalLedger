@@ -16,9 +16,12 @@ and an ANSWER, respond with ONLY JSON:
 {"relevant": true | false, "scope_mismatch": "<one sentence, or empty string>"}
 
 Rules:
-- scope_mismatch: the QUESTION asks for a scope (period, granularity, entity,
-  segment) that the EVIDENCE_SCOPE does not cover, and the ANSWER does not say
-  it is substituting. Otherwise empty string.
+- scope_mismatch: set ONLY when the QUESTION explicitly names a period, segment,
+  entity or granularity (e.g. "FY2022", "Americas segment", "quarterly") and the
+  EVIDENCE_SCOPE shows the ANSWER used a different one without saying so.
+  Never set it because a product, term or topic is "not covered" -- topic
+  support is checked elsewhere. If the QUESTION names no period, segment,
+  entity or granularity, scope_mismatch MUST be "".
 - relevant=false only if the ANSWER is about a clearly different topic.
   A silent scope substitution sets scope_mismatch but can still be relevant.
 - If the ANSWER says "Not found in the provided filings": relevant=true, scope_mismatch="".
@@ -46,7 +49,8 @@ def check_answer_relevance(
         raw = call_llm(_SYSTEM_PROMPT, user_prompt)
         cleaned = re.sub(r"^```(json)?|```$", "", raw.strip(), flags=re.MULTILINE).strip()
         data = json.loads(cleaned)
-        return data["relevant"] is True, str(data.get("scope_mismatch", "")).strip()
+        mismatch = str(data.get("scope_mismatch", "")).strip() if evidence_scope else ""
+        return data.get("relevant") is not False, mismatch
     except Exception as exc:  # noqa: BLE001
         logger.warning("relevance gate failed open: %r", exc)
         return True, ""

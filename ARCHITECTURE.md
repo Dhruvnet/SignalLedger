@@ -619,7 +619,7 @@ These are properties of the current implementation, not planned behaviour.
 
 ## 10. Drift agent
 
-Summary only; **[DRIFT_AGENT.md](DRIFT_AGENT.md) is the authoritative description** (last updated 2026-10-30).
+Summary only; **[DRIFT_AGENT.md](DRIFT_AGENT.md) is the authoritative description**
 
 For `query_type == "drift"` the pipeline changes shape:
 
@@ -793,7 +793,7 @@ If you edit a file in the "Not read" rows, nothing changes. Either wire them in 
 - **End-to-end** (`run_e2e_eval.py`, `e2e_scoring.py`): runs the real pipeline on a stratified sample of golden questions and scores deterministic checks plus an LLM judge (Gemini).
 - **Injection eval** (`run_injection_eval_pipeline.py`): plants one poisoned chunk into the evidence pack and runs everything after retrieval for real, with token-budget caps.
 - **Judge calibration** (`run_judge_calibration.py`): Cohen's kappa between the entailment judge and human labels.
-- **Tests:** about 25 unit test files and 8 eval test files under `tests/`. Not run for this document.
+- **Tests:** 214 unit and 57 eval tests, all passing (run 2026-11-02). They check code behaviour, not accuracy.
 
 ### 16.2 Retrieval results (Docs: `docs/ablation_report_filtered.md`)
 
@@ -834,11 +834,11 @@ LLM judge (n = 41): faithfulness 0.994, hallucination 2 / 41 (4.9%, CI 1.3 to 16
 - "Verified" means the pipeline did not set `partial_result`. It is not an accuracy claim.
 
 - **Label provenance:** the cross_year gold values were drafted by an AI assistant from the gold chunk text and have not been independently reviewed. Five rows carry review notes (missing figures in the visible chunk text). Overall golden-set provenance (who labeled the rest, and when it was frozen relative to pipeline tuning) is still undocumented. Tuning against the set you report on inflates results.
-- **Golden set provenance is not documented in this repo's current docs:** how many questions, which companies and years, who labeled them, and when it was frozen relative to pipeline tuning. Tuning against the same set you report on inflates results.
+
 
 ### 16.4 Judge calibration
 
-Cohen's kappa 0.563 on n = 7 (Docs, `agents.yaml` comments). That is preliminary and statistically meaningless; the target was 20 to 30 labeled pairs. Because the judge model can silently fall back (IMPROVEMENTS B2), even that number may not describe the judge that actually ran.
+Cohen's kappa 0.650, agreement 0.80, n = 25 (scripts/run_judge_calibration.py, 2026-11-02). Confusion: entail/entail 12, neutral/neutral 4, contradict/contradict 4, human entail but judge neutral 3, human neutral but judge entail 2. Limits: wide CI at n = 25; contradict has 4 items; pool is Item 1A hypotheses from Apple, Microsoft, Tesla (FY2022 to FY2023), not general-query claims; hypotheses were LLM-written; labeling rule not written down. The judge may have fallen back to the 20B model (IMPROVEMENTS B2).
 
 ### 16.5 Not measured
 
@@ -921,7 +921,7 @@ This document does not list defects. [IMPROVEMENTS.md](IMPROVEMENTS.md) is the s
 - XBRL cross-checking covers 5 concepts.
 - LLM judge and generator share a model family and, in practice, a model.
 - Drift is a candidate finder with no measured accuracy.
-- End-to-end strict pass is 38% on 29 questions, and 0 of 8 on cross-year questions.
+- End-to-end strict pass is 19 / 48 (39.6%, 95% CI 27 to 54), and 2 / 9 on cross-year questions.
 - No auth, no rate limiting, no horizontal scaling.
 
 **Prioritized next steps:**

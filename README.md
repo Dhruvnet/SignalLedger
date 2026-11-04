@@ -254,7 +254,7 @@ Short list. IDs refer to [IMPROVEMENTS.md](IMPROVEMENTS.md), which holds every d
 - **Chunk sizes are counted in words, not tokens.** Child chunks up to 500 words can exceed the 512-token limit of the embedder and reranker, so their tails are likely truncated. (B9)
 - **Most YAML configs are not read by the code.** Editing `embedding.yaml`, `verification.yaml` or `eval.yaml` changes nothing. (B1)
 - **The entailment judge can silently fall back to a smaller model** (`gpt-oss-20b`) when the daily token quota runs out, despite what `agents.yaml` says. (B2)
-- **Judge calibration is statistically meaningless** (Cohen's kappa 0.563 on n = 7). (C5)
+- **Judge calibration is preliminary** Cohen's kappa 0.65, 80% agreement, n = 25 labeled pairs (Item 1A, Apple/Microsoft/Tesla, FY2022 to FY2023). Wide confidence interval; the pool is not drawn from general-query claims, which is where the judge is used. (C5)
 - **Drift output is a candidate finder, not a verified diff.** No recall or precision has been measured. A quote-anchored summary proves the quote exists, not that the summary is right. See [DRIFT_AGENT.md](DRIFT_AGENT.md).
 - **No authentication or rate limiting** on the API. (B4)
 - **Every request writes evidence text to disk** under `data/traces/`. (B5)

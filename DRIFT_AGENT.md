@@ -183,7 +183,7 @@ Handles `query_type == "drift"` only, for example: *"How did Tesla's Item 1A ris
 
 Last updated: 2026-11-01.
 
-**How this document was produced.** It was written from reading `agents/drift_agent.py`, `agents/year_resolution.py`, `agents/query_decomposer.py`, `agents/supervisor.py`, `agents/evidence_guard.py`, `agents/synthesis.py`, `agents/answer_verifier.py`, `agents/output_guard.py`, `security/chunk_sanitizer.py` and `api/main.py`, plus the previous version of this file. Nothing was executed. Statements are tagged where it matters:
+**How this document was produced.** It was written from reading `agents/drift_agent.py`, `agents/year_resolution.py`, `agents/query_decomposer.py`, `agents/supervisor.py`, `agents/evidence_guard.py`, `agents/synthesis.py`, `agents/answer_verifier.py`, `agents/output_guard.py`, `security/chunk_sanitizer.py` and `api/main.py`, plus the previous version of this file. Nothing was executed except the test suites (2026-11-02, see Evaluation) and two extra drift runs listed under Observed behaviour. Statements are tagged where it matters:
 
 - **Code**: read directly in the source above.
 - **Docs**: carried over from the previous version of this file or from run output, not re-derived. This covers everything about `agents/drift_alignment.py` (sentence splitting, alignment, thresholds, ranking formula, footer stripping), which was not re-read, and all timings and counts in [Observed behaviour](#observed-behaviour).
@@ -483,7 +483,7 @@ Items 3 (Legal Proceedings) and 7 (MD&A) are **not** loaded. Adding them to `sec
 
 ## Observed behaviour
 
-**Docs, not re-run.** Five filing pairs, FY2022 → FY2023, one run each. Single runs: variance is unknown, so treat timings as rough.
+**Docs, not re-run.** Five pairs FY2022 → FY2023 plus two FY2021 → FY2023 runs, one run each. Single runs: variance is unknown, so treat timings as rough.
 
 | Company | Prior / current sentences | Identical | Change blocks | Numeric-only | Anchored / unverified (of 10) | Drift stage |
 |---|---|---|---|---|---|---|

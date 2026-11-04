@@ -161,11 +161,25 @@ class CrossEncoderReranker:
         if not candidates:
             return []
         self._ensure_loaded()
-        pairs = [(query, _score_text(c)) for c in candidates]
+        def _windows(text: str, size: int = 220, stride: int = 110) -> list[str]:
+            w = text.split()
+            if len(w) <= size:
+                return [text]
+            starts = list(range(0, len(w) - size, stride)) + [len(w) - size]
+            return [" ".join(w[i:i + size]) for i in starts]
+
+        pairs, owner = [], []
+        for ci, c in enumerate(candidates):
+            for win in _windows(_score_text(c)):
+                pairs.append((query, win))
+                owner.append(ci)
         with self._predict_lock:
-            scores = self._model.predict(
+            raw = self._model.predict(
                 pairs, batch_size=self.batch_size, show_progress_bar=False
             )
+        scores = [float("-inf")] * len(candidates)
+        for ci, s in zip(owner, raw):
+            scores[ci] = max(scores[ci], float(s))
         scored = [
             RerankedHit(
                 c.chunk_id, c.filing_id, c.parent_text, float(s),

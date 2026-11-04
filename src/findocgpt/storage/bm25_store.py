@@ -21,10 +21,25 @@ from typing import Optional
 from findocgpt.storage.chunk_record import ChunkRecord
 
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
+_STEM_SUFFIXES = ("ations", "ation", "ings", "ing", "ers", "er", "ed", "es", "s")
+
+
+def _stem(w: str) -> str:
+    """Crude suffix stripper. employee/employees/employed/employ -> 'employ'.
+    Numbers and short words untouched. Index and query MUST both use this."""
+    if len(w) < 5 or not w.isalpha():
+        return w
+    for suf in _STEM_SUFFIXES:
+        if suf == "s" and w.endswith("ss"):
+            continue
+        if w.endswith(suf) and len(w) - len(suf) >= 4:
+            w = w[: -len(suf)]
+            break
+    return w.rstrip("e") if len(w) > 4 else w
 
 
 def _tokenize(text: str) -> list[str]:
-    return _TOKEN_RE.findall(text.lower())
+    return [_stem(t) for t in _TOKEN_RE.findall(text.lower())]
 
 
 class BM25StoreError(Exception):
