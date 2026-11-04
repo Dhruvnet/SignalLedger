@@ -495,7 +495,8 @@ def _verification_report_from_drift_report(report: dict) -> list[dict]:
     summary's quote was found verbatim in the source excerpt. Detected-but-not-
     summarized blocks are NOT passed: nothing about them was checked."""
     out = []
-    for i, f in enumerate(report.get("findings", [])):
+    shown = [f for f in report.get("findings", []) if not f.get("numeric_only")][:10]
+    for i, f in enumerate(shown):
         status = f.get("summary_status")
         cur = f.get("current_chunk_ids") or []
         pri = f.get("prior_chunk_ids") or []
@@ -510,6 +511,7 @@ def _verification_report_from_drift_report(report: dict) -> list[dict]:
                 "passed": status == "quote_anchored",
                 "category": f.get("category"),
                 "evidence_quote": f.get("evidence_quote", ""),
+                "rationale": f.get("rationale", ""),
             }
         )
     return out

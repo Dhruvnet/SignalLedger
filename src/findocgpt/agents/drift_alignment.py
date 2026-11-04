@@ -171,6 +171,7 @@ embedding alignment -> blocks. No LLM anywhere in this module."""
 from __future__ import annotations
 
 import math
+from collections import Counter
 import re
 from dataclasses import dataclass
 from difflib import SequenceMatcher
@@ -322,11 +323,25 @@ def _overlap(a: set[str], b: set[str]) -> float:
 
 _PAGE_FOOTER = re.compile(r"[ \t]*\b\d{1,3}[ \t]*\n[ \t]*Table of Contents[ \t]*\n?", re.I)
 
-def _clean(text: str) -> str:
-    """Drop layout-noise lines, then collapse every line wrap into a space."""
+def _line_key(line: str) -> str:
+    return re.sub(r"\d+", "#", " ".join(line.split()).lower())
+
+
+def _repeated_lines(chunks: list[dict], min_chunks: int = 4) -> frozenset[str]:
+    cnt: Counter = Counter()
+    for c in chunks:
+        keys = {_line_key(ln) for ln in str(c.get("text", "")).splitlines()}
+        cnt.update(k for k in keys if k and len(k) <= 80)
+    return frozenset(k for k, v in cnt.items() if v >= min_chunks)
+
+
+def _clean(text: str, drop: frozenset[str] = frozenset()) -> str:
     text = _PAGE_FOOTER.sub("\n", text)
     lines = [" ".join(line.split()) for line in text.splitlines()]
-    return " ".join(line for line in lines if line and not _NOISE_LINE.match(line))
+    return " ".join(
+        line for line in lines
+        if line and not _NOISE_LINE.match(line) and _line_key(line) not in drop
+    )
 
 
 def _is_abbrev(prefix: str) -> bool:
@@ -371,6 +386,8 @@ def _split_with_spans(text: str, spans: list[tuple[int, int, str]], item: str) -
 def units_by_item(chunks: Iterable[dict]) -> dict[str, list[Unit]]:
     """Stitch child chunks per item in id order, then split into sentences.
     A sentence cut by a chunk boundary is rebuilt whole and cites both chunks."""
+    chunks = list(chunks)
+    drop = _repeated_lines(chunks)
     groups: dict[str, list[dict]] = {}
     for c in chunks:
         cid = str(c.get("chunk_id", ""))
@@ -392,7 +409,16 @@ def units_by_item(chunks: Iterable[dict]) -> dict[str, list[Unit]]:
             spans.append((pos, pos + len(t), str(c["chunk_id"])))
             pieces.append(t)
             pos += len(t) + 1  # joining space
-        units = _split_with_spans(" ".join(pieces), spans, item)
+        joined = " ".join(pieces)
+        # Blank out (same length, so chunk spans stay valid) the FY2023+ "Risk Factors Summary"
+        # bullet list: it only repeats headings that appear again in the body.
+        joined = re.sub(
+            r"Risk Factors Summary.*?(?=Risk Factors\s+Risks Related to Our Industry)",
+            lambda m: " " * len(m.group(0)),
+            joined,
+            flags=re.S,
+        )
+        units = _split_with_spans(joined, spans, item)
         if units:
             out[item] = units
     return out
@@ -450,7 +476,17 @@ def detect_drift(
     P = raw[[idx[u.text] for u in prior]]
     C = raw[[idx[u.text] for u in current]]
     S = P @ C.T
+    
+    def _win(M):
+        if len(M) < 2:
+            return M[:0]
+        W = M[:-1] + M[1:]
+        return W / np.maximum(np.linalg.norm(W, axis=1, keepdims=True), 1e-9)
 
+    SW_p = P @ _win(C).T   # prior sentence vs current 2-sentence windows
+    SW_c = C @ _win(P).T   # current sentence vs prior 2-sentence windows
+    
+    
     used_p: set[int] = set()
     used_c: set[int] = set()
     pairs: list[Pair] = []
@@ -509,7 +545,11 @@ def detect_drift(
         if i in used_p:
             continue
         j = int(S[i].argmax())
-        if absorbed(float(S[i, j]), u.text, current[j].text):
+        hit = absorbed(float(S[i, j]), u.text, current[j].text)
+        if not hit and SW_p.size:
+            k = int(SW_p[i].argmax())
+            hit = absorbed(float(SW_p[i, k]), u.text, current[k].text + " " + current[k + 1].text)
+        if hit:
             absorbed_p += 1
         else:
             removed.append(u)
@@ -518,7 +558,11 @@ def detect_drift(
         if j in used_c:
             continue
         i = int(S[:, j].argmax())
-        if absorbed(float(S[i, j]), u.text, prior[i].text):
+        hit = absorbed(float(S[i, j]), u.text, prior[i].text)
+        if not hit and SW_c.size:
+            k = int(SW_c[j].argmax())
+            hit = absorbed(float(SW_c[j, k]), u.text, prior[k].text + " " + prior[k + 1].text)
+        if hit:
             absorbed_c += 1
         else:
             new_units.append(u)

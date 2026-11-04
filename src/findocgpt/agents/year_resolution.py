@@ -240,6 +240,14 @@ def make_year_resolution_node(pg):
         if ingest_triggers:
             state["ingest_triggers"] = ingest_triggers
 
+        if query_type == "drift" and len(confirmed) > 2:
+            state["partial_result"] = True
+            state["partial_result_reason"] = (
+                f"drift compares exactly 2 fiscal years, got {confirmed}. "
+                "Name the two years to compare."
+            )
+            return state
+        
         if len(confirmed) < min_needed:
             state["partial_result"] = True
             if errors:

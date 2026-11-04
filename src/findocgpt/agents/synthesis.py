@@ -1977,10 +1977,9 @@ def _build_answer_from_drift_report(report: dict) -> tuple[str, list[str]]:
     findings = report.get("findings", [])
     cov = report.get("coverage") or {}
     lines = [
-        f"Candidate disclosure changes between fiscal {prior_year} and fiscal {current_year}, "
-        "detected automatically by comparing sentences of the loaded sections. Not exhaustive. "
-        "Ranking is a size / keyword / query-relevance heuristic, not legal materiality. "
-        "Summaries are checked only for a verbatim quote in the filing, not for accuracy."
+        f"Candidate disclosure changes, fiscal {prior_year} to fiscal {current_year} "
+        "(auto-detected, top 10 by heuristic ranking, not exhaustive). "
+        "A quoted source shows the text exists in the filing, not that the summary is accurate."
     ]
     citations: list[str] = []
 
@@ -2000,7 +1999,7 @@ def _build_answer_from_drift_report(report: dict) -> tuple[str, list[str]]:
         elif status == "withheld_injection":
             body = "Text withheld: it failed the injection screen."
         elif status == "unverified":
-            body = f"Excerpt: \"{src}\" [unverified: summary failed quote check]"
+            body = f"Excerpt: \"{src}\" [unverified: {f.get('rationale') or 'summary failed quote check'}]"
         else:
             body = f"Excerpt (not summarized): \"{src}\""
         tags = _drift_tags(f) if status != "withheld_injection" else ""
@@ -2014,18 +2013,9 @@ def _build_answer_from_drift_report(report: dict) -> tuple[str, list[str]]:
     if num_only:
         lines.append(f"({num_only} numeric-only updates, figures changed but wording did not, are not shown.)")
     if cov:
-        withheld = cov.get("withheld_injection", 0)
         lines.append(
-            f"Coverage: {cov.get('prior_units', 0)} prior / {cov.get('current_units', 0)} current "
-            f"sentences compared; {cov.get('unchanged', 0)} identical, "
-            f"{cov.get('absorbed_prior', 0) + cov.get('absorbed_current', 0)} reworded/moved "
-            f"(not reported as changes); {cov.get('blocks', 0)} change blocks detected. "
-            f"Of these blocks: {cov.get('quote_anchored', 0)} have a model summary whose quote "
-            f"was found in the source text, {cov.get('unverified', 0)} had a summary that failed "
-            f"that check, {cov.get('unsummarized', 0)} have no summary (excerpt only)"
-            + (f", {withheld} withheld by the injection screen" if withheld else "")
-            + ". A found quote shows the text exists in the filing; it does not prove "
-            "the summary is accurate or that the block is a true change."
+            f"Compared {cov.get('prior_units', 0)} prior / {cov.get('current_units', 0)} current "
+            f"sentences; {cov.get('blocks', 0)} candidate blocks, {len(listed)} shown."
         )
     return "\n".join(lines), list(dict.fromkeys(citations))
 

@@ -1001,6 +1001,7 @@ def _parse_batch(raw: str) -> list[dict[str, Any]]:
         raise ValueError("expected a JSON list of objects")
     return value
 
+_MAX_QUOTE_WORDS = 25
 
 def _verify(item: dict, shown_prior: str, shown_current: str, category: str) -> tuple[bool, str]:
     summary, quote = item.get("summary"), item.get("quote")
@@ -1010,13 +1011,17 @@ def _verify(item: dict, shown_prior: str, shown_current: str, category: str) -> 
         return False, "summary too long"
     if not isinstance(quote, str):
         return False, "quote missing"
+    quote = quote.strip()
+    m = re.search(r"([.!?][\"')\]]?)\s+[A-Z0-9]", quote)
+    if m:
+        quote = quote[: m.end(1)]          # cut at first sentence end
+    words = quote.split()
+    if len(words) > _MAX_QUOTE_WORDS:
+        quote = " ".join(words[:_MAX_QUOTE_WORDS])
+    item["quote"] = quote                  # run() reads item["quote"] after verify
     nq = norm(quote)
     if len(nq.split()) < 5:
         return False, "quote too short"
-    if len(nq.split()) > 35:
-        return False, "quote too long"
-    if re.search(r"[.!?][\"')\]]?\s+[A-Z0-9]", quote.strip()):
-        return False, "quote spans a sentence boundary"
     if category == "changed":
         diff = content_words(shown_prior) ^ content_words(shown_current)
         if not (content_words(quote) & diff):
@@ -1086,10 +1091,17 @@ class DriftAgent:
             last_err = ""
             for attempt in range(2):
                 try:
-                    for item in _parse_batch(self._call_llm(_DRIFT_SYSTEM_PROMPT, prompt)):
+                    items = _parse_batch(self._call_llm(_DRIFT_SYSTEM_PROMPT, prompt))
+                    for item in items:
                         iid = item.get("id")
                         if isinstance(iid, str) and iid in batch_shown and iid not in described:
                             described[iid] = item
+                    missing = set(batch_shown) - {i.get("id") for i in items}
+                    if missing:
+                        logger.warning(
+                            "[DRIFT-SUM] sent=%s got=%s missing=%s",
+                            list(batch_shown), [i.get("id") for i in items], sorted(missing),
+                        )
                     last_err = ""
                     break
                 except Exception as exc:
@@ -1145,8 +1157,24 @@ class DriftAgent:
             for b, r in zip(blocks, rel):
                 b.salience += _REL_WEIGHT * float((r - rel.min()) / span)
             blocks.sort(key=lambda b: (b.numeric_only, -b.salience))
+            text = [b for b in blocks if not b.numeric_only]
+            struct = [b for b in text if b.category != "changed"][:5]
+            rest = [b for b in text if all(b is not s for s in struct)]
+            top = sorted(struct + rest[: max(0, 10 - len(struct))], key=lambda b: -b.salience)
+            top_ids = {id(b) for b in top}
+            blocks = (
+                top
+                + [b for b in text if id(b) not in top_ids]
+                + [b for b in blocks if b.numeric_only]
+            )
         for n, b in enumerate(blocks):
             b.block_id = f"b{n}"
+        ids = [b.block_id for b in blocks]
+        if any(not i for i in ids) or len(set(ids)) != len(ids):
+            return self._partial(
+                state,
+                f"block id assignment broken: {len(set(ids))} unique of {len(ids)}",
+            )
         state["drift_candidates"] = [b.as_dict() for b in blocks]  # type: ignore[typeddict-item]
 
         hostile = {b.block_id for b in blocks if _hostile(b.prior_text) or _hostile(b.current_text)}
@@ -1208,28 +1236,29 @@ class DriftAgent:
         state["drift_findings"] = report["findings"]  # type: ignore[typeddict-item]
         state["report"] = report  # type: ignore[typeddict-item]
 
-        notes = []
+        degraded, info = [], []
         if errors:
-            notes.append(
+            degraded.append(
                 f"{len(errors)} block(s) lost their summary "
                 f"(summary call failed after retry): {next(iter(errors.values()))}"
             )
         if hostile:
-            notes.append(f"{len(hostile)} block(s) withheld by the injection screen")
+            degraded.append(f"{len(hostile)} block(s) withheld by the injection screen")
         if counts["unverified"]:
-            notes.append(f"{counts['unverified']} summary(ies) failed the quote check")
+            info.append(f"{counts['unverified']} summary(ies) failed the quote check")
         num_only = sum(1 for b in blocks if b.numeric_only)
         over_limit = len(eligible) - len(sent)
         if over_limit > 0:
-            notes.append(
-                f"{over_limit} detected block(s) listed as excerpts only "
-                f"(summary limit {self._cfg.max_summaries})"
-            )
+            info.append(f"{over_limit} detected block(s) listed as excerpts only (summary limit {self._cfg.max_summaries})")
         if num_only:
-            notes.append(f"{num_only} numeric-only update(s) not summarized")
-        if notes:
+            info.append(f"{num_only} numeric-only update(s) not summarized")
+        coverage["notes"] = info
+        if sent and counts["quote_anchored"] == 0:
+            first_why = next((f.rationale for f in findings if f.summary_status == "unverified"), "unknown")
+            degraded.append(f"0 of {len(sent)} summaries passed the quote check (first reason: {first_why})")
+        if degraded:
             state["partial_result"] = True
-            state["partial_result_reason"] = "; ".join(notes)
+            state["partial_result_reason"] = "; ".join(degraded)
 
         dump = os.environ.get("FINDOC_DRIFT_DUMP")  # calibration hook, off by default
         if dump:
