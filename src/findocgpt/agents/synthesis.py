@@ -1118,6 +1118,7 @@ logger = logging.getLogger(__name__)
 MAX_SYNTHESIS_CHUNKS = 7
 MAX_CHUNK_CHARS = 2600
 MAX_EVIDENCE_CHARS = 9000  # system prompt ~2.3k tok + max_tokens 2048 + evidence must fit 8000 TPM
+MIN_VIEW_CHARS = 2000  # never shrink a chunk's view below this just to fit one more chunk
 
 # v1 wording kept intentionally: status=VERIFIED explanation steers the LLM
 # to prefer filing-text-confirmed values and flag unconfirmed ones inline,
@@ -1329,12 +1330,29 @@ def _propagate_trailing_citation(answer: str) -> str:
 
 _UNIT_HDR_RE = re.compile(r"\(in (?:thousands|millions|billions)", re.I)
 
+_STEM_SUFFIXES = ("ations", "ation", "ings", "ing", "ers", "er", "ed", "es", "s")
+
+
+def _stem(w: str) -> str:
+    for suf in _STEM_SUFFIXES:
+        if w.endswith(suf) and len(w) - len(suf) >= 4:
+            w = w[: -len(suf)]
+            break
+    return w.rstrip("e")
+
+
+def _cw(text: str) -> set[str]:
+    """content words, crudely stemmed: employee/employees/employed -> 'employ'"""
+    return {_stem(w) for w in _content_words(text)}
+
+
 def _best_window(text, query, size, sub_queries=None):
     if len(text) <= size:
         return text
-    qw = set(_content_words(query))
+    qw = _cw(query)
     for sq in sub_queries or []:
-        qw |= set(_content_words(sq))
+        qw |= _cw(sq)
+    wants_qty = bool(re.search(r"\b(how many|number of|count|total)\b", query, re.I))
 
     units = []
     for ln in text.split("\n"):
@@ -1342,12 +1360,12 @@ def _best_window(text, query, size, sub_queries=None):
             units.extend(p for p in re.split(r"(?<=[.!?])\s+", ln) if p)
         elif ln.strip():
             units.append(ln)
-    uw = [_content_words(u) for u in units]
+    uw = [_cw(u) for u in units]
 
     def score(i, words):
         s = len(words & uw[i])
         if s and " | " in units[i] and re.search(r"\d", units[i]):
-            s += 2  # old numeric-row bonus, unchanged
+            s += 2  # numeric table-row bonus (restored)
         return s
 
     chosen, used = set(), 0
@@ -1361,7 +1379,7 @@ def _best_window(text, query, size, sub_queries=None):
                 df[w] = df.get(w, 0) + 1
         for sq in sub_queries:
             # drop words in >25% of units (company name, "report"...)
-            g = {w for w in _content_words(sq) if df.get(w, 0) <= max(2, n // 4)}
+            g = {w for w in _cw(sq) if df.get(w, 0) <= max(2, n // 4)}
             if not g:
                 continue
             ranked = sorted(range(n), key=lambda i: (-len(g & uw[i]), i))
@@ -1474,30 +1492,23 @@ def _format_synthesis_prompt(
     demoted = demoted_ids(conflicts)
     if demoted:
         chunks = [c for c in chunks if c["chunk_id"] not in demoted]
+
     pinned_ctx = {
         v["source_chunk_id"]: v.get("path_a_context")
         for v in (numeric_verifications or [])
         if v.get("source_chunk_id")
-    }
-    # ranked = sorted(
-    #     chunks,
-    #     key=lambda c: (
-    #         not c.get("in_hint", False),
-    #         c.get("rank_in_year", 0),
-    #         -c.get("score", 0),
-    #     ),
-    # )
-    # logger.warning(
-    #     "[PICK-DBG] ranked=%s",
-    #     [(c["chunk_id"], c.get("fiscal_year"), c.get("rank_in_year"),
-    #       round(c.get("score", 0), 2), c.get("in_hint")) for c in ranked],
-    # )
-    # picked = ranked[:max_chunks] + [
-    #     c for c in ranked[max_chunks:] if c["chunk_id"] in pinned_ctx
-    # ]
-    # # numeric-verified chunks first so dedupe/budget never drop them
-    # picked.sort(key=lambda c: c["chunk_id"] not in pinned_ctx)
+    } 
     
+    # same parent text under several child ids: keep the best-scored child only
+    _seen_parent: set[str] = set()
+    _unique = []
+    for c in sorted(chunks, key=lambda c: -c.get("score", 0)):
+        pk = c.get("parent_chunk_id") or c["chunk_id"]
+        if pk in _seen_parent and c["chunk_id"] not in pinned_ctx:
+            continue
+        _seen_parent.add(pk)
+        _unique.append(c)
+    chunks = _unique
     
     ranked = sorted(
         chunks,
@@ -1576,11 +1587,12 @@ def _format_synthesis_prompt(
         if candidates:
             _add_candidate(candidates[0])
 
-    # Third pass: fill remaining slots by reranker score.
+    # Third pass: fill by reranker score, but never shrink views below MIN_VIEW_CHARS.
+    fill_cap = max(len(picked), min(max_chunks, evidence_chars // MIN_VIEW_CHARS))
     for c in ranked:
-        _add_candidate(c)
-        if len(picked) >= max_chunks:
+        if len(picked) >= fill_cap:
             break
+        _add_candidate(c)
 
     # Numeric-verified chunks must always survive selection, even past max_chunks.
     for c in ranked:
