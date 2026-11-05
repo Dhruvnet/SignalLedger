@@ -490,33 +490,56 @@ def _flag_uncited(answer: str, derived: list[str] | None = None) -> str:
     return answer
 
 
+# def _verification_report_from_drift_report(report: dict) -> list[dict]:
+#     """Reshape only. No re-verification. `passed` is True only when a model
+#     summary's quote was found verbatim in the source excerpt. Detected-but-not-
+#     summarized blocks are NOT passed: nothing about them was checked."""
+#     out = []
+#     shown = [f for f in report.get("findings", []) if not f.get("numeric_only")][:10]
+#     for i, f in enumerate(shown):
+#         status = f.get("summary_status")
+#         cur = f.get("current_chunk_ids") or []
+#         pri = f.get("prior_chunk_ids") or []
+#         label = "detected_not_summarized" if status == "unsummarized" else status
+#         out.append(
+#             {
+#                 "claim_id": f.get("block_id", f"finding-{i}"),
+#                 "cited_chunk_id": (cur or pri or [None])[0],
+#                 "prior_chunk_ids": pri,
+#                 "current_chunk_ids": cur,
+#                 "label": label,
+#                 "passed": status == "quote_anchored",
+#                 "category": f.get("category"),
+#                 "evidence_quote": f.get("evidence_quote", ""),
+#                 "rationale": f.get("rationale", ""),
+#             }
+#         )
+#     return out
+
 def _verification_report_from_drift_report(report: dict) -> list[dict]:
-    """Reshape only. No re-verification. `passed` is True only when a model
-    summary's quote was found verbatim in the source excerpt. Detected-but-not-
-    summarized blocks are NOT passed: nothing about them was checked."""
+    """Reshape only, one entry per topic GROUP. `passed` is True only when the
+    group summary's quote was found verbatim in its excerpts. No cap."""
     out = []
-    shown = [f for f in report.get("findings", []) if not f.get("numeric_only")][:10]
-    for i, f in enumerate(shown):
-        status = f.get("summary_status")
-        cur = f.get("current_chunk_ids") or []
-        pri = f.get("prior_chunk_ids") or []
-        label = "detected_not_summarized" if status == "unsummarized" else status
+    for i, g in enumerate(report.get("groups", [])):
+        status = g.get("summary_status")
+        pri = g.get("cite_prior_chunk_ids") or g.get("prior_chunk_ids") or []
+        cur = g.get("cite_current_chunk_ids") or g.get("current_chunk_ids") or []
+        cats = [c for c, n in (g.get("category_counts") or {}).items() if n]
         out.append(
             {
-                "claim_id": f.get("block_id", f"finding-{i}"),
+                "claim_id": g.get("group_id", f"group-{i}"),
                 "cited_chunk_id": (cur or pri or [None])[0],
                 "prior_chunk_ids": pri,
                 "current_chunk_ids": cur,
-                "label": label,
+                "label": "detected_not_summarized" if status == "unsummarized" else status,
                 "passed": status == "quote_anchored",
-                "category": f.get("category"),
-                "evidence_quote": f.get("evidence_quote", ""),
-                "rationale": f.get("rationale", ""),
+                "category": cats[0] if len(cats) == 1 else "mixed",
+                "evidence_quote": g.get("evidence_quote", ""),
+                "rationale": g.get("rationale", ""),
             }
         )
     return out
-
-
+    
 def _apply_xbrl_markers(
     answer: str, xbrl_claims: list, xbrl_verification_entries: list[dict]
 ) -> str:

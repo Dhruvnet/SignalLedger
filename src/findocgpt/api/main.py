@@ -588,6 +588,7 @@ def research(
                 "ingest_triggers": state.get("ingest_triggers"),
                 "drift_findings": state.get("drift_findings"),
                 "drift_coverage": state.get("drift_coverage"),
+                "drift_report": state.get("report"),
             },
         }
 
@@ -641,6 +642,7 @@ def research_stream(
                     "ingest_triggers": state.get("ingest_triggers"),
                     "drift_findings": state.get("drift_findings"),
                     "drift_coverage": state.get("drift_coverage"),
+                    "drift_report": state.get("report"),           
                 }
             q.put(("done", payload))
         except GroqClientError as exc:
