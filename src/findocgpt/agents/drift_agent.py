@@ -426,7 +426,7 @@
 # # #             #             evidence_quote=result.evidence_quote,
 # # #             #         )
 # # #             #     )
-            
+
 # # #             def _other_year_text(claim_text, year, fallback):
 # # #                 if self._retrieve_other_year is None:
 # # #                     return fallback
@@ -435,7 +435,7 @@
 # # #                 )
 # # #                 got = [g[:1200] for g in got[:3]]
 # # #                 return "\n\n".join(dict.fromkeys(got + [fallback]))
-            
+
 # # #             def _run_comparison(args):
 # # #                 claim_id, cited_id, compared_id, claim_text = args
 # # #                 category = raw_by_claim_id[claim_id].get("category")
@@ -483,8 +483,8 @@
 # # #                     current_text = cited_text
 # # #                 else:
 # # #                     return fail(f"unknown category {category!r}")
-                
-                
+
+
 # # #                 if category in ("new", "removed"):
 # # #                     other_side = current_text if category == "removed" else prior_text
 # # #                     h_words = _content_words(claim_text)
@@ -510,12 +510,12 @@
 # # #                 gate_ok, _ = content_overlap_gate(cited_text, claim_text)
 # # #                 if not gate_ok:
 # # #                     return fail("claim shares no topical words with its cited chunk")
-                
+
 # # #                 h_words = _content_words(claim_text)
 # # #                 cov = len(h_words & _content_words(cited_text)) / max(len(h_words), 1)
 # # #                 if cov < 0.35:
 # # #                     return fail(f"cited chunk covers only {cov:.0%} of claim vocabulary")
-                
+
 # # #                 result = self._entailment.check_comparison(
 # # #                     prior_premise=prior_text,
 # # #                     current_premise=current_text,
@@ -583,8 +583,8 @@
 # # #             state["partial_result_reason"] = (
 # # #                 f"{len(flagged)} of {len(findings)} drift findings failed "
 # # #                 f"cross-year verification and were withheld"
-# # #             )   
-        
+# # #             )
+
 
 # # #         state["drift_findings"] = [f.__dict__ for f in findings]
 # # #         state["report"] = {
@@ -842,9 +842,6 @@
 # #             f"units prior={len(prior_units)} current={len(current_units)} candidates={len(candidate_dicts)} passed={len(passed)} flagged={len(flagged)}",
 # #         )
 # #         return state
-
-
-
 
 
 # """Drift orchestration. Detection and verification are code. The model gets
@@ -1111,8 +1108,8 @@
 #                 for b in batch:
 #                     errors[b.block_id] = last_err
 #         return sent, shown, described, errors
-    
-    
+
+
 #     def run(self, state: FinDocState) -> FinDocState:
 #         years = sorted(state.get("resolved_years", []))
 #         if len(years) < 2:
@@ -1276,16 +1273,17 @@
 #         return state
 
 
-# 
-# 
-# 
-# 
-# 
-# 
-# 
+#
+#
+#
+#
+#
+#
+#
 """Drift orchestration. Detection and verification are code. The model only
 phrases a title + summary per topic GROUP of detected blocks; every group
 summary is quote-checked against the excerpts it was shown."""
+
 from __future__ import annotations
 
 import json
@@ -1323,11 +1321,12 @@ logger = logging.getLogger(__name__)
 @dataclass
 class DriftFinding:
     """One detected block. Summaries live on the group, not the block."""
+
     block_id: str
-    category: str                 # new | removed | changed
+    category: str  # new | removed | changed
     section: str
     section_level: bool
-    summary_status: str           # in_group | numeric_only | withheld_injection
+    summary_status: str  # in_group | numeric_only | withheld_injection
     summary: str | None
     evidence_quote: str
     rationale: str
@@ -1346,14 +1345,16 @@ class DriftGroup:
     section: str
     title: str | None
     summary: str | None
-    summary_status: str           # quote_anchored | unverified | unsummarized | withheld_injection
+    summary_status: (
+        str  # quote_anchored | unverified | unsummarized | withheld_injection
+    )
     evidence_quote: str
     rationale: str
     category_counts: dict
     block_ids: list[str]
     prior_chunk_ids: list[str]
     current_chunk_ids: list[str]
-    cite_prior_chunk_ids: list[str]    # chunks whose block text contains the quote
+    cite_prior_chunk_ids: list[str]  # chunks whose block text contains the quote
     cite_current_chunk_ids: list[str]
     salience: float
     blocks: list[dict]
@@ -1369,10 +1370,10 @@ class DriftConfig:
     unchanged_ratio: float = 0.93
     rescue_threshold: float = 0.70
     rescue_overlap: float = 0.20
-    max_summaries: int = 10            # legacy, unused
-    summary_batch_size: int = 5        # legacy, unused
-    excerpt_chars: int = 600           # legacy, unused
-    prompt_token_budget: int = 5000    # legacy, unused
+    max_summaries: int = 10  # legacy, unused
+    summary_batch_size: int = 5  # legacy, unused
+    excerpt_chars: int = 600  # legacy, unused
+    prompt_token_budget: int = 5000  # legacy, unused
     group_cosine: float = 0.55
     group_gap: int = 3
     max_group_blocks: int = 8
@@ -1422,7 +1423,9 @@ def load_drift_config(path: Path | None = None) -> DriftConfig:
         max_group_blocks=int(raw.get("max_group_blocks", d.max_group_blocks)),
         max_group_summaries=int(raw.get("max_group_summaries", d.max_group_summaries)),
         group_excerpt_chars=int(raw.get("group_excerpt_chars", d.group_excerpt_chars)),
-        summary_token_budget=int(raw.get("summary_token_budget", d.summary_token_budget)),
+        summary_token_budget=int(
+            raw.get("summary_token_budget", d.summary_token_budget)
+        ),
     )
 
 
@@ -1430,7 +1433,9 @@ def load_drift_config(path: Path | None = None) -> DriftConfig:
 def get_evidence_pack(state: FinDocState) -> dict[str, Any]:
     pack = state.get("evidence_pack")
     if pack is None:
-        raise RuntimeError("evidence_pack not populated — retrieval stage must run first")
+        raise RuntimeError(
+            "evidence_pack not populated — retrieval stage must run first"
+        )
     return pack
 
 
@@ -1463,7 +1468,9 @@ _MAX_QUOTE_WORDS = 25
 
 
 def _hostile(text: str) -> bool:
-    return bool(text) and (bool(contains_injection_signal(text)) or detect_injection(text) is not None)
+    return bool(text) and (
+        bool(contains_injection_signal(text)) or detect_injection(text) is not None
+    )
 
 
 def _excerpt(text: str, limit: int) -> str:
@@ -1503,7 +1510,9 @@ def _trim_quote(quote: str, max_words: int = _MAX_QUOTE_WORDS) -> str:
     return " ".join(ws)
 
 
-def _verify(item: dict, shown_prior: str, shown_current: str, category: str) -> tuple[bool, str]:
+def _verify(
+    item: dict, shown_prior: str, shown_current: str, category: str
+) -> tuple[bool, str]:
     summary, quote = item.get("summary"), item.get("quote")
     if not isinstance(summary, str) or not summary.strip():
         return False, "summary missing"
@@ -1530,7 +1539,9 @@ def _verify(item: dict, shown_prior: str, shown_current: str, category: str) -> 
     return True, "quote found verbatim in source excerpt"
 
 
-def _verify_group(item: dict, parts_prior: list[str], parts_current: list[str]) -> tuple[bool, str]:
+def _verify_group(
+    item: dict, parts_prior: list[str], parts_current: list[str]
+) -> tuple[bool, str]:
     title = item.get("title")
     if not isinstance(title, str) or not title.strip():
         return False, "title missing"
@@ -1563,7 +1574,9 @@ def _group_salience(members: list[Block]) -> float:
     return max(b.salience for b in members) + 0.5 * math.log1p(len(members))
 
 
-def _group_blocks(blocks: list[Block], vec_of: dict[int, np.ndarray], cfg: DriftConfig) -> list[list[Block]]:
+def _group_blocks(
+    blocks: list[Block], vec_of: dict[int, np.ndarray], cfg: DriftConfig
+) -> list[list[Block]]:
     """Greedy topic grouping, same item only. A block joins the best existing
     group when cosine(block, group centroid) + 0.10 if document-adjacent
     >= group_cosine. Whole-section blocks stay alone. Deterministic."""
@@ -1583,7 +1596,9 @@ def _group_blocks(blocks: list[Block], vec_of: dict[int, np.ndarray], cfg: Drift
                 if not g["open"] or len(g["members"]) >= cfg.max_group_blocks:
                     continue
                 c = g["sum"] / max(float(np.linalg.norm(g["sum"])), 1e-9)
-                score = float(v @ c) + (0.10 if abs(a - g["last"]) <= cfg.group_gap else 0.0)
+                score = float(v @ c) + (
+                    0.10 if abs(a - g["last"]) <= cfg.group_gap else 0.0
+                )
                 if score > best_score:
                     best, best_score = g, score
             if best is not None and best_score >= cfg.group_cosine:
@@ -1595,6 +1610,7 @@ def _group_blocks(blocks: list[Block], vec_of: dict[int, np.ndarray], cfg: Drift
         out.extend(g["members"] for g in gs)
     return out
 
+
 _MOVED_OVERLAP = 0.80  # share of a block's content words found in the other year's item
 
 
@@ -1602,7 +1618,9 @@ def _item_vocab(blocks_text: dict[str, str], item: str) -> set[str]:
     return content_words(blocks_text.get(item, ""))
 
 
-def _mark_moved(blocks: list[Block], prior_by_item: dict[str, str], current_by_item: dict[str, str]) -> int:
+def _mark_moved(
+    blocks: list[Block], prior_by_item: dict[str, str], current_by_item: dict[str, str]
+) -> int:
     """removed/new blocks whose wording still exists elsewhere in the other
     year's same item are reclassified 'moved' (reworded or relocated)."""
     n = 0
@@ -1637,10 +1655,14 @@ class DriftAgent:
     def _partial(state: FinDocState, reason: str) -> FinDocState:
         state["partial_result"] = True
         state["partial_result_reason"] = reason
-        log_trace(state, "drift_agent", "drift_agent", state["query"], f"SKIPPED: {reason}")
+        log_trace(
+            state, "drift_agent", "drift_agent", state["query"], f"SKIPPED: {reason}"
+        )
         return state
 
-    def _group_prompt(self, gid: str, members: list[Block]) -> tuple[str, list[str], list[str]]:
+    def _group_prompt(
+        self, gid: str, members: list[Block]
+    ) -> tuple[str, list[str], list[str]]:
         per = max(120, self._cfg.group_excerpt_chars // max(1, len(members)) // 2)
         lines, priors, currents = [], [], []
         for b in members:
@@ -1651,7 +1673,9 @@ class DriftAgent:
             if sc:
                 currents.append(sc)
             tag = " (entire section)" if b.section_level else ""
-            lines.append(f"- {b.category}{tag} | PRIOR: {sp or '(none)'} | CURRENT: {sc or '(none)'}")
+            lines.append(
+                f"- {b.category}{tag} | PRIOR: {sp or '(none)'} | CURRENT: {sc or '(none)'}"
+            )
         head = f"[{gid}] section={members[0].item} lines={len(members)}"
         return head + "\n" + "\n".join(lines), priors, currents
 
@@ -1672,7 +1696,9 @@ class DriftAgent:
         used = 0
         for gid, text in prompts:
             cost = len(text) // 4 + 1
-            if cur_b and (used + cost > self._cfg.summary_token_budget or len(cur_b) >= 6):
+            if cur_b and (
+                used + cost > self._cfg.summary_token_budget or len(cur_b) >= 6
+            ):
                 batches.append(cur_b)
                 cur_b, used = [], 0
             cur_b.append((gid, text))
@@ -1703,17 +1729,20 @@ class DriftAgent:
                     described[iid] = item
             missing = ids - set(described)
             if missing:
-                logger.warning("[DRIFT-SUM] sent=%s missing=%s", sorted(ids), sorted(missing))
+                logger.warning(
+                    "[DRIFT-SUM] sent=%s missing=%s", sorted(ids), sorted(missing)
+                )
 
         for batch in batches:
             run_batch(batch)
         return [gid for gid, _ in todo], shown, described, errors
-    
-    
+
     def run(self, state: FinDocState) -> FinDocState:
         years = sorted(state.get("resolved_years", []))
         if len(years) < 2:
-            return self._partial(state, "drift agent needs 2 resolved fiscal years, got fewer")
+            return self._partial(
+                state, "drift agent needs 2 resolved fiscal years, got fewer"
+            )
         prior_year, current_year = years[-2:]
         chunks = get_evidence_pack(state).get("chunks", [])
         prior_chunks = [c for c in chunks if c.get("fiscal_year") == prior_year]
@@ -1728,8 +1757,10 @@ class DriftAgent:
         t0 = time.perf_counter()
         try:
             det = detect_drift(
-                prior_chunks, current_chunks,
-                self._embedder.embed_documents, self._cfg.align_config(),
+                prior_chunks,
+                current_chunks,
+                self._embedder.embed_documents,
+                self._cfg.align_config(),
             )
         except DriftInputError as exc:
             return self._partial(state, str(exc))
@@ -1747,7 +1778,9 @@ class DriftAgent:
             prior_by_item[k] = prior_by_item.get(k, "") + " " + str(c.get("text", ""))
         for c in current_chunks:
             k = str(c.get("item_key") or c.get("section") or "")
-            current_by_item[k] = current_by_item.get(k, "") + " " + str(c.get("text", ""))
+            current_by_item[k] = (
+                current_by_item.get(k, "") + " " + str(c.get("text", ""))
+            )
         moved_n = _mark_moved(blocks, prior_by_item, current_by_item)
         vec_of: dict[int, np.ndarray] = {}
         if blocks:
@@ -1775,7 +1808,11 @@ class DriftAgent:
             )
         state["drift_candidates"] = [b.as_dict() for b in blocks]  # type: ignore[typeddict-item]
 
-        hostile = {b.block_id for b in blocks if _hostile(b.prior_text) or _hostile(b.current_text)}
+        hostile = {
+            b.block_id
+            for b in blocks
+            if _hostile(b.prior_text) or _hostile(b.current_text)
+        }
         text_blocks = [b for b in blocks if not b.numeric_only]
         clean = [b for b in text_blocks if b.block_id not in hostile]
         raw_groups = _group_blocks(clean, vec_of, self._cfg)
@@ -1784,7 +1821,9 @@ class DriftAgent:
         t_rel = time.perf_counter() - t1
         logger.warning(
             "[DRIFT-GROUPS] blocks=%d groups=%d sizes=%s",
-            len(clean), len(named), [len(g) for _, g in named],
+            len(clean),
+            len(named),
+            [len(g) for _, g in named],
         )
 
         t2 = time.perf_counter()
@@ -1794,7 +1833,9 @@ class DriftAgent:
         t_llm = time.perf_counter() - t2
         logger.warning(
             "[DRIFT-TIMING] detect=%.2fs relevance=%.2fs llm=%.2fs",
-            t_detect, t_rel, t_llm,
+            t_detect,
+            t_rel,
+            t_llm,
         )
         sent_set = set(sent_ids)
 
@@ -1805,17 +1846,34 @@ class DriftAgent:
                 prior_x = current_x = "[text withheld: failed injection screen]"
                 status, why = "withheld_injection", "text failed the injection screen"
             elif b.numeric_only:
-                status, why = "numeric_only", "numeric-only update; figures differ, wording does not"
+                status, why = (
+                    "numeric_only",
+                    "numeric-only update; figures differ, wording does not",
+                )
             return DriftFinding(
-                block_id=b.block_id, category=b.category, section=b.item,
-                section_level=b.section_level, summary_status=status,
-                summary=None, evidence_quote="", rationale=why,
-                prior_chunk_ids=b.prior_chunk_ids, current_chunk_ids=b.current_chunk_ids,
-                prior_excerpt=prior_x, current_excerpt=current_x,
-                salience=round(b.salience, 3), numeric_only=b.numeric_only, group_id=gid,
+                block_id=b.block_id,
+                category=b.category,
+                section=b.item,
+                section_level=b.section_level,
+                summary_status=status,
+                summary=None,
+                evidence_quote="",
+                rationale=why,
+                prior_chunk_ids=b.prior_chunk_ids,
+                current_chunk_ids=b.current_chunk_ids,
+                prior_excerpt=prior_x,
+                current_excerpt=current_x,
+                salience=round(b.salience, 3),
+                numeric_only=b.numeric_only,
+                group_id=gid,
             )
 
-        counts = {"quote_anchored": 0, "unverified": 0, "unsummarized": 0, "withheld_injection": 0}
+        counts = {
+            "quote_anchored": 0,
+            "unverified": 0,
+            "unsummarized": 0,
+            "withheld_injection": 0,
+        }
         group_objs: list[DriftGroup] = []
         for gid, members in named:
             status, title, summary, quote = "unsummarized", None, None, ""
@@ -1853,12 +1911,21 @@ class DriftAgent:
                 cat_counts[b.category] = cat_counts.get(b.category, 0) + 1
             group_objs.append(
                 DriftGroup(
-                    group_id=gid, section=members[0].item, title=title, summary=summary,
-                    summary_status=status, evidence_quote=quote, rationale=why,
+                    group_id=gid,
+                    section=members[0].item,
+                    title=title,
+                    summary=summary,
+                    summary_status=status,
+                    evidence_quote=quote,
+                    rationale=why,
                     category_counts=cat_counts,
                     block_ids=[b.block_id for b in members],
-                    prior_chunk_ids=list(dict.fromkeys(c for b in members for c in b.prior_chunk_ids)),
-                    current_chunk_ids=list(dict.fromkeys(c for b in members for c in b.current_chunk_ids)),
+                    prior_chunk_ids=list(
+                        dict.fromkeys(c for b in members for c in b.prior_chunk_ids)
+                    ),
+                    current_chunk_ids=list(
+                        dict.fromkeys(c for b in members for c in b.current_chunk_ids)
+                    ),
                     cite_prior_chunk_ids=list(dict.fromkeys(cite_p)),
                     cite_current_chunk_ids=list(dict.fromkeys(cite_c)),
                     salience=round(_group_salience(members), 3),
@@ -1872,19 +1939,28 @@ class DriftAgent:
             counts["withheld_injection"] += 1
             group_objs.append(
                 DriftGroup(
-                    group_id=gid, section=b.item, title=None, summary=None,
-                    summary_status="withheld_injection", evidence_quote="",
+                    group_id=gid,
+                    section=b.item,
+                    title=None,
+                    summary=None,
+                    summary_status="withheld_injection",
+                    evidence_quote="",
                     rationale="text failed the injection screen",
-                    category_counts={b.category: 1}, block_ids=[b.block_id],
-                    prior_chunk_ids=[], current_chunk_ids=[],
-                    cite_prior_chunk_ids=[], cite_current_chunk_ids=[],
+                    category_counts={b.category: 1},
+                    block_ids=[b.block_id],
+                    prior_chunk_ids=[],
+                    current_chunk_ids=[],
+                    cite_prior_chunk_ids=[],
+                    cite_current_chunk_ids=[],
                     salience=round(b.salience, 3),
                     blocks=[asdict(_finding(b, gid, True))],
                 )
             )
 
         numeric_findings = [
-            asdict(_finding(b, "", b.block_id in hostile)) for b in blocks if b.numeric_only
+            asdict(_finding(b, "", b.block_id in hostile))
+            for b in blocks
+            if b.numeric_only
         ]
         flat = [bf for g in group_objs for bf in g.blocks] + numeric_findings
 
@@ -1918,29 +1994,48 @@ class DriftAgent:
         anchored = counts["quote_anchored"]
         if sent_ids and anchored == 0:
             first_why = next(
-                (g.rationale for g in group_objs
-                 if g.group_id in sent_set and g.summary_status != "quote_anchored"),
+                (
+                    g.rationale
+                    for g in group_objs
+                    if g.group_id in sent_set and g.summary_status != "quote_anchored"
+                ),
                 "unknown",
             )
-            degraded.append(f"0 of {len(sent_ids)} group summaries passed the quote check (first reason: {first_why})")
+            degraded.append(
+                f"0 of {len(sent_ids)} group summaries passed the quote check (first reason: {first_why})"
+            )
         elif sent_ids and anchored / len(sent_ids) < 0.5:
-            degraded.append(f"only {anchored} of {len(sent_ids)} group summaries passed the quote check")
+            degraded.append(
+                f"only {anchored} of {len(sent_ids)} group summaries passed the quote check"
+            )
         if counts["unverified"]:
-            info.append(f"{counts['unverified']} group summary(ies) failed the quote check")
+            info.append(
+                f"{counts['unverified']} group summary(ies) failed the quote check"
+            )
         over = len(named) - len(sent_ids)
         if over > 0:
-            info.append(f"{over} group(s) listed without a summary (limit {self._cfg.max_group_summaries})")
+            info.append(
+                f"{over} group(s) listed without a summary (limit {self._cfg.max_group_summaries})"
+            )
         if numeric_findings:
-            info.append(f"{len(numeric_findings)} numeric-only update(s) not summarized")
+            info.append(
+                f"{len(numeric_findings)} numeric-only update(s) not summarized"
+            )
         coverage["notes"] = info
         if degraded:
             state["partial_result"] = True
             state["partial_result_reason"] = "; ".join(degraded)
 
         log_trace(
-            state, "drift_agent", "drift_agent", state["query"],
+            state,
+            "drift_agent",
+            "drift_agent",
+            state["query"],
             f"units prior={det.coverage['prior_units']} current={det.coverage['current_units']} "
             f"blocks={len(blocks)} groups={len(group_objs)} anchored={anchored} "
             f"unverified={counts['unverified']} withheld={counts['withheld_injection']}",
         )
         return state
+    
+    
+    

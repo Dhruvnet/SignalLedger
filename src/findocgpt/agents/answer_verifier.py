@@ -538,7 +538,7 @@ def _verification_report_from_drift_report(report: dict) -> list[dict]:
                 "rationale": g.get("rationale", ""),
             }
         )
-    return out
+    return out   
     
 def _apply_xbrl_markers(
     answer: str, xbrl_claims: list, xbrl_verification_entries: list[dict]
