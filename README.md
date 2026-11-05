@@ -2,9 +2,7 @@
 
 Agentic RAG over SEC 10-K filings. Ask a question about one company and get a cited answer. Numeric answers are cross-checked against SEC XBRL data, prose claims are checked by an entailment judge, and a separate path compares risk-factor language between two fiscal years ("drift").
 
-> **Status: research / portfolio system, not production.** Read [Known issues](#known-issues) before trusting any output. How it works internally is in [ARCHITECTURE.md](ARCHITECTURE.md).
-
----
+**Status: research / portfolio system, not production.** Read [Known issues](#known-issues) before trusting any output. How it works internally is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## What it does
 
@@ -12,9 +10,9 @@ Agentic RAG over SEC 10-K filings. Ask a question about one company and get a ci
 |---|---|---|
 | "What was Apple's net income in fiscal 2023?" | `numeric` | Retrieves filing text, extracts the number, cross-checks it against SEC XBRL. When XBRL has the value, the answer is written by code, not the LLM. |
 | "What did Tesla say about supply chain risk in 2023?" | `general` | Hybrid retrieval (dense + BM25), rerank, LLM answer with chunk citations, each claim checked by an entailment judge. |
-| "How did NVIDIA's Item 1A language change between fiscal 2022 and 2023?" | `drift` | Loads both full sections, aligns sentences by embedding, reports new / removed / changed blocks with quoted evidence. |
+| "How did NVIDIA's Item 1A language change between fiscal 2022 and 2023?" | `drift` | Loads both full sections, aligns sentences by embedding, groups the detected new / removed / changed blocks into topic groups, and reports every group with quoted evidence (3 blocks per group in the printed answer, all blocks in `drift_report`). |
 
-Constraints you will hit: **one company per request**, only filings you have ingested, 10-K sections only.
+Constraints you will hit: one company per request, only filings you have ingested, 10-K sections only.
 
 ## Features (things that work today)
 
@@ -24,7 +22,7 @@ Constraints you will hit: **one company per request**, only filings you have ing
 - Dual-path numeric verification (filing text vs XBRL) for 5 concepts: revenue, net income, interest income, interest capitalized, operating cash flow
 - Per-claim citation checking with an LLM entailment judge plus two no-LLM gates
 - Prompt-injection handling on retrieved text and on the query
-- Year-over-year drift detection for Items 1A and 1C
+- Year-over-year drift detection for Items 1A and 1C, clustered into topic groups, plain-text output
 - FastAPI service with SSE progress streaming and background ingestion
 - Evaluation harness: retrieval ablation with significance tests, end-to-end eval, injection eval, judge calibration
 
@@ -45,15 +43,15 @@ Constraints you will hit: **one company per request**, only filings you have ing
 
 ## Prerequisites
 
-- Python **3.11+**
+- Python 3.11+
 - Docker (for Postgres)
-- A **Pinecone** account and an index you create yourself (see step 3)
-- A **Groq** API key
-- A SEC-compliant `User-Agent` string (`"Your Name your.email@example.com"`). SEC returns 403 without one.
+- A Pinecone account and an index you create yourself (see step 2)
+- A Groq API key
+- A SEC-compliant User-Agent string (`"Your Name your.email@example.com"`). SEC returns 403 without one.
 - Network access to `huggingface.co` on first run (model weights download)
 - Optional: a Gemini API key, only for `scripts/run_e2e_eval.py`
 
-CPU is enough. The drift path embeds hundreds of sentences per request on CPU, so expect it to be the slowest query type.
+CPU is enough. The drift path embeds hundreds of sentences per request on CPU, so expect it to be the slowest query type. Drift also makes up to about 8 LLM summary calls per request, so it is the most exposed to Groq token-per-minute limits.
 
 ## Installation
 
@@ -63,7 +61,9 @@ python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 ```
 
-`pyproject.toml` was reconstructed from the old `egg-info` plus the imports found in the code. A dry-run resolves cleanly, but a full install has not been verified, so dependency pins are unconfirmed. `pinecone>=9` is required (older versions lack the `pinecone.errors.exceptions` module the code imports). If something is missing, run `pip freeze` in a working environment and pin from that.
+`pyproject.toml` was reconstructed from the old egg-info plus the imports found in the code. A dry-run resolves cleanly, but a full install has not been verified, so dependency pins are unconfirmed. `pinecone>=9` is required (older versions lack the `pinecone.errors.exceptions` module the code imports). If something is missing, run `pip freeze` in a working environment and pin from that.
+
+On Windows PowerShell activate with `.venv\Scripts\Activate.ps1`.
 
 ## Configuration
 
@@ -74,7 +74,7 @@ cp .env.example .env
 | Variable | Required | Purpose |
 |---|---|---|
 | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | yes | Read by `docker-compose.yml` to create the database |
-| `POSTGRES_DSN` | **yes** | App connection string, e.g. `postgresql://user:pass@localhost:5432/dbname`. Set this one. Some code reads it directly and ignores `DATABASE_URL`. |
+| `POSTGRES_DSN` | yes | App connection string, e.g. `postgresql://user:pass@localhost:5432/dbname`. Set this one. Some code reads it directly and ignores `DATABASE_URL`. |
 | `DATABASE_URL` | no | Fallback alias that only `PostgresStore` accepts |
 | `GROQ_API_KEY` | yes | All LLM calls |
 | `PINECONE_API_KEY` | yes | Vector store |
@@ -89,7 +89,9 @@ cp .env.example .env
 | `FINDOC_DRIFT_DUMP` | no | Path to dump drift blocks for threshold calibration |
 | `GEMINI_API_KEY`, `EVAL_JUDGE_MODEL` | eval only | End-to-end eval judge. Check the model id exists for your key. |
 
-Tunable pipeline parameters live in `configs/`. **Only `retrieval.yaml` and parts of `agents.yaml` are actually read by the code.** See [ARCHITECTURE.md §15](ARCHITECTURE.md#15-configuration-and-tunables) before editing the others.
+Tunable pipeline parameters live in `configs/`. Only `retrieval.yaml` and parts of `agents.yaml` (`agents:` and `drift:` blocks) are actually read by the code. See ARCHITECTURE.md section 15 before editing the others. Drift grouping is controlled by `drift.group_cosine` (0.70), `group_gap`, `max_group_blocks` and `max_group_summaries`; see DRIFT_AGENT.md.
+
+Generated local state, all gitignored or safe to delete: `data/raw/` (cached filing HTML), `data/processed/` (BM25 JSON), `data/traces/` (per-query traces), `data/cache/` (reserved for an embedding cache; see Known issues, it is not working yet).
 
 ## Running it
 
@@ -102,11 +104,11 @@ docker volume create findocgpt_signalledger_pgdata
 docker compose up -d
 ```
 
-`schema.sql` runs automatically **only on the first start of an empty volume**.
+`schema.sql` runs automatically only on the first start of an empty volume.
 
 ### 2. Create the Pinecone index
 
-The code never creates it. Create an index named `findocgpt` (or whatever `PINECONE_INDEX_NAME` says) with **dimension 384**. The code does not set a metric; cosine is the natural choice for BGE embeddings, but confirm this against your own retrieval results.
+The code never creates it. Create an index named `findocgpt` (or whatever `PINECONE_INDEX_NAME` says) with dimension 384. The code does not set a metric; cosine is the natural choice for BGE embeddings, but confirm this against your own retrieval results.
 
 ### 3. Ingest filings
 
@@ -116,7 +118,7 @@ Retrieval returns nothing until filings are indexed.
 python scripts/run_ingestion.py --ticker AAPL --years 2022 2023
 ```
 
-Flags: `--prefer-amendment` (prefer 10-K/A), `--fake-embedder` (offline plumbing test only, retrieval will be meaningless). A filing is `complete` only after Postgres, Pinecone and BM25 reconcile. Filings land in `ingested_filings`; raw HTML is cached under `data/raw/`.
+Flags: `--prefer-amendment` (prefer 10-K/A), `--fake-embedder` (offline plumbing test only, retrieval will be meaningless). A filing is complete only after Postgres, Pinecone and BM25 reconcile. Filings land in `ingested_filings`; raw HTML is cached under `data/raw/`.
 
 ### 4. Serve
 
@@ -124,7 +126,7 @@ Flags: `--prefer-amendment` (prefer 10-K/A), `--fake-embedder` (offline plumbing
 uvicorn findocgpt.api.main:app --port 8000
 ```
 
-**Run exactly one worker.** Ingest tracking and the BM25 index live in process memory. Startup loads both models and warms them up, so the first boot is slow.
+Run exactly one worker. Ingest tracking and the BM25 index live in process memory. Startup loads both models and warms them up, so the first boot is slow.
 
 ### 5. Ask
 
@@ -157,6 +159,13 @@ Response shape:
 ```
 
 Always check `partial_result` and `verification`. A response with `partial_result: true` is incomplete by design, and its reason tells you why (for example "FY2022 not ingested", or "retrieval returned zero chunks").
+
+For drift queries:
+
+- `answer` is plain text (no markdown): a header, then numbered topic groups, then numeric-only updates, then a coverage line. Each group prints at most 3 of its blocks and says "+N more" for the rest.
+- `verification` has one entry per topic group (not per claim), with `claim_id` set to the group id and labels `quote_anchored`, `unverified`, `detected_not_summarized` or `withheld_injection`. There is no cap on the number of entries.
+- The full report, with every group and every block, is also returned as `drift_report` next to `drift_findings` and `drift_coverage` in the result payload. Check whether your deployment gates that payload behind `debug`; the code change does not show it.
+- `partial_result` is true for most drift answers; it does not mean the answer is broken. See DRIFT_AGENT.md.
 
 Streaming progress (one SSE event per graph node, then `done`):
 
@@ -198,6 +207,7 @@ tests/                   unit/ and eval/
 docs/                    ARCHITECTURE, IMPROVEMENTS, DRIFT_AGENT, plus eval reports and run outputs
                          (docs/archive/ is history)
 eval_sets/               golden QA, injection corpus, snapshots
+data/                    raw/, processed/, traces/, cache/ (generated, mostly gitignored)
 ```
 
 ## Testing and evaluation
@@ -206,7 +216,7 @@ eval_sets/               golden QA, injection corpus, snapshots
 pytest tests/unit tests/eval
 ```
 
-**Test status: not verified.** The suite has not been run as part of documenting this repo. [DRIFT_AGENT.md](DRIFT_AGENT.md) says only the original Phase 1 drift tests were ever confirmed passing, so expect some failures around drift and supervisor tests.
+Test status (2026-11-05): `pytest tests/unit -q` gives **228 passed in 186 s**. `tests/eval` was last run on 2026-11-02 (57 passing) and not rerun after the latest drift changes. Passing tests check code behaviour, not accuracy, and a green run does not prove the new drift grouping or the embedding cache is covered: the cache is broken (see Known issues) and the suite still passes.
 
 Eval scripts (repo root):
 
@@ -217,9 +227,9 @@ python scripts/run_injection_eval_pipeline.py --dry-run
 python scripts/run_judge_calibration.py
 ```
 
-**Path gotcha:** about 40 references in `scripts/` and `src/` expect eval data at `data/eval_sets/`, but this snapshot keeps it at `eval_sets/`. Move or symlink it: `mkdir -p data && ln -s ../eval_sets data/eval_sets`.
+Path gotcha: about 40 references in `scripts/` and `src/` expect eval data at `data/eval_sets/`, but this snapshot keeps it at `eval_sets/`. Move or symlink it: `mkdir -p data && ln -s ../eval_sets data/eval_sets`. `scripts/run_eval.py` targets a removed drift agent and fails on its drift section.
 
-### Results so far
+## Results so far
 
 Retrieval ablation, n = 300 questions, gold-chunk hit metrics, 95% bootstrap CIs (from `docs/ablation_report_filtered.md`):
 
@@ -239,26 +249,30 @@ End-to-end run, n = 49 (`docs/e2e_summary.json`, 48 completed):
 | Answered | 46 / 48 |
 | Gold chunk in evidence | 47 / 48 |
 | Cited a gold chunk | 36 / 48 (75%) |
-| Strict pass (a floor) | **19 / 48 (40%)**, 95% CI 27% to 54% |
+| Strict pass (a floor) | 19 / 48 (40%), 95% CI 27% to 54% |
 | Verified and cited gold, but no gold value to grade | 12 / 48 |
 | cross_year strict pass | 2 / 9 |
 | LLM-judged faithfulness (n = 41) | 0.994 |
 
+No drift results exist beyond five filing pairs run on an older version (DRIFT_AGENT.md, Observed behaviour). The current grouped drift output has not been run on real filings for any recorded measurement.
 
 ## Known issues
 
-Short list. IDs refer to [IMPROVEMENTS.md](IMPROVEMENTS.md), which holds every defect with evidence and a fix.
+Short list. IDs refer to IMPROVEMENTS.md, which holds every defect with evidence and a fix.
 
 - **Single worker only.** In-process state; multiple workers corrupt ingest tracking. (B5)
 - **New filings are invisible to BM25 until restart.** The BM25 index is cached in memory and never rebuilt after live ingest. Dense search sees them; the sparse leg does not. (A1)
 - **Chunk sizes are counted in words, not tokens.** Child chunks up to 500 words can exceed the 512-token limit of the embedder and reranker, so their tails are likely truncated. (B9)
 - **Most YAML configs are not read by the code.** Editing `embedding.yaml`, `verification.yaml` or `eval.yaml` changes nothing. (B1)
 - **The entailment judge can silently fall back to a smaller model** (`gpt-oss-20b`) when the daily token quota runs out, despite what `agents.yaml` says. (B2)
-- **Judge calibration is preliminary** Cohen's kappa 0.65, 80% agreement, n = 25 labeled pairs (Item 1A, Apple/Microsoft/Tesla, FY2022 to FY2023). Wide confidence interval; the pool is not drawn from general-query claims, which is where the judge is used. (C5)
-- **Drift output is a candidate finder, not a verified diff.** No recall or precision has been measured. A quote-anchored summary proves the quote exists, not that the summary is right. See [DRIFT_AGENT.md](DRIFT_AGENT.md).
-- **No authentication or rate limiting** on the API. (B4)
+- **Judge calibration is preliminary.** Cohen's kappa 0.65, 80% agreement, n = 25 labeled pairs (Item 1A, Apple/Microsoft/Tesla, FY2022 to FY2023). Wide confidence interval; the pool is not drawn from general-query claims, which is where the judge is used. (C5)
+- **Drift output is a candidate finder, not a verified diff.** No recall or precision has been measured. A quote-anchored summary proves the quote exists, not that the summary is right, and a group summary is backed by one quote even when the group has several blocks. See DRIFT_AGENT.md.
+- **Drift embedding cache does not work.** The cache code in `ingestion/embedder.py` was added inside the `EmbedderError` class instead of `SentenceTransformerEmbedder`, so it never runs and drift still re-embeds on every request. Tests do not catch it.
+- **Drift answer can be long and hides blocks.** Every topic group is printed, but only 3 blocks per group; `changed` blocks show the old text only. The raw report is in `drift_report`.
+- **Drift groups are untuned.** `group_cosine` was moved from 0.55 to 0.70 by hand; group counts were not measured.
+- **No authentication or rate limiting on the API.** (B4)
 - **Every request writes evidence text to disk** under `data/traces/`. (B5)
-- Company-name leftovers: the compose project is `signalledger` and `GET /` returns "SignalLedger API". (B6)
+- **Company-name leftovers:** the compose project is `signalledger` and `GET /` returns "SignalLedger API". (B6)
 
 ## Further reading
 
