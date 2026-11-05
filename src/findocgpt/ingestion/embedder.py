@@ -18,7 +18,11 @@ wherever huggingface.co is reachable.
 from __future__ import annotations
 
 from typing import Protocol
+import hashlib
+import sqlite3
+from pathlib import Path
 
+import numpy as np
 # Per BAAI/bge-small-en-v1.5's model card: documents get no prefix, queries
 # get this exact instruction prepended. Pinned here, not in configs/embedding.yaml,
 # because it's a property of the model family, not a tunable — changing it
@@ -36,7 +40,38 @@ class Embedder(Protocol):
 class EmbedderError(Exception):
     pass
 
+    _CACHE = Path("data/cache/embeddings.sqlite3")
 
+    def _key(self, text: str) -> str:
+        return hashlib.sha256((self.model_name + "\x00" + text).encode("utf-8")).hexdigest()
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        if not texts:
+            return []
+        self._CACHE.parent.mkdir(parents=True, exist_ok=True)
+        conn = sqlite3.connect(self._CACHE)
+        try:
+            conn.execute("CREATE TABLE IF NOT EXISTS emb (k TEXT PRIMARY KEY, v BLOB)")
+            keys = [self._key(t) for t in texts]
+            found: dict[str, bytes] = {}
+            uniq = list(dict.fromkeys(keys))
+            for i in range(0, len(uniq), 500):
+                part = uniq[i : i + 500]
+                q = ",".join("?" * len(part))
+                found.update(conn.execute(f"SELECT k, v FROM emb WHERE k IN ({q})", part))
+            todo = [(k, t) for k, t in dict.fromkeys(zip(keys, texts)) if k not in found]
+            if todo:
+                self._ensure_loaded()
+                vecs = self._model.encode([t for _, t in todo], convert_to_numpy=True).astype(np.float32)
+                rows = [(k, v.tobytes()) for (k, _), v in zip(todo, vecs)]
+                conn.executemany("INSERT OR REPLACE INTO emb VALUES (?, ?)", rows)
+                conn.commit()
+                found.update(rows)
+            return [np.frombuffer(found[k], dtype=np.float32).tolist() for k in keys]
+        finally:
+            conn.close()
+            
+            
 class SentenceTransformerEmbedder:
     """Real embedder — lazy-loads the model on first call so importing this
     module never requires network access, only calling it does."""

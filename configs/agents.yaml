@@ -95,3 +95,9 @@ drift:
   summary_batch_size: 5
   excerpt_chars: 600
   prompt_token_budget: 5000
+  group_cosine: 0.70          # higher = more, smaller groups. Tune to ~15-25 groups
+  group_gap: 3                # sentences apart that count as "adjacent" (+0.10 score)
+  max_group_blocks: 8
+  max_group_summaries: 40     # LLM cost cap only. Unsummarized groups are still listed
+  group_excerpt_chars: 1400   # excerpt budget per group prompt
+  summary_token_budget: 3500  # approx tokens per LLM call (chars/4)

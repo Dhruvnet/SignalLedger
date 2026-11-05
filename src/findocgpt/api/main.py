@@ -112,6 +112,12 @@ class VerificationItem(BaseModel):
     cited_chunk_id: Optional[str] = None
     label: Optional[str] = None
     passed: Optional[bool] = None
+    rationale: Optional[str] = None
+    category: Optional[str] = None
+    evidence_quote: Optional[str] = None
+    parent_chunk_id: Optional[str] = None
+    prior_chunk_ids: list[str] = Field(default_factory=list)
+    current_chunk_ids: list[str] = Field(default_factory=list)
 
 
 class ResearchResponse(BaseModel):
@@ -580,6 +586,9 @@ def research(
                 "agent_trace": state.get("agent_trace"),
                 "numeric_verifications": state.get("numeric_verifications"),
                 "ingest_triggers": state.get("ingest_triggers"),
+                "drift_findings": state.get("drift_findings"),
+                "drift_coverage": state.get("drift_coverage"),
+                "drift_report": state.get("report"),
             },
         }
 
@@ -631,6 +640,9 @@ def research_stream(
                     "agent_trace": state.get("agent_trace"),
                     "numeric_verifications": state.get("numeric_verifications"),
                     "ingest_triggers": state.get("ingest_triggers"),
+                    "drift_findings": state.get("drift_findings"),
+                    "drift_coverage": state.get("drift_coverage"),
+                    "drift_report": state.get("report"),           
                 }
             q.put(("done", payload))
         except GroqClientError as exc:
