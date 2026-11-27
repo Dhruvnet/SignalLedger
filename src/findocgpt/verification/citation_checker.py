@@ -1235,7 +1235,7 @@ def normalize_company_mentions(text: str, company_name: str | None) -> str:
     HYPOTHESIS only, never to the premise."""
     for alias in company_aliases(company_name):
         text = re.sub(
-            rf"\b{re.escape(alias)}(?=\W|$)(?!\s+(?-i:[A-Z]))",
+            rf"(?<![\w.@/\-])\b{re.escape(alias)}(?![\w@/\-])(?!\.\w)(?!\s+(?-i:[A-Z]))",
             "the Company",
             text,
             flags=re.I,
