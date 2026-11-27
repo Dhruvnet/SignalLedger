@@ -47,6 +47,7 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
 
 from findocgpt.eval.gold_matching import parent_key
+from findocgpt.eval.e2e_scoring import slice_rates
 from judge import judge_one, print_judge_summary, METRICS
 
 MAX_QUESTIONS = 30
@@ -197,6 +198,18 @@ def text_ok(answer: str, summary: str) -> bool | None:
     """Keyword overlap, 60% of 5+ letter words. None = uncheckable."""
     words = set(WORD.findall(summary.lower()))
     if not words:
+        s = re.sub(r"\s+", " ", summary.lower()).strip(" .")
+        if s and len(s) <= 40:  # short exact answers like "May 1", "2015 to 2018"
+            a = re.sub(r"\s+", " ", CITE_TAG.sub(" ", answer.lower()))
+            if re.search(r"(?<!\w)" + re.escape(s) + r"(?!\w)", a):
+                return True
+            nums = re.findall(r"\d[\d,]*\.?\d*", s)
+            if len(nums) >= 2:  # all numbers must appear, wording may differ
+                return all(
+                    re.search(r"(?<![\d,.])" + re.escape(n.rstrip(".")) + r"(?![\d,]|\.\d)", a)
+                    for n in nums
+                )
+            return False
         return None
     a = answer.lower()
     return sum(w in a for w in words) / len(words) >= 0.6
@@ -208,14 +221,33 @@ def score_answer(answer: str, row: dict) -> bool | None:
         tol = row.get("gold_numeric_tolerance_pct")
         return all(numeric_ok(answer, float(v), tol) for v in values)
     value = row.get("gold_numeric_value")
+    facts = row.get("gold_key_facts")
+    if facts:  # each fact = str or list of alternatives; ALL facts must appear
+        a = re.sub(r"\s+", " ", CITE_TAG.sub(" ", answer.lower()))
+        return all(
+            any(alt.lower() in a for alt in ([f] if isinstance(f, str) else f))
+            for f in facts
+        )
     if value is not None:
         return numeric_ok(answer, float(value), row.get("gold_numeric_tolerance_pct"))
     return text_ok(answer, row.get("gold_answer_summary") or "")
 
+def has_gold_ref(row: dict) -> bool:
+    return bool(
+        (row.get("gold_answer_summary") or "").strip()
+        or row.get("gold_numeric_value") is not None
+        or row.get("gold_numeric_values")
+        or row.get("gold_key_facts")
+    )
 
 def parents_of(chunk_ids) -> set:
     return {p for p in (parent_key(c) for c in chunk_ids) if p is not None}
 
+def evid_coverage(gold_pk, alt_pk, ev_pk):
+    hit = len(gold_pk & ev_pk)
+    if alt_pk & ev_pk and hit < len(gold_pk):
+        hit += 1  # alt parent stands in for one missing gold parent
+    return round(hit / len(gold_pk), 2)
 
 def chunk_text(c: dict) -> str:
     """Chunk text for the judge. CHECK your evidence_pack chunk keys; add yours here."""
@@ -257,6 +289,33 @@ def failure_stage(r: dict) -> str:
     return "pass_unchecked" if r["answer_ok"] is None else "pass"
 
 
+def rescore(rec: dict, row: dict) -> None:
+    """Recompute scoring from saved answer. Zero LLM calls."""
+    gold_ids = list(row.get("gold_chunk_ids") or [])
+    gold_pk = parents_of(gold_ids)
+    alt_pk = parents_of(row.get("gold_alt_chunk_ids") or [])
+    rec["gold_chunk_ids"] = gold_ids
+    if gold_pk:
+        ev_ids = rec.get("evidence_chunk_ids") or []
+        ev_pk = parents_of(ev_ids)
+        cited_pk = parents_of(rec.get("citations") or [])
+        rec["gold_in_evid"] = bool((gold_pk | alt_pk) & ev_pk) if ev_ids else None
+        rec["gold_evid_coverage"] = evid_coverage(gold_pk, alt_pk, ev_pk) if ev_ids else None
+        rec["cite_hit"] = bool((gold_pk | alt_pk) & cited_pk)
+        rec["cite_coverage"] = round(len(gold_pk & cited_pk) / len(gold_pk), 2)
+    rec["gold_answer_summary"] = row.get("gold_answer_summary")
+    rec["gold_numeric_value"] = row.get("gold_numeric_value")
+    rec["answer_ok"] = score_answer(rec.get("answer") or "", row) if rec.get("answered") else False
+    rec["gradable"] = has_gold_ref(row)
+    rec["split"] = row.get("split") or "dev"
+    rec["failure_stage"] = failure_stage(rec)
+    rec["strict_pass"] = bool(
+        rec["answered"] and rec["verified"]
+        and not rec.get("unverified_markers")
+        and rec["answer_ok"] is True
+        and rec["failure_stage"] in ("pass", "citation_alt_ok")
+    )
+    
 # ---------- one question ----------
 
 def check_one(row: dict, run_query, graph, use_company: bool) -> dict:
@@ -269,6 +328,8 @@ def check_one(row: dict, run_query, graph, use_company: bool) -> dict:
         "question_id": qid,
         "category": row.get("category"),
         "company": row.get("company"),
+        "split": row.get("split") or "dev",  # missing split = implicit dev (g2)
+        "gradable": has_gold_ref(row),
         "query": row["query"],
         "answered": False,
         "verified": False,
@@ -345,9 +406,9 @@ def check_one(row: dict, run_query, graph, use_company: bool) -> dict:
     if gold_pk:
         cited_pk = parents_of(citations)
         # None (not False) when the pack is missing: avoids fake retrieval failures
-        r["gold_in_evid"] = bool(gold_pk & parents_of(evidence_ids)) if has_pack else None
+        r["gold_in_evid"] = bool((gold_pk | alt_pk) & parents_of(evidence_ids)) if has_pack else None
         r["gold_evid_coverage"] = (
-            round(len(gold_pk & parents_of(evidence_ids)) / len(gold_pk), 2)
+            evid_coverage(gold_pk, alt_pk, parents_of(evidence_ids))
             if has_pack else None
         )
         r["cite_hit"] = bool((gold_pk | alt_pk) & cited_pk)
@@ -356,8 +417,10 @@ def check_one(row: dict, run_query, graph, use_company: bool) -> dict:
     r["expect_query_type"] = row.get("expect_query_type")
     r["failure_stage"] = failure_stage(r)
     r["strict_pass"] = bool(
-        r["answered"] and r["verified"] and r["cite_hit"]
-        and r["answer_ok"] is True and r["failure_stage"] == "pass"
+        r["answered"] and r["verified"]
+        and not r["unverified_markers"]
+        and r["answer_ok"] is True
+        and r["failure_stage"] in ("pass", "citation_alt_ok")
     )
     return r
 
@@ -407,6 +470,12 @@ def print_summary(results: list[dict]) -> None:
     secs = [r["secs"] for r in results if r["secs"]]
     if secs:
         print(f"\nlatency: mean {sum(secs) / len(secs):.1f}s, max {max(secs):.1f}s")
+    graded = [r for r in results if r.get("gradable")]
+    for key in ("category", "split"):
+        for metric in ("answer_ok", "strict_pass"):
+            print(f"\n=== {metric} by {key}, gradable rows only (Wilson 95% CI) ===")
+            for name, s in slice_rates(graded, key, metric).items():
+                print(f"  {name:<22s} {s['k']}/{s['n']} = {s['rate']:.2f} [{s['ci_lo']:.2f}-{s['ci_hi']:.2f}]")
     print(
         "NOTE: answer_ok is keyword/number matching, not judgement. "
         "Hand-grade 'answer' for the final call."
@@ -463,6 +532,10 @@ def main() -> None:
     ap.add_argument("--out", default=DEFAULT_OUT)
     ap.add_argument("--n", type=int, default=DEFAULT_N, help=f"stratified pick, max {MAX_QUESTIONS}")
     ap.add_argument("--seed", type=int, default=42, help="seed for the random pick inside each category")
+    ap.add_argument("--split", choices=["test", "dev"], default=None, help="missing split counts as dev")
+    ap.add_argument("--gradable-only", action="store_true", help="only rows with numeric/summary gold")
+    ap.add_argument("--max-questions", type=int, default=MAX_QUESTIONS)
+    ap.add_argument("--rescore", action="store_true", help="re-score saved answers vs golden, no pipeline/judge calls")
     ap.add_argument("--ids", type=str, default=None, help="comma separated question_ids (max 15)")
     ap.add_argument("--sleep", type=float, default=10.0, help="seconds between questions (TPM)")
     ap.add_argument("--resume", action="store_true", help="skip ids already done in --out")
@@ -482,6 +555,10 @@ def main() -> None:
     args = ap.parse_args()
 
     rows = load_golden(Path(args.golden))
+    if args.split:
+        rows = [r for r in rows if (r.get("split") or "dev") == args.split]
+    if args.gradable_only:
+        rows = [r for r in rows if has_gold_ref(r)]
     if args.ids:
         want = [x.strip() for x in args.ids.split(",") if x.strip()]
         by_id = {r["question_id"]: r for r in rows}
@@ -493,8 +570,8 @@ def main() -> None:
     else:
         rows = stratified_pick(rows, args.n, args.seed)
 
-    if len(rows) > MAX_QUESTIONS:
-        print(f"Refusing {len(rows)} questions: cap is {MAX_QUESTIONS} (Groq limits).")
+    if len(rows) > args.max_questions:
+        print(f"Refusing {len(rows)} questions: cap is {args.max_questions}.")
         sys.exit(1)
     if not rows:
         print(f"No matching rows in {args.golden}")
@@ -503,9 +580,7 @@ def main() -> None:
     print("Selected:", ",".join(r["question_id"] for r in rows))
     print("Categories:", dict(Counter(r.get("category", "?") for r in rows)))
     print("Companies:", dict(Counter(r.get("company", "?") for r in rows)))
-    no_gold = [r["question_id"] for r in rows
-               if not (r.get("gold_answer_summary") or "").strip()
-               and r.get("gold_numeric_value") is None]
+    no_gold = [r["question_id"] for r in rows if not has_gold_ref(r)]
     if no_gold:
         print(f"WARNING: no gold summary/number for {no_gold} -> correctness/completeness unreliable")
     if args.dry_run:
@@ -516,6 +591,15 @@ def main() -> None:
 
     out_path = Path(args.out)
     selected_ids = [r["question_id"] for r in rows]
+    if args.rescore:
+        latest = latest_records(out_path)
+        for row in rows:
+            rec = latest.get(row["question_id"])
+            if rec and not rec.get("error"):
+                rescore(rec, row)
+                append_record(out_path, rec)
+        summarize_selection(out_path, selected_ids)
+        return
 
     # ---- judge-only: re-score saved answers, zero Groq calls ----
     if args.judge_only:
