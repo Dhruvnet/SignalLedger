@@ -1637,9 +1637,18 @@ def _format_synthesis_prompt(
         if key in seen_views:
             continue  # same parent text under several child ids
         if capped and used + len(view) > evidence_chars:
-            logger.warning("[PICK-DBG] BUDGET-DROPPED %s (len=%d used=%d)",
-                           c["chunk_id"], len(view), used)
-            continue
+            room = evidence_chars - used
+            if room >= 900:  # shrink to fit instead of dropping the whole chunk
+                view = _view(c, room - 250)  # slack: window can exceed size by ~120
+                key = " ".join(view.split())
+                logger.warning("[PICK-DBG] BUDGET-SHRUNK %s (len=%d room=%d)",
+                               c["chunk_id"], len(view), room)
+                if key in seen_views or used + len(view) > evidence_chars:
+                    continue
+            else:
+                logger.warning("[PICK-DBG] BUDGET-DROPPED %s (len=%d used=%d)",
+                               c["chunk_id"], len(view), used)
+                continue
         seen_views.add(key)
         used += len(view)
         alias = f"C{len(capped) + 1}"
