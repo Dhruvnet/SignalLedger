@@ -1,0 +1,2273 @@
+
+
+{
+  "question_id": "g4_031",
+  "category": "cross_year",
+  "company": "AMZN",
+  "split": "test",
+  "gradable": true,
+  "query": "How did Amazon describe AWS segment performance in 2022 and operating cash flow in 2023?",
+  "answered": true,
+  "verified": false,
+  "gold_in_evid": true,
+  "gold_evid_coverage": 0.75,
+  "cite_hit": false,
+  "cite_coverage": 0.0,
+  "answer_ok": false,
+  "strict_pass": false,
+  "failure_stage": "citation",
+  "gold_chunk_ids": [
+    "27:8:child:0009:0000",
+    "27:7:child:0002:0000",
+    "27:7:child:0001:0004",
+    "31:8:child:0000:0003"
+  ],
+  "evidence_chunk_ids": [
+    "31:7:child:0001:0000",
+    "27:1:child:0000:0000",
+    "31:7:child:0003:0000",
+    "27:7:child:0001:0003",
+    "31:8:child:0000:0003",
+    "27:8:child:0004:0002",
+    "27:7:child:0002:0002",
+    "31:1:child:0000:0000",
+    "27:8:child:0001:0002",
+    "31:15:child:0000:0002"
+  ],
+  "citations": [
+    "31:7:child:0001:0000"
+  ],
+  "unverified_markers": 0,
+  "partial_result": true,
+  "partial_result_reason": "part of the question was not found in the evidence",
+  "error": null,
+  "error_type": null,
+  "gold_answer_summary": "2022: AWS net sales were $80,096M (up 29%) and AWS operating income was $22,841M. 2023: net cash provided by operating activities was $84,946M.",
+  "answer": "AWS segment performance in 2022: Not found in the provided filings.\nOperating cash flow in 2023 was $84.9 billion, reported as cash provided by (used in) operating activities [chunk_id: 31:7:child:0001:0000]",
+  "judge": null,
+  "verification_report": [
+    {
+      "claim_id": "synth-0",
+      "cited_chunk_id": "31:7:child:0001:0000",
+      "label": "entail",
+      "passed": true,
+      "rationale": "The premise states operating cash flow was $84.9 billion in 2023 as cash provided by operating activities.",
+      "evidence_quote": "Operating activities | $46,752 | $84,946 Cash provided by (used in) operating activities was $46.8 billion and $84.9 billion in 2022 and 2023.",
+      "parent_chunk_id": "31:7:parent:0001"
+    }
+  ],
+  "numeric_verifications": [],
+  "conflicts": [
+    {
+      "type": "polarity",
+      "overlap": 0.83,
+      "a": {
+        "chunk_id": "31:7:child:0001:0000",
+        "item": "7",
+        "sentence": "Property and equipment acquired under finance leases was $675 million and $642 million in 2022 and 2023."
+      },
+      "b": {
+        "chunk_id": "31:7:child:0003:0000",
+        "item": "7",
+        "sentence": "In this measure, equipment acquired under finance leases is reflected as if these assets had been purchased with cash, which is not the case as these assets have been leased."
+      },
+      "prefer": null
+    },
+    {
+      "type": "polarity",
+      "overlap": 0.8,
+      "a": {
+        "chunk_id": "31:8:child:0000:0003",
+        "item": "8",
+        "sentence": "See accompanying notes to consolidated financial statements."
+      },
+      "b": {
+        "chunk_id": "31:15:child:0000:0002",
+        "item": "15",
+        "sentence": "All schedules have been omitted because the required information is included in the consolidated financial statements or the notes thereto, or because it is not required."
+      },
+      "prefer": "31:8:child:0000:0003"
+    }
+  ],
+  "secs": 102.8
+}
+
+==========================================================================================
+
+{
+  "question_id": "g4_031",
+  "category": "cross_year",
+  "company": "AMZN",
+  "split": "test",
+  "gradable": true,
+  "query": "How did Amazon describe AWS segment performance in 2022 and operating cash flow in 2023?",
+  "answered": true,
+  "verified": false,
+  "gold_in_evid": true,
+  "gold_evid_coverage": 0.75,
+  "cite_hit": false,
+  "cite_coverage": 0.0,
+  "answer_ok": false,
+  "strict_pass": false,
+  "failure_stage": "citation",
+  "gold_chunk_ids": [
+    "27:8:child:0009:0000",
+    "27:7:child:0002:0000",
+    "27:7:child:0001:0004",
+    "31:8:child:0000:0003"
+  ],
+  "evidence_chunk_ids": [
+    "31:7:child:0001:0000",
+    "27:1:child:0000:0000",
+    "31:7:child:0003:0000",
+    "27:7:child:0001:0003",
+    "31:8:child:0000:0003",
+    "27:8:child:0004:0002",
+    "27:7:child:0002:0002",
+    "31:1:child:0000:0000",
+    "27:8:child:0001:0002",
+    "31:15:child:0000:0002"
+  ],
+  "citations": [
+    "31:7:child:0001:0000"
+  ],
+  "unverified_markers": 0,
+  "partial_result": true,
+  "partial_result_reason": "part of the question was not found in the evidence",
+  "error": null,
+  "error_type": null,
+  "gold_answer_summary": "2022: AWS net sales were $80,096M (up 29%) and AWS operating income was $22,841M. 2023: net cash provided by operating activities was $84,946M.",
+  "answer": "AWS segment performance in 2022: Not found in the provided filings.\nOperating cash flow in 2023 was $84.9 billion, reported as cash provided by (used in) operating activities [chunk_id: 31:7:child:0001:0000]",
+  "judge": {
+    "n_claims": 1,
+    "faithfulness": 1.0,
+    "hallucination": false,
+    "citation_precision": 1.0,
+    "citation_coverage": 1.0,
+    "unsupported_claims": [],
+    "ref_kind": "hand-labeled",
+    "reason": "The answer correctly provides the 2023 operating cash flow based on the evidence, but states that AWS segment performance in 2022 was not found, whereas the reference mentions AWS net sales and operating income.",
+    "correctness": 5,
+    "completeness": 3,
+    "relevance": 4
+  },
+  "verification_report": [
+    {
+      "claim_id": "synth-0",
+      "cited_chunk_id": "31:7:child:0001:0000",
+      "label": "entail",
+      "passed": true,
+      "rationale": "The premise states operating cash flow was $84.9 billion in 2023 as cash provided by operating activities.",
+      "evidence_quote": "Operating activities | $46,752 | $84,946 Cash provided by (used in) operating activities was $46.8 billion and $84.9 billion in 2022 and 2023.",
+      "parent_chunk_id": "31:7:parent:0001"
+    }
+  ],
+  "numeric_verifications": [],
+  "conflicts": [
+    {
+      "type": "polarity",
+      "overlap": 0.83,
+      "a": {
+        "chunk_id": "31:7:child:0001:0000",
+        "item": "7",
+        "sentence": "Property and equipment acquired under finance leases was $675 million and $642 million in 2022 and 2023."
+      },
+      "b": {
+        "chunk_id": "31:7:child:0003:0000",
+        "item": "7",
+        "sentence": "In this measure, equipment acquired under finance leases is reflected as if these assets had been purchased with cash, which is not the case as these assets have been leased."
+      },
+      "prefer": null
+    },
+    {
+      "type": "polarity",
+      "overlap": 0.8,
+      "a": {
+        "chunk_id": "31:8:child:0000:0003",
+        "item": "8",
+        "sentence": "See accompanying notes to consolidated financial statements."
+      },
+      "b": {
+        "chunk_id": "31:15:child:0000:0002",
+        "item": "15",
+        "sentence": "All schedules have been omitted because the required information is included in the consolidated financial statements or the notes thereto, or because it is not required."
+      },
+      "prefer": "31:8:child:0000:0003"
+    }
+  ],
+  "secs": 102.8
+}
+
+==========================================================================================
+
+{
+  "question_id": "g4_009",
+  "category": "cross_year",
+  "company": "MSFT",
+  "split": "test",
+  "gradable": true,
+  "query": "How did Microsoft's fiscal 2020 and fiscal 2023 filings describe stand-alone selling price judgments for revenue recognition?",
+  "answered": true,
+  "verified": true,
+  "gold_in_evid": false,
+  "gold_evid_coverage": 0.0,
+  "cite_hit": false,
+  "cite_coverage": 0.0,
+  "answer_ok": false,
+  "strict_pass": false,
+  "failure_stage": "retrieval",
+  "gold_chunk_ids": [
+    "1:8:child:0001:0001",
+    "11:8:child:0008:0003"
+  ],
+  "evidence_chunk_ids": [
+    "1:1A:child:0000:0000",
+    "1:1A:child:0000:0001",
+    "1:1A:child:0000:0002",
+    "1:1A:child:0000:0003",
+    "1:1A:child:0000:0004",
+    "1:1A:child:0001:0000",
+    "1:1A:child:0001:0001",
+    "1:1A:child:0001:0002",
+    "1:1A:child:0001:0003",
+    "1:1A:child:0001:0004",
+    "1:1A:child:0002:0000",
+    "1:1A:child:0002:0001",
+    "1:1A:child:0002:0002",
+    "1:1A:child:0002:0003",
+    "1:1A:child:0003:0000",
+    "1:1A:child:0003:0001",
+    "1:1A:child:0003:0002",
+    "1:1A:child:0003:0003",
+    "1:1A:child:0003:0004",
+    "1:1A:child:0004:0000",
+    "1:1A:child:0004:0001",
+    "1:1A:child:0004:0002",
+    "1:1A:child:0004:0003",
+    "11:1A:child:0000:0000",
+    "11:1A:child:0000:0001",
+    "11:1A:child:0000:0002",
+    "11:1A:child:0000:0003",
+    "11:1A:child:0000:0004",
+    "11:1A:child:0001:0000",
+    "11:1A:child:0001:0001",
+    "11:1A:child:0001:0002",
+    "11:1A:child:0001:0003",
+    "11:1A:child:0001:0004",
+    "11:1A:child:0002:0000",
+    "11:1A:child:0002:0001",
+    "11:1A:child:0002:0002",
+    "11:1A:child:0002:0003",
+    "11:1A:child:0002:0004",
+    "11:1A:child:0003:0000",
+    "11:1A:child:0003:0001",
+    "11:1A:child:0003:0002",
+    "11:1A:child:0003:0003",
+    "11:1A:child:0004:0000",
+    "11:1A:child:0004:0001",
+    "11:1A:child:0004:0002",
+    "11:1A:child:0004:0003",
+    "11:1A:child:0004:0004",
+    "11:1A:child:0005:0000"
+  ],
+  "citations": [
+    "11:1A:child:0000:0003",
+    "1:1A:child:0000:0000",
+    "11:1A:child:0000:0000",
+    "11:1A:child:0000:0001",
+    "1:1A:child:0000:0001",
+    "11:1A:child:0003:0000",
+    "1:1A:child:0002:0002",
+    "11:1A:child:0002:0003",
+    "1:1A:child:0002:0003",
+    "11:1A:child:0003:0002",
+    "11:1A:child:0003:0001",
+    "1:1A:child:0003:0001",
+    "11:1A:child:0004:0003",
+    "1:1A:child:0004:0000",
+    "11:1A:child:0004:0002",
+    "1:1A:child:0004:0001",
+    "1:1A:child:0004:0002",
+    "1:1A:child:0002:0000",
+    "11:1A:child:0002:0002",
+    "11:1A:child:0000:0002",
+    "1:1A:child:0000:0004",
+    "11:1A:child:0001:0000",
+    "1:1A:child:0001:0000",
+    "11:1A:child:0002:0001",
+    "1:1A:child:0001:0003",
+    "11:1A:child:0002:0000",
+    "11:1A:child:0001:0001",
+    "1:1A:child:0001:0001",
+    "11:1A:child:0001:0002",
+    "1:1A:child:0002:0001",
+    "11:1A:child:0001:0003",
+    "1:1A:child:0000:0003",
+    "11:1A:child:0000:0004",
+    "1:1A:child:0003:0000",
+    "11:1A:child:0005:0000"
+  ],
+  "unverified_markers": 3,
+  "partial_result": false,
+  "partial_result_reason": null,
+  "error": null,
+  "error_type": null,
+  "gold_answer_summary": "FY2020: stand-alone selling price estimated from a range of amounts, market conditions and observable inputs. FY2023: stand-alone selling price judgments for distinct performance obligations flagged as a critical audit matter.",
+  "answer": "Disclosure changes, fiscal 2020 to fiscal 2023: 23 topic groups covering 94 detected differences, all listed. Auto-detected and ranked by heuristic relevance; a line marked new or removed may be a rewording of text elsewhere. A quoted source shows the text exists in the filing, not that the summary is accurate.\n\n1. Competitive and Strategic Risks [Item 1A | 6 changed, 2 moved]\n   The risk narrative now includes a focus on AI platform services and adds Microsoft Edge, Bing, and Bing Chat to the list of features whose engagement may be limited, while the strategic vision wording is expanded to mention utilization. Source: \"We may not get engagement in certain features, like Microsoft Edge, Bing, and Bing Chat, that drive post-sale\" current [chunk_id: 11:1A:child:0000:0003]\n   - changed: We face intense competition across all markets for our products and services, which may lead to lower revenue or operating margins. prior [chunk_id: 1:1A:child:0000:0000]; current [chunk_id: 11:1A:child:0000:0000]\n   - moved: Many of our competitors also develop and sell software to businesses and consumers under this model. • We are investing in artificial intelligence (“AI”) across the entire company … current [chunk_id: 11:1A:child:0000:0001]\n   - changed: Many of our competitors also develop and sell software to businesses and consumers under this model. • | Other competitors develop and offer free applications, online services and … prior [chunk_id: 1:1A:child:0000:0001]; current [chunk_id: 11:1A:child:0000:0001]\n   (+5 more in this group, full list in drift_report)\n\n2. Legal and Regulatory Competition Risks [Item 1A | 3 changed, 3 removed, 2 moved]\n   The section is retitled to emphasize legal, regulatory, and litigation risks, and references competition law regulatory actions; several prior examples of specific agreements and orders are no longer present. Source: \"Competition law regulatory actions and court decisions may result in fines or hinder our ability to provide\" current [chunk_id: 11:1A:child:0003:0000]\n   - changed: Government litigation and regulatory activity relating to competition rules may limit how we design and market our products. As a leading global software and device maker, … prior [chunk_id: 1:1A:child:0002:0002]; current [chunk_id: 11:1A:child:0002:0003]\n   - removed: For example, in 2004, the Commission ordered us to create new versions of our Windows operating system that do not include certain multimedia technologies and to provide our … prior [chunk_id: 1:1A:child:0002:0003]\n   - changed: Government regulatory actions and court decisions such as these may result in fines, or hinder our ability to provide the benefits of our software to consumers and businesses, … prior [chunk_id: 1:1A:child:0002:0003]; current [chunk_id: 11:1A:child:0003:0000]\n   (+5 more in this group, full list in drift_report)\n\n3. Data Privacy and Sanctions [Item 1A | 3 moved, 3 changed, 1 new, 1 removed]\n   New content notes rising GDPR fines for large tech firms, while the prior example of the EU Privacy Shield invalidation is removed; wording shifts to discuss EU data framework adequacy and evolving data use requirements. Source: \"The highest fines assessed under GDPR have recently been increasing, especially against large technology companies.\" current [chunk_id: 11:1A:child:0003:0002]\n   - moved: Non-compliance with sanctions as well as general ecosystem disruptions could result in reputational harm, operational delays, monetary fines, loss of revenues, increased costs, … current [chunk_id: 11:1A:child:0003:0001]\n   - changed: If our products do not meet customer expectations or emerging global accessibility requirements, we could lose sales opportunities or face regulatory actions PART I Item 1A Laws … prior [chunk_id: 1:1A:child:0003:0001]; current [chunk_id: 11:1A:child:0003:0001]\n   - changed: This ruling has led to uncertainty about the legal requirements for data transfers from the EU under other legal mechanisms. Potential new rules and restrictions on the flow of … prior [chunk_id: 1:1A:child:0003:0001]; current [chunk_id: 11:1A:child:0003:0001]\n   (+5 more in this group, full list in drift_report)\n\n4. Global Economic and Pandemic Risks [Item 1A | 6 changed, 1 moved]\n   References to COVID‑19 are replaced with broader language about global pandemics, and the Ukraine conflict is added to political‑risk examples; section headings now include part numbers. Source: \"The extent to which global pandemics impact our business going forward will depend on factors such as the duration and\" current [chunk_id: 11:1A:child:0004:0003]\n   - changed: We maintain an investment portfolio of various holdings, types, and maturities. prior [chunk_id: 1:1A:child:0004:0000]; current [chunk_id: 11:1A:child:0004:0002]\n   - changed: If global financial markets decline for long periods, or if there is a downgrade of the U.S. government credit rating due to an actual or threatened default on government debt, … prior [chunk_id: 1:1A:child:0004:0001]; current [chunk_id: 11:1A:child:0004:0002]\n   - moved: This uncertainty also affects management’s accounting estimates and assumptions, which could result in greater variability in a variety of areas that depend on these estimates and … prior [chunk_id: 1:1A:child:0004:0002]\n   (+4 more in this group, full list in drift_report)\n\n5. Product Quality and IP Risks [Item 1A | 5 changed, 1 new, 2 moved]\n   The quality‑risk paragraph now mentions increasing customer reliance, and a new statement adds that many products and services are interdependent; intellectual‑property risk wording is updated but retains similar claims language. Source: \"Many of our products and services are interdependent with one another.\" current [chunk_id: 11:1A:child:0002:0003]\n   - changed: 24 PART I Item 1A Our software products and services also may experience quality or reliability problems. Our customers increasingly rely on us for critical functions, potentially … prior [chunk_id: 1:1A:child:0002:0000]; current [chunk_id: 11:1A:child:0002:0003]\n   - new: Many of our products and services are interdependent with one another. current [chunk_id: 11:1A:child:0002:0003]\n   - moved: The availability of licenses related to protocols and file formats may enable competitors to develop software products that better mimic the functionality of our products, which … prior [chunk_id: 1:1A:child:0002:0003]\n   (+5 more in this group, full list in drift_report)\n\n6. Item 1A changes [Item 1A | 2 moved, 1 new, 4 changed, 1 removed]\n   Summary not shown [unverified: summary contains a figure absent from the excerpts]\n   - moved: An example of increasing international regulatory complexity is the EU Whistleblower Directive, initiated in 2021, which may present compliance challenges to the extent it is … current [chunk_id: 11:1A:child:0003:0000]\n   - new: New environmental, social, and governance laws and regulations are expanding mandatory disclosure, reporting, and diligence requirements. current [chunk_id: 11:1A:child:0003:0002]\n   - changed: We strive to empower all people and organizations to achieve more, and accessibility of our products is an important aspect of this goal. Legislative or regulatory action could … prior [chunk_id: 1:1A:child:0003:0001]; current [chunk_id: 11:1A:child:0003:0002]\n   (+5 more in this group, full list in drift_report)\n\n7. AI features augment services [Item 1A | 1 changed]\n   The wording adds “augmentation” and references AI features, replaces Office 365 with Microsoft 365, and changes Xbox Live to Xbox while listing the same services. Source: \"These demands continue to increase as we introduce new products and services and support the growth and the augmentation of existing services such as Bing\" current [chunk_id: 11:1A:child:0002:0002]\n   - changed: These demands continue to increase as we introduce new products and services and support the growth of existing services such as Bing, Azure, Microsoft Account services, Office … prior [chunk_id: 1:1A:child:0002:0000]; current [chunk_id: 11:1A:child:0002:0002]\n\n8. Item 1A changes [Item 1A | 2 new, 4 changed, 2 moved]\n   Summary not shown [unverified: quote not found verbatim in source excerpt]\n   - new: Some users may engage in fraudulent or abusive activities through our cloud-based services. These include unauthorized use of accounts through stolen credentials, use of stolen … current [chunk_id: 11:1A:child:0000:0002]\n   - changed: PART I Item 1A Cyberattacks and security vulnerabilities could lead to reduced revenue, increased costs, liability claims, or harm to our reputation or competitive position. prior [chunk_id: 1:1A:child:0000:0004]; current [chunk_id: 11:1A:child:0001:0000]\n   - changed: Inadequate account security practices may also result in unauthorized access to confidential data. prior [chunk_id: 1:1A:child:0001:0000]; current [chunk_id: 11:1A:child:0001:0000]\n   (+5 more in this group, full list in drift_report)\n\n9. AI risk description changes [Item 1A | 1 removed, 4 changed, 3 moved]\n   A prior sentence about AI deficiencies is removed; wording changes replace “reputational harm” with “reputational or competitive harm,” shorten growth language, and expand dataset risk language. Source: \"Issues in the development and use of AI may result in reputational or competitive harm or liability.\" current [chunk_id: 11:1A:child:0002:0001]\n   - removed: These deficiencies could undermine the decisions, predictions, or analysis AI applications produce, subjecting us to competitive harm, legal liability, and brand or reputational … prior [chunk_id: 1:1A:child:0002:0000]\n   - changed: Issues in the use of AI in our offerings may result in reputational harm or liability. prior [chunk_id: 1:1A:child:0001:0003]; current [chunk_id: 11:1A:child:0002:0001]\n   - moved: This AI may be developed by Microsoft or others, including our strategic partner, OpenAI. current [chunk_id: 11:1A:child:0002:0001]\n   (+5 more in this group, full list in drift_report)\n\n10. Adversary and platform abuse updates [Item 1A | 4 new, 4 changed]\n   New statements describe adversary attacks on customer environments, generative‑AI feature additions, and support discontinuation; existing platform‑abuse categories are expanded to include marketplace and gaming. Source: \"Advertising, professional, marketplace, and gaming platform abuses For platform products and services that provide …\" current [chunk_id: 11:1A:child:0002:0000]\n   - new: In addition, adversaries can attack our customers’ on-premises or cloud environments, sometimes exploiting previously unknown (“zero day”) vulnerabilities, such as occurred in … current [chunk_id: 11:1A:child:0001:0001]\n   - changed: Adversaries that acquire user account information at other companies can use that information to compromise our users’ accounts where accounts share the same attributes as … prior [chunk_id: 1:1A:child:0001:0001]; current [chunk_id: 11:1A:child:0001:0002]\n   - new: Additionally, we are actively adding new generative AI features to our services. Because generative AI is a new field, understanding of security risks and protection methods … current [chunk_id: 11:1A:child:0001:0002]\n   (+5 more in this group, full list in drift_report)\n\n11. Recent major acquisitions [Item 1A | 1 new]\n   A new paragraph lists acquisitions of ZeniMax Media, Nuance Communications, the announced Activision Blizzard deal, and the third phase of the OpenAI partnership. Source: \"For example, in March 2021 we completed our acquisition of ZeniMax Media Inc. for $8.1 billion\" current [chunk_id: 11:1A:child:0000:0003]\n   - new: For example, in March 2021 we completed our acquisition of ZeniMax Media Inc. for $8.1 billion, and in March 2022 we completed our acquisition of Nuance Communications, Inc. for … current [chunk_id: 11:1A:child:0000:0003]\n\n12. Datacenter component supply risks [Item 1A | 1 new, 1 changed]\n   A new sentence adds dependencies on land, energy, networking and GPUs; the existing risk wording changes to note limited suppliers and broader reasons for component delays. Source: \"There are limited suppliers for certain device and datacenter components.\" current [chunk_id: 11:1A:child:0002:0003]\n   - new: Our datacenters depend on the availability of permitted and buildable land, predictable energy, networking supplies, and servers, including graphics processing units (“GPUs”) and … current [chunk_id: 11:1A:child:0002:0002]\n   - changed: We acquire some device and datacenter components from sole suppliers. If a component from a sole-source supplier is delayed or becomes unavailable, whether because of supplier … prior [chunk_id: 1:1A:child:0002:0001]; current [chunk_id: 11:1A:child:0002:0003]\n\n13. Operating margin impact [Item 1A | 1 changed]\n   The phrasing changed from “cost of these steps” to “cost of measures to protect products and customer‑facing services” as the potential reduction to operating margins. Source: \"The cost of measures to protect products and customer‑facing services could reduce our operating margins.\" current [chunk_id: 11:1A:child:0001:0003]\n   - changed: 22 PART I Item 1A The cost of these steps could reduce our operating margins. prior [chunk_id: 1:1A:child:0001:0001]; current [chunk_id: 11:1A:child:0001:0003]\n\n14. Intellectual property monetization [Item 1A | 1 moved]\n   The prior year included a detailed statement about resources spent to patent IP and related royalty risks, which is absent in the current filing. Source: \"We expend significant resources to patent the intellectual property we create with the expectation that we will generate revenues\" prior [chunk_id: 1:1A:child:0002:0001]\n   - moved: We expend significant resources to patent the intellectual property we create with the expectation that we will generate revenues by incorporating that intellectual property in … prior [chunk_id: 1:1A:child:0002:0001]\n\n15. Item 1A changes [Item 1A | 1 changed]\n   Summary not shown [unverified: quote does not touch the changed wording]\n   - changed: These acquisitions and other transactions and arrangements involve significant challenges and risks, including that they do not advance our business strategy, that we get an … prior [chunk_id: 1:1A:child:0000:0003]; current [chunk_id: 11:1A:child:0000:0004]\n\n16. GitHub acquisition mention [Item 1A | 1 removed]\n   The prior filing referenced the October 2018 acquisition of GitHub for $7.5 billion, which is not found in the current filing. Source: \"For example, in October 2018, we completed our acquisition of GitHub, Inc. (“GitHub”) for $7.5 billion.\" prior [chunk_id: 1:1A:child:0000:0003]\n   - removed: For example, in October 2018, we completed our acquisition of GitHub, Inc. (“GitHub”) for $7.5 billion. prior [chunk_id: 1:1A:child:0000:0003]\n\n17. Source code protection risk [Item 1A | 1 moved]\n   The prior year listed risks to source‑code protection for hardware and software products, a passage not present in the current filing. Source: \"These same risks would apply to any other hardware and software products we may offer.\" prior [chunk_id: 1:1A:child:0002:0001]\n   - moved: These same risks would apply to any other hardware and software products we may offer. We may not be able to protect our source code from copying if there is an unauthorized … prior [chunk_id: 1:1A:child:0002:0001]\n\n18. Patent claim growth risk [Item 1A | 1 moved]\n   The prior filing warned that the number of claims may increase due to technological change and extensive patent coverage, which is omitted in the current filing. Source: \"The number of these claims may grow because of constant technological change in the markets in which we compete\" prior [chunk_id: 1:1A:child:0002:0002]\n   - moved: The number of these claims may grow because of constant technological change in the markets in which we compete, the extensive patent coverage of existing technologies, the rapid … prior [chunk_id: 1:1A:child:0002:0002]\n\n19. IoT description shortened [Item 1A | 1 changed]\n   The current filing omits the detailed description of IoT as a network of distributed and interconnected devices employing sensors, data, and computing capabilities including AI. Source: \"a network of distributed and interconnected devices employing sensors, data, and computing capabilities including AI\" prior [chunk_id: 1:1A:child:0001:0003]\n   - changed: To support the growth of the intelligent cloud and the intelligent edge, we are developing products, services, and technologies to power the IoT, a network of distributed and … prior [chunk_id: 1:1A:child:0001:0003]; current [chunk_id: 11:1A:child:0002:0001]\n\n20. Cooperation with law enforcement added [Item 1A | 1 changed]\n   The current filing adds that the company cooperates with investigations by U.S. and foreign law enforcement authorities when it receives reports. Source: \"and also cooperate with investigations by U.S. and foreign law enforcement authorities\" current [chunk_id: 11:1A:child:0003:0000]\n   - changed: Periodically, we receive such reports directly and investigate them. prior [chunk_id: 1:1A:child:0003:0000]; current [chunk_id: 11:1A:child:0003:0000]\n\n21. Workforce unionization risk added [Item 1A | 1 new]\n   A new disclosure states the workforce is mainly non‑unionized but notes that unionization of significant employee populations could increase costs and require operational changes. Source: \"Our global workforce is predominantly non-unionized, although we do have some employees\" current [chunk_id: 11:1A:child:0005:0000]\n   - new: Our global workforce is predominantly non-unionized, although we do have some employees in the U.S. and internationally who are represented by unions or works councils. In the … current [chunk_id: 11:1A:child:0005:0000]\n\n22. Nation‑state attack risk added [Item 1A | 1 new]\n   The current filing adds that nation‑state and state‑sponsored actors may intensify attacks during periods of intense diplomatic or armed conflict, citing the Ukraine war. Source: \"Nation-state attacks against us, our customers, or our partners may intensify during periods of intense diplomatic or armed conflict\" current [chunk_id: 11:1A:child:0001:0000]\n   - new: Nation-state and state-sponsored actors can deploy significant resources to plan and carry out attacks. Nation-state attacks against us, our customers, or our partners may … current [chunk_id: 11:1A:child:0001:0000]\n\n23. Injunction risk removed [Item 1A | 1 removed]\n   The prior year mentioned that in some countries, such as Germany, an injunction can be issued before patent validity is fully litigated; this language is not found in the current filing. Source: \"In some countries, such as Germany, an injunction can be issued before the parties have fully litigated the validity of the underlying patents\" prior [chunk_id: 1:1A:child:0002:0002]\n   - removed: In some countries, such as Germany, an injunction can be issued before the parties have fully litigated the validity of the underlying patents. prior [chunk_id: 1:1A:child:0002:0002]\n\nNumeric-only updates (8): figures changed, wording did not.\n   - 30 PART I Item 1A For example, the European Commission (“the Commission”) closely scrutinizes the design of high-volume Microsoft products and the terms on which we make certain … prior [chunk_id: 1:1A:child:0002:0003]; current [chunk_id: 11:1A:child:0002:0003]\n   - 25 PART I Item 1A If our goodwill or amortizable intangible assets become impaired, we may be required to record a significant charge to earnings. prior [chunk_id: 1:1A:child:0000:0003]; current [chunk_id: 11:1A:child:0001:0000]\n   - 24 PART I Item 1A It is uncertain whether our strategies will attract the users or generate the revenue required to succeed. prior [chunk_id: 1:1A:child:0000:0002]; current [chunk_id: 11:1A:child:0000:0002]\n   - 23 PART I Item 1A Business model competition Companies compete with us based on a growing variety of business models. • Even as we transition more of our business to … prior [chunk_id: 1:1A:child:0000:0001]; current [chunk_id: 11:1A:child:0000:0001]\n   - We earn a significant amount of our operating income outside the U.S. A change in the mix of earnings and losses in countries with differing statutory tax rates, changes in our … prior [chunk_id: 1:1A:child:0003:0003]; current [chunk_id: 11:1A:child:0004:0000]\n   - Challenging economic conditions also may impair the ability of our customers to pay for products and services they have purchased. prior [chunk_id: 1:1A:child:0004:0000]; current [chunk_id: 11:1A:child:0004:0002]\n   - 36 PART I Item 1B, 2, 3, 4 prior [chunk_id: 1:1A:child:0004:0003]; current [chunk_id: 11:1A:child:0005:0000]\n   - The occurrence of regional epidemics or a global pandemic, such as COVID-19, may adversely affect our operations, financial condition, and results of operations. prior [chunk_id: 1:1A:child:0004:0001]; current [chunk_id: 11:1A:child:0004:0002]\n\nCompared 363 prior / 386 current sentences; 94 differences in 23 groups.",
+  "judge": null,
+  "verification_report": [
+    {
+      "claim_id": "g0",
+      "cited_chunk_id": "11:1A:child:0000:0003",
+      "prior_chunk_ids": [
+        "1:1A:child:0000:0000",
+        "1:1A:child:0000:0001",
+        "1:1A:child:0000:0002",
+        "1:1A:child:0000:0003"
+      ],
+      "current_chunk_ids": [
+        "11:1A:child:0000:0003"
+      ],
+      "label": "quote_anchored",
+      "passed": true,
+      "category": "mixed",
+      "evidence_quote": "We may not get engagement in certain features, like Microsoft Edge, Bing, and Bing Chat, that drive post-sale",
+      "rationale": "quote found verbatim in source excerpt"
+    },
+    {
+      "claim_id": "g1",
+      "cited_chunk_id": "11:1A:child:0003:0000",
+      "prior_chunk_ids": [
+        "1:1A:child:0002:0002",
+        "1:1A:child:0002:0003",
+        "1:1A:child:0003:0000"
+      ],
+      "current_chunk_ids": [
+        "11:1A:child:0003:0000"
+      ],
+      "label": "quote_anchored",
+      "passed": true,
+      "category": "mixed",
+      "evidence_quote": "Competition law regulatory actions and court decisions may result in fines or hinder our ability to provide",
+      "rationale": "quote found verbatim in source excerpt"
+    },
+    {
+      "claim_id": "g2",
+      "cited_chunk_id": "11:1A:child:0003:0002",
+      "prior_chunk_ids": [
+        "1:1A:child:0003:0001",
+        "1:1A:child:0003:0002"
+      ],
+      "current_chunk_ids": [
+        "11:1A:child:0003:0002"
+      ],
+      "label": "quote_anchored",
+      "passed": true,
+      "category": "mixed",
+      "evidence_quote": "The highest fines assessed under GDPR have recently been increasing, especially against large technology companies.",
+      "rationale": "quote found verbatim in source excerpt"
+    },
+    {
+      "claim_id": "g3",
+      "cited_chunk_id": "11:1A:child:0004:0003",
+      "prior_chunk_ids": [
+        "1:1A:child:0004:0000",
+        "1:1A:child:0004:0001",
+        "1:1A:child:0004:0002",
+        "1:1A:child:0003:0003",
+        "1:1A:child:0003:0004"
+      ],
+      "current_chunk_ids": [
+        "11:1A:child:0004:0003"
+      ],
+      "label": "quote_anchored",
+      "passed": true,
+      "category": "mixed",
+      "evidence_quote": "The extent to which global pandemics impact our business going forward will depend on factors such as the duration and",
+      "rationale": "quote found verbatim in source excerpt"
+    },
+    {
+      "claim_id": "g4",
+      "cited_chunk_id": "11:1A:child:0002:0003",
+      "prior_chunk_ids": [
+        "1:1A:child:0002:0000",
+        "1:1A:child:0002:0003",
+        "1:1A:child:0003:0000",
+        "1:1A:child:0003:0001",
+        "1:1A:child:0002:0002",
+        "1:1A:child:0002:0001"
+      ],
+      "current_chunk_ids": [
+        "11:1A:child:0002:0003"
+      ],
+      "label": "quote_anchored",
+      "passed": true,
+      "category": "mixed",
+      "evidence_quote": "Many of our products and services are interdependent with one another.",
+      "rationale": "quote found verbatim in source excerpt"
+    },
+    {
+      "claim_id": "g5",
+      "cited_chunk_id": "11:1A:child:0003:0000",
+      "prior_chunk_ids": [
+        "1:1A:child:0003:0001",
+        "1:1A:child:0003:0003",
+        "1:1A:child:0002:0002",
+        "1:1A:child:0004:0001",
+        "1:1A:child:0004:0002"
+      ],
+      "current_chunk_ids": [
+        "11:1A:child:0003:0000",
+        "11:1A:child:0003:0002",
+        "11:1A:child:0003:0003",
+        "11:1A:child:0004:0000",
+        "11:1A:child:0004:0001"
+      ],
+      "label": "unverified",
+      "passed": false,
+      "category": "mixed",
+      "evidence_quote": "",
+      "rationale": "summary contains a figure absent from the excerpts"
+    },
+    {
+      "claim_id": "g6",
+      "cited_chunk_id": "11:1A:child:0002:0002",
+      "prior_chunk_ids": [
+        "1:1A:child:0002:0000"
+      ],
+      "current_chunk_ids": [
+        "11:1A:child:0002:0002"
+      ],
+      "label": "quote_anchored",
+      "passed": true,
+      "category": "changed",
+      "evidence_quote": "These demands continue to increase as we introduce new products and services and support the growth and the augmentation of existing services such as Bing",
+      "rationale": "quote found verbatim in source excerpt"
+    },
+    {
+      "claim_id": "g7",
+      "cited_chunk_id": "11:1A:child:0000:0002",
+      "prior_chunk_ids": [
+        "1:1A:child:0000:0004",
+        "1:1A:child:0001:0000"
+      ],
+      "current_chunk_ids": [
+        "11:1A:child:0000:0002",
+        "11:1A:child:0000:0003",
+        "11:1A:child:0001:0000",
+        "11:1A:child:0001:0001"
+      ],
+      "label": "unverified",
+      "passed": false,
+      "category": "mixed",
+      "evidence_quote": "",
+      "rationale": "quote not found verbatim in source excerpt"
+    },
+    {
+      "claim_id": "g8",
+      "cited_chunk_id": "11:1A:child:0002:0001",
+      "prior_chunk_ids": [
+        "1:1A:child:0002:0000",
+        "1:1A:child:0001:0003",
+        "1:1A:child:0002:0001",
+        "1:1A:child:0001:0004"
+      ],
+      "current_chunk_ids": [
+        "11:1A:child:0002:0001"
+      ],
+      "label": "quote_anchored",
+      "passed": true,
+      "category": "mixed",
+      "evidence_quote": "Issues in the development and use of AI may result in reputational or competitive harm or liability.",
+      "rationale": "quote found verbatim in source excerpt"
+    },
+    {
+      "claim_id": "g9",
+      "cited_chunk_id": "11:1A:child:0002:0000",
+      "prior_chunk_ids": [
+        "1:1A:child:0001:0001",
+        "1:1A:child:0001:0002",
+        "1:1A:child:0001:0003"
+      ],
+      "current_chunk_ids": [
+        "11:1A:child:0002:0000"
+      ],
+      "label": "quote_anchored",
+      "passed": true,
+      "category": "mixed",
+      "evidence_quote": "Advertising, professional, marketplace, and gaming platform abuses For platform products and services that provide …",
+      "rationale": "quote found verbatim in source excerpt"
+    },
+    {
+      "claim_id": "g10",
+      "cited_chunk_id": "11:1A:child:0000:0003",
+      "prior_chunk_ids": [],
+      "current_chunk_ids": [
+        "11:1A:child:0000:0003"
+      ],
+      "label": "quote_anchored",
+      "passed": true,
+      "category": "new",
+      "evidence_quote": "For example, in March 2021 we completed our acquisition of ZeniMax Media Inc. for $8.1 billion",
+      "rationale": "quote found verbatim in source excerpt"
+    },
+    {
+      "claim_id": "g11",
+      "cited_chunk_id": "11:1A:child:0002:0003",
+      "prior_chunk_ids": [
+        "1:1A:child:0002:0001"
+      ],
+      "current_chunk_ids": [
+        "11:1A:child:0002:0003"
+      ],
+      "label": "quote_anchored",
+      "passed": true,
+      "category": "mixed",
+      "evidence_quote": "There are limited suppliers for certain device and datacenter components.",
+      "rationale": "quote found verbatim in source excerpt"
+    },
+    {
+      "claim_id": "g12",
+      "cited_chunk_id": "11:1A:child:0001:0003",
+      "prior_chunk_ids": [
+        "1:1A:child:0001:0001"
+      ],
+      "current_chunk_ids": [
+        "11:1A:child:0001:0003"
+      ],
+      "label": "quote_anchored",
+      "passed": true,
+      "category": "changed",
+      "evidence_quote": "The cost of measures to protect products and customer‑facing services could reduce our operating margins.",
+      "rationale": "quote found verbatim in source excerpt"
+    },
+    {
+      "claim_id": "g13",
+      "cited_chunk_id": "1:1A:child:0002:0001",
+      "prior_chunk_ids": [
+        "1:1A:child:0002:0001"
+      ],
+      "current_chunk_ids": [],
+      "label": "quote_anchored",
+      "passed": true,
+      "category": "moved",
+      "evidence_quote": "We expend significant resources to patent the intellectual property we create with the expectation that we will generate revenues",
+      "rationale": "quote found verbatim in source excerpt"
+    },
+    {
+      "claim_id": "g14",
+      "cited_chunk_id": "11:1A:child:0000:0004",
+      "prior_chunk_ids": [
+        "1:1A:child:0000:0003"
+      ],
+      "current_chunk_ids": [
+        "11:1A:child:0000:0004",
+        "11:1A:child:0001:0000"
+      ],
+      "label": "unverified",
+      "passed": false,
+      "category": "changed",
+      "evidence_quote": "",
+      "rationale": "quote does not touch the changed wording"
+    },
+    {
+      "claim_id": "g15",
+      "cited_chunk_id": "1:1A:child:0000:0003",
+      "prior_chunk_ids": [
+        "1:1A:child:0000:0003"
+      ],
+      "current_chunk_ids": [],
+      "label": "quote_anchored",
+      "passed": true,
+      "category": "removed",
+      "evidence_quote": "For example, in October 2018, we completed our acquisition of GitHub, Inc. (“GitHub”) for $7.5 billion.",
+      "rationale": "quote found verbatim in source excerpt"
+    },
+    {
+      "claim_id": "g16",
+      "cited_chunk_id": "1:1A:child:0002:0001",
+      "prior_chunk_ids": [
+        "1:1A:child:0002:0001"
+      ],
+      "current_chunk_ids": [],
+      "label": "quote_anchored",
+      "passed": true,
+      "category": "moved",
+      "evidence_quote": "These same risks would apply to any other hardware and software products we may offer.",
+      "rationale": "quote found verbatim in source excerpt"
+    },
+    {
+      "claim_id": "g17",
+      "cited_chunk_id": "1:1A:child:0002:0002",
+      "prior_chunk_ids": [
+        "1:1A:child:0002:0002"
+      ],
+      "current_chunk_ids": [],
+      "label": "quote_anchored",
+      "passed": true,
+      "category": "moved",
+      "evidence_quote": "The number of these claims may grow because of constant technological change in the markets in which we compete",
+      "rationale": "quote found verbatim in source excerpt"
+    },
+    {
+      "claim_id": "g18",
+      "cited_chunk_id": "11:1A:child:0002:0001",
+      "prior_chunk_ids": [
+        "1:1A:child:0001:0003"
+      ],
+      "current_chunk_ids": [
+        "11:1A:child:0002:0001"
+      ],
+      "label": "quote_anchored",
+      "passed": true,
+      "category": "changed",
+      "evidence_quote": "a network of distributed and interconnected devices employing sensors, data, and computing capabilities including AI",
+      "rationale": "quote found verbatim in source excerpt"
+    },
+    {
+      "claim_id": "g19",
+      "cited_chunk_id": "11:1A:child:0003:0000",
+      "prior_chunk_ids": [
+        "1:1A:child:0003:0000"
+      ],
+      "current_chunk_ids": [
+        "11:1A:child:0003:0000"
+      ],
+      "label": "quote_anchored",
+      "passed": true,
+      "category": "changed",
+      "evidence_quote": "and also cooperate with investigations by U.S. and foreign law enforcement authorities",
+      "rationale": "quote found verbatim in source excerpt"
+    },
+    {
+      "claim_id": "g20",
+      "cited_chunk_id": "11:1A:child:0005:0000",
+      "prior_chunk_ids": [],
+      "current_chunk_ids": [
+        "11:1A:child:0005:0000"
+      ],
+      "label": "quote_anchored",
+      "passed": true,
+      "category": "new",
+      "evidence_quote": "Our global workforce is predominantly non-unionized, although we do have some employees",
+      "rationale": "quote found verbatim in source excerpt"
+    },
+    {
+      "claim_id": "g21",
+      "cited_chunk_id": "11:1A:child:0001:0000",
+      "prior_chunk_ids": [],
+      "current_chunk_ids": [
+        "11:1A:child:0001:0000"
+      ],
+      "label": "quote_anchored",
+      "passed": true,
+      "category": "new",
+      "evidence_quote": "Nation-state attacks against us, our customers, or our partners may intensify during periods of intense diplomatic or armed conflict",
+      "rationale": "quote found verbatim in source excerpt"
+    },
+    {
+      "claim_id": "g22",
+      "cited_chunk_id": "1:1A:child:0002:0002",
+      "prior_chunk_ids": [
+        "1:1A:child:0002:0002"
+      ],
+      "current_chunk_ids": [],
+      "label": "quote_anchored",
+      "passed": true,
+      "category": "removed",
+      "evidence_quote": "In some countries, such as Germany, an injunction can be issued before the parties have fully litigated the validity of the underlying patents",
+      "rationale": "quote found verbatim in source excerpt"
+    }
+  ],
+  "numeric_verifications": [],
+  "conflicts": [],
+  "secs": 82.6
+}
+
+==========================================================================================
+
+{
+  "question_id": "g4_009",
+  "category": "cross_year",
+  "company": "MSFT",
+  "split": "test",
+  "gradable": true,
+  "query": "How did Microsoft's fiscal 2020 and fiscal 2023 filings describe stand-alone selling price judgments for revenue recognition?",
+  "answered": true,
+  "verified": true,
+  "gold_in_evid": false,
+  "gold_evid_coverage": 0.0,
+  "cite_hit": false,
+  "cite_coverage": 0.0,
+  "answer_ok": false,
+  "strict_pass": false,
+  "failure_stage": "retrieval",
+  "gold_chunk_ids": [
+    "1:8:child:0001:0001",
+    "11:8:child:0008:0003"
+  ],
+  "evidence_chunk_ids": [
+    "1:1A:child:0000:0000",
+    "1:1A:child:0000:0001",
+    "1:1A:child:0000:0002",
+    "1:1A:child:0000:0003",
+    "1:1A:child:0000:0004",
+    "1:1A:child:0001:0000",
+    "1:1A:child:0001:0001",
+    "1:1A:child:0001:0002",
+    "1:1A:child:0001:0003",
+    "1:1A:child:0001:0004",
+    "1:1A:child:0002:0000",
+    "1:1A:child:0002:0001",
+    "1:1A:child:0002:0002",
+    "1:1A:child:0002:0003",
+    "1:1A:child:0003:0000",
+    "1:1A:child:0003:0001",
+    "1:1A:child:0003:0002",
+    "1:1A:child:0003:0003",
+    "1:1A:child:0003:0004",
+    "1:1A:child:0004:0000",
+    "1:1A:child:0004:0001",
+    "1:1A:child:0004:0002",
+    "1:1A:child:0004:0003",
+    "11:1A:child:0000:0000",
+    "11:1A:child:0000:0001",
+    "11:1A:child:0000:0002",
+    "11:1A:child:0000:0003",
+    "11:1A:child:0000:0004",
+    "11:1A:child:0001:0000",
+    "11:1A:child:0001:0001",
+    "11:1A:child:0001:0002",
+    "11:1A:child:0001:0003",
+    "11:1A:child:0001:0004",
+    "11:1A:child:0002:0000",
+    "11:1A:child:0002:0001",
+    "11:1A:child:0002:0002",
+    "11:1A:child:0002:0003",
+    "11:1A:child:0002:0004",
+    "11:1A:child:0003:0000",
+    "11:1A:child:0003:0001",
+    "11:1A:child:0003:0002",
+    "11:1A:child:0003:0003",
+    "11:1A:child:0004:0000",
+    "11:1A:child:0004:0001",
+    "11:1A:child:0004:0002",
+    "11:1A:child:0004:0003",
+    "11:1A:child:0004:0004",
+    "11:1A:child:0005:0000"
+  ],
+  "citations": [
+    "11:1A:child:0000:0003",
+    "1:1A:child:0000:0000",
+    "11:1A:child:0000:0000",
+    "11:1A:child:0000:0001",
+    "1:1A:child:0000:0001",
+    "11:1A:child:0003:0000",
+    "1:1A:child:0002:0002",
+    "11:1A:child:0002:0003",
+    "1:1A:child:0002:0003",
+    "11:1A:child:0003:0002",
+    "11:1A:child:0003:0001",
+    "1:1A:child:0003:0001",
+    "11:1A:child:0004:0003",
+    "1:1A:child:0004:0000",
+    "11:1A:child:0004:0002",
+    "1:1A:child:0004:0001",
+    "1:1A:child:0004:0002",
+    "1:1A:child:0002:0000",
+    "11:1A:child:0002:0002",
+    "11:1A:child:0000:0002",
+    "1:1A:child:0000:0004",
+    "11:1A:child:0001:0000",
+    "1:1A:child:0001:0000",
+    "11:1A:child:0002:0001",
+    "1:1A:child:0001:0003",
+    "11:1A:child:0002:0000",
+    "11:1A:child:0001:0001",
+    "1:1A:child:0001:0001",
+    "11:1A:child:0001:0002",
+    "1:1A:child:0002:0001",
+    "11:1A:child:0001:0003",
+    "1:1A:child:0000:0003",
+    "11:1A:child:0000:0004",
+    "1:1A:child:0003:0000",
+    "11:1A:child:0005:0000"
+  ],
+  "unverified_markers": 3,
+  "partial_result": false,
+  "partial_result_reason": null,
+  "error": null,
+  "error_type": null,
+  "gold_answer_summary": "FY2020: stand-alone selling price estimated from a range of amounts, market conditions and observable inputs. FY2023: stand-alone selling price judgments for distinct performance obligations flagged as a critical audit matter.",
+  "answer": "Disclosure changes, fiscal 2020 to fiscal 2023: 23 topic groups covering 94 detected differences, all listed. Auto-detected and ranked by heuristic relevance; a line marked new or removed may be a rewording of text elsewhere. A quoted source shows the text exists in the filing, not that the summary is accurate.\n\n1. Competitive and Strategic Risks [Item 1A | 6 changed, 2 moved]\n   The risk narrative now includes a focus on AI platform services and adds Microsoft Edge, Bing, and Bing Chat to the list of features whose engagement may be limited, while the strategic vision wording is expanded to mention utilization. Source: \"We may not get engagement in certain features, like Microsoft Edge, Bing, and Bing Chat, that drive post-sale\" current [chunk_id: 11:1A:child:0000:0003]\n   - changed: We face intense competition across all markets for our products and services, which may lead to lower revenue or operating margins. prior [chunk_id: 1:1A:child:0000:0000]; current [chunk_id: 11:1A:child:0000:0000]\n   - moved: Many of our competitors also develop and sell software to businesses and consumers under this model. • We are investing in artificial intelligence (“AI”) across the entire company … current [chunk_id: 11:1A:child:0000:0001]\n   - changed: Many of our competitors also develop and sell software to businesses and consumers under this model. • | Other competitors develop and offer free applications, online services and … prior [chunk_id: 1:1A:child:0000:0001]; current [chunk_id: 11:1A:child:0000:0001]\n   (+5 more in this group, full list in drift_report)\n\n2. Legal and Regulatory Competition Risks [Item 1A | 3 changed, 3 removed, 2 moved]\n   The section is retitled to emphasize legal, regulatory, and litigation risks, and references competition law regulatory actions; several prior examples of specific agreements and orders are no longer present. Source: \"Competition law regulatory actions and court decisions may result in fines or hinder our ability to provide\" current [chunk_id: 11:1A:child:0003:0000]\n   - changed: Government litigation and regulatory activity relating to competition rules may limit how we design and market our products. As a leading global software and device maker, … prior [chunk_id: 1:1A:child:0002:0002]; current [chunk_id: 11:1A:child:0002:0003]\n   - removed: For example, in 2004, the Commission ordered us to create new versions of our Windows operating system that do not include certain multimedia technologies and to provide our … prior [chunk_id: 1:1A:child:0002:0003]\n   - changed: Government regulatory actions and court decisions such as these may result in fines, or hinder our ability to provide the benefits of our software to consumers and businesses, … prior [chunk_id: 1:1A:child:0002:0003]; current [chunk_id: 11:1A:child:0003:0000]\n   (+5 more in this group, full list in drift_report)\n\n3. Data Privacy and Sanctions [Item 1A | 3 moved, 3 changed, 1 new, 1 removed]\n   New content notes rising GDPR fines for large tech firms, while the prior example of the EU Privacy Shield invalidation is removed; wording shifts to discuss EU data framework adequacy and evolving data use requirements. Source: \"The highest fines assessed under GDPR have recently been increasing, especially against large technology companies.\" current [chunk_id: 11:1A:child:0003:0002]\n   - moved: Non-compliance with sanctions as well as general ecosystem disruptions could result in reputational harm, operational delays, monetary fines, loss of revenues, increased costs, … current [chunk_id: 11:1A:child:0003:0001]\n   - changed: If our products do not meet customer expectations or emerging global accessibility requirements, we could lose sales opportunities or face regulatory actions PART I Item 1A Laws … prior [chunk_id: 1:1A:child:0003:0001]; current [chunk_id: 11:1A:child:0003:0001]\n   - changed: This ruling has led to uncertainty about the legal requirements for data transfers from the EU under other legal mechanisms. Potential new rules and restrictions on the flow of … prior [chunk_id: 1:1A:child:0003:0001]; current [chunk_id: 11:1A:child:0003:0001]\n   (+5 more in this group, full list in drift_report)\n\n4. Global Economic and Pandemic Risks [Item 1A | 6 changed, 1 moved]\n   References to COVID‑19 are replaced with broader language about global pandemics, and the Ukraine conflict is added to political‑risk examples; section headings now include part numbers. Source: \"The extent to which global pandemics impact our business going forward will depend on factors such as the duration and\" current [chunk_id: 11:1A:child:0004:0003]\n   - changed: We maintain an investment portfolio of various holdings, types, and maturities. prior [chunk_id: 1:1A:child:0004:0000]; current [chunk_id: 11:1A:child:0004:0002]\n   - changed: If global financial markets decline for long periods, or if there is a downgrade of the U.S. government credit rating due to an actual or threatened default on government debt, … prior [chunk_id: 1:1A:child:0004:0001]; current [chunk_id: 11:1A:child:0004:0002]\n   - moved: This uncertainty also affects management’s accounting estimates and assumptions, which could result in greater variability in a variety of areas that depend on these estimates and … prior [chunk_id: 1:1A:child:0004:0002]\n   (+4 more in this group, full list in drift_report)\n\n5. Product Quality and IP Risks [Item 1A | 5 changed, 1 new, 2 moved]\n   The quality‑risk paragraph now mentions increasing customer reliance, and a new statement adds that many products and services are interdependent; intellectual‑property risk wording is updated but retains similar claims language. Source: \"Many of our products and services are interdependent with one another.\" current [chunk_id: 11:1A:child:0002:0003]\n   - changed: 24 PART I Item 1A Our software products and services also may experience quality or reliability problems. Our customers increasingly rely on us for critical functions, potentially … prior [chunk_id: 1:1A:child:0002:0000]; current [chunk_id: 11:1A:child:0002:0003]\n   - new: Many of our products and services are interdependent with one another. current [chunk_id: 11:1A:child:0002:0003]\n   - moved: The availability of licenses related to protocols and file formats may enable competitors to develop software products that better mimic the functionality of our products, which … prior [chunk_id: 1:1A:child:0002:0003]\n   (+5 more in this group, full list in drift_report)\n\n6. Item 1A changes [Item 1A | 2 moved, 1 new, 4 changed, 1 removed]\n   Summary not shown [unverified: summary contains a figure absent from the excerpts]\n   - moved: An example of increasing international regulatory complexity is the EU Whistleblower Directive, initiated in 2021, which may present compliance challenges to the extent it is … current [chunk_id: 11:1A:child:0003:0000]\n   - new: New environmental, social, and governance laws and regulations are expanding mandatory disclosure, reporting, and diligence requirements. current [chunk_id: 11:1A:child:0003:0002]\n   - changed: We strive to empower all people and organizations to achieve more, and accessibility of our products is an important aspect of this goal. Legislative or regulatory action could … prior [chunk_id: 1:1A:child:0003:0001]; current [chunk_id: 11:1A:child:0003:0002]\n   (+5 more in this group, full list in drift_report)\n\n7. AI features augment services [Item 1A | 1 changed]\n   The wording adds “augmentation” and references AI features, replaces Office 365 with Microsoft 365, and changes Xbox Live to Xbox while listing the same services. Source: \"These demands continue to increase as we introduce new products and services and support the growth and the augmentation of existing services such as Bing\" current [chunk_id: 11:1A:child:0002:0002]\n   - changed: These demands continue to increase as we introduce new products and services and support the growth of existing services such as Bing, Azure, Microsoft Account services, Office … prior [chunk_id: 1:1A:child:0002:0000]; current [chunk_id: 11:1A:child:0002:0002]\n\n8. Item 1A changes [Item 1A | 2 new, 4 changed, 2 moved]\n   Summary not shown [unverified: quote not found verbatim in source excerpt]\n   - new: Some users may engage in fraudulent or abusive activities through our cloud-based services. These include unauthorized use of accounts through stolen credentials, use of stolen … current [chunk_id: 11:1A:child:0000:0002]\n   - changed: PART I Item 1A Cyberattacks and security vulnerabilities could lead to reduced revenue, increased costs, liability claims, or harm to our reputation or competitive position. prior [chunk_id: 1:1A:child:0000:0004]; current [chunk_id: 11:1A:child:0001:0000]\n   - changed: Inadequate account security practices may also result in unauthorized access to confidential data. prior [chunk_id: 1:1A:child:0001:0000]; current [chunk_id: 11:1A:child:0001:0000]\n   (+5 more in this group, full list in drift_report)\n\n9. AI risk description changes [Item 1A | 1 removed, 4 changed, 3 moved]\n   A prior sentence about AI deficiencies is removed; wording changes replace “reputational harm” with “reputational or competitive harm,” shorten growth language, and expand dataset risk language. Source: \"Issues in the development and use of AI may result in reputational or competitive harm or liability.\" current [chunk_id: 11:1A:child:0002:0001]\n   - removed: These deficiencies could undermine the decisions, predictions, or analysis AI applications produce, subjecting us to competitive harm, legal liability, and brand or reputational … prior [chunk_id: 1:1A:child:0002:0000]\n   - changed: Issues in the use of AI in our offerings may result in reputational harm or liability. prior [chunk_id: 1:1A:child:0001:0003]; current [chunk_id: 11:1A:child:0002:0001]\n   - moved: This AI may be developed by Microsoft or others, including our strategic partner, OpenAI. current [chunk_id: 11:1A:child:0002:0001]\n   (+5 more in this group, full list in drift_report)\n\n10. Adversary and platform abuse updates [Item 1A | 4 new, 4 changed]\n   New statements describe adversary attacks on customer environments, generative‑AI feature additions, and support discontinuation; existing platform‑abuse categories are expanded to include marketplace and gaming. Source: \"Advertising, professional, marketplace, and gaming platform abuses For platform products and services that provide …\" current [chunk_id: 11:1A:child:0002:0000]\n   - new: In addition, adversaries can attack our customers’ on-premises or cloud environments, sometimes exploiting previously unknown (“zero day”) vulnerabilities, such as occurred in … current [chunk_id: 11:1A:child:0001:0001]\n   - changed: Adversaries that acquire user account information at other companies can use that information to compromise our users’ accounts where accounts share the same attributes as … prior [chunk_id: 1:1A:child:0001:0001]; current [chunk_id: 11:1A:child:0001:0002]\n   - new: Additionally, we are actively adding new generative AI features to our services. Because generative AI is a new field, understanding of security risks and protection methods … current [chunk_id: 11:1A:child:0001:0002]\n   (+5 more in this group, full list in drift_report)\n\n11. Recent major acquisitions [Item 1A | 1 new]\n   A new paragraph lists acquisitions of ZeniMax Media, Nuance Communications, the announced Activision Blizzard deal, and the third phase of the OpenAI partnership. Source: \"For example, in March 2021 we completed our acquisition of ZeniMax Media Inc. for $8.1 billion\" current [chunk_id: 11:1A:child:0000:0003]\n   - new: For example, in March 2021 we completed our acquisition of ZeniMax Media Inc. for $8.1 billion, and in March 2022 we completed our acquisition of Nuance Communications, Inc. for … current [chunk_id: 11:1A:child:0000:0003]\n\n12. Datacenter component supply risks [Item 1A | 1 new, 1 changed]\n   A new sentence adds dependencies on land, energy, networking and GPUs; the existing risk wording changes to note limited suppliers and broader reasons for component delays. Source: \"There are limited suppliers for certain device and datacenter components.\" current [chunk_id: 11:1A:child:0002:0003]\n   - new: Our datacenters depend on the availability of permitted and buildable land, predictable energy, networking supplies, and servers, including graphics processing units (“GPUs”) and … current [chunk_id: 11:1A:child:0002:0002]\n   - changed: We acquire some device and datacenter components from sole suppliers. If a component from a sole-source supplier is delayed or becomes unavailable, whether because of supplier … prior [chunk_id: 1:1A:child:0002:0001]; current [chunk_id: 11:1A:child:0002:0003]\n\n13. Operating margin impact [Item 1A | 1 changed]\n   The phrasing changed from “cost of these steps” to “cost of measures to protect products and customer‑facing services” as the potential reduction to operating margins. Source: \"The cost of measures to protect products and customer‑facing services could reduce our operating margins.\" current [chunk_id: 11:1A:child:0001:0003]\n   - changed: 22 PART I Item 1A The cost of these steps could reduce our operating margins. prior [chunk_id: 1:1A:child:0001:0001]; current [chunk_id: 11:1A:child:0001:0003]\n\n14. Intellectual property monetization [Item 1A | 1 moved]\n   The prior year included a detailed statement about resources spent to patent IP and related royalty risks, which is absent in the current filing. Source: \"We expend significant resources to patent the intellectual property we create with the expectation that we will generate revenues\" prior [chunk_id: 1:1A:child:0002:0001]\n   - moved: We expend significant resources to patent the intellectual property we create with the expectation that we will generate revenues by incorporating that intellectual property in … prior [chunk_id: 1:1A:child:0002:0001]\n\n15. Item 1A changes [Item 1A | 1 changed]\n   Summary not shown [unverified: quote does not touch the changed wording]\n   - changed: These acquisitions and other transactions and arrangements involve significant challenges and risks, including that they do not advance our business strategy, that we get an … prior [chunk_id: 1:1A:child:0000:0003]; current [chunk_id: 11:1A:child:0000:0004]\n\n16. GitHub acquisition mention [Item 1A | 1 removed]\n   The prior filing referenced the October 2018 acquisition of GitHub for $7.5 billion, which is not found in the current filing. Source: \"For example, in October 2018, we completed our acquisition of GitHub, Inc. (“GitHub”) for $7.5 billion.\" prior [chunk_id: 1:1A:child:0000:0003]\n   - removed: For example, in October 2018, we completed our acquisition of GitHub, Inc. (“GitHub”) for $7.5 billion. prior [chunk_id: 1:1A:child:0000:0003]\n\n17. Source code protection risk [Item 1A | 1 moved]\n   The prior year listed risks to source‑code protection for hardware and software products, a passage not present in the current filing. Source: \"These same risks would apply to any other hardware and software products we may offer.\" prior [chunk_id: 1:1A:child:0002:0001]\n   - moved: These same risks would apply to any other hardware and software products we may offer. We may not be able to protect our source code from copying if there is an unauthorized … prior [chunk_id: 1:1A:child:0002:0001]\n\n18. Patent claim growth risk [Item 1A | 1 moved]\n   The prior filing warned that the number of claims may increase due to technological change and extensive patent coverage, which is omitted in the current filing. Source: \"The number of these claims may grow because of constant technological change in the markets in which we compete\" prior [chunk_id: 1:1A:child:0002:0002]\n   - moved: The number of these claims may grow because of constant technological change in the markets in which we compete, the extensive patent coverage of existing technologies, the rapid … prior [chunk_id: 1:1A:child:0002:0002]\n\n19. IoT description shortened [Item 1A | 1 changed]\n   The current filing omits the detailed description of IoT as a network of distributed and interconnected devices employing sensors, data, and computing capabilities including AI. Source: \"a network of distributed and interconnected devices employing sensors, data, and computing capabilities including AI\" prior [chunk_id: 1:1A:child:0001:0003]\n   - changed: To support the growth of the intelligent cloud and the intelligent edge, we are developing products, services, and technologies to power the IoT, a network of distributed and … prior [chunk_id: 1:1A:child:0001:0003]; current [chunk_id: 11:1A:child:0002:0001]\n\n20. Cooperation with law enforcement added [Item 1A | 1 changed]\n   The current filing adds that the company cooperates with investigations by U.S. and foreign law enforcement authorities when it receives reports. Source: \"and also cooperate with investigations by U.S. and foreign law enforcement authorities\" current [chunk_id: 11:1A:child:0003:0000]\n   - changed: Periodically, we receive such reports directly and investigate them. prior [chunk_id: 1:1A:child:0003:0000]; current [chunk_id: 11:1A:child:0003:0000]\n\n21. Workforce unionization risk added [Item 1A | 1 new]\n   A new disclosure states the workforce is mainly non‑unionized but notes that unionization of significant employee populations could increase costs and require operational changes. Source: \"Our global workforce is predominantly non-unionized, although we do have some employees\" current [chunk_id: 11:1A:child:0005:0000]\n   - new: Our global workforce is predominantly non-unionized, although we do have some employees in the U.S. and internationally who are represented by unions or works councils. In the … current [chunk_id: 11:1A:child:0005:0000]\n\n22. Nation‑state attack risk added [Item 1A | 1 new]\n   The current filing adds that nation‑state and state‑sponsored actors may intensify attacks during periods of intense diplomatic or armed conflict, citing the Ukraine war. Source: \"Nation-state attacks against us, our customers, or our partners may intensify during periods of intense diplomatic or armed conflict\" current [chunk_id: 11:1A:child:0001:0000]\n   - new: Nation-state and state-sponsored actors can deploy significant resources to plan and carry out attacks. Nation-state attacks against us, our customers, or our partners may … current [chunk_id: 11:1A:child:0001:0000]\n\n23. Injunction risk removed [Item 1A | 1 removed]\n   The prior year mentioned that in some countries, such as Germany, an injunction can be issued before patent validity is fully litigated; this language is not found in the current filing. Source: \"In some countries, such as Germany, an injunction can be issued before the parties have fully litigated the validity of the underlying patents\" prior [chunk_id: 1:1A:child:0002:0002]\n   - removed: In some countries, such as Germany, an injunction can be issued before the parties have fully litigated the validity of the underlying patents. prior [chunk_id: 1:1A:child:0002:0002]\n\nNumeric-only updates (8): figures changed, wording did not.\n   - 30 PART I Item 1A For example, the European Commission (“the Commission”) closely scrutinizes the design of high-volume Microsoft products and the terms on which we make certain … prior [chunk_id: 1:1A:child:0002:0003]; current [chunk_id: 11:1A:child:0002:0003]\n   - 25 PART I Item 1A If our goodwill or amortizable intangible assets become impaired, we may be required to record a significant charge to earnings. prior [chunk_id: 1:1A:child:0000:0003]; current [chunk_id: 11:1A:child:0001:0000]\n   - 24 PART I Item 1A It is uncertain whether our strategies will attract the users or generate the revenue required to succeed. prior [chunk_id: 1:1A:child:0000:0002]; current [chunk_id: 11:1A:child:0000:0002]\n   - 23 PART I Item 1A Business model competition Companies compete with us based on a growing variety of business models. • Even as we transition more of our business to … prior [chunk_id: 1:1A:child:0000:0001]; current [chunk_id: 11:1A:child:0000:0001]\n   - We earn a significant amount of our operating income outside the U.S. A change in the mix of earnings and losses in countries with differing statutory tax rates, changes in our … prior [chunk_id: 1:1A:child:0003:0003]; current [chunk_id: 11:1A:child:0004:0000]\n   - Challenging economic conditions also may impair the ability of our customers to pay for products and services they have purchased. prior [chunk_id: 1:1A:child:0004:0000]; current [chunk_id: 11:1A:child:0004:0002]\n   - 36 PART I Item 1B, 2, 3, 4 prior [chunk_id: 1:1A:child:0004:0003]; current [chunk_id: 11:1A:child:0005:0000]\n   - The occurrence of regional epidemics or a global pandemic, such as COVID-19, may adversely affect our operations, financial condition, and results of operations. prior [chunk_id: 1:1A:child:0004:0001]; current [chunk_id: 11:1A:child:0004:0002]\n\nCompared 363 prior / 386 current sentences; 94 differences in 23 groups.",
+  "judge": {
+    "n_claims": 0,
+    "faithfulness": null,
+    "hallucination": null,
+    "citation_precision": null,
+    "citation_coverage": null,
+    "unsupported_claims": [],
+    "ref_kind": "hand-labeled",
+    "reason": "The answer provides a report on Item 1A risk factor changes between fiscal 2020 and fiscal 2023, but completely fails to answer the question about stand-alone selling price judgments for revenue recognition.",
+    "correctness": null,
+    "completeness": null,
+    "relevance": 1
+  },
+  "verification_report": [
+    {
+      "claim_id": "g0",
+      "cited_chunk_id": "11:1A:child:0000:0003",
+      "prior_chunk_ids": [
+        "1:1A:child:0000:0000",
+        "1:1A:child:0000:0001",
+        "1:1A:child:0000:0002",
+        "1:1A:child:0000:0003"
+      ],
+      "current_chunk_ids": [
+        "11:1A:child:0000:0003"
+      ],
+      "label": "quote_anchored",
+      "passed": true,
+      "category": "mixed",
+      "evidence_quote": "We may not get engagement in certain features, like Microsoft Edge, Bing, and Bing Chat, that drive post-sale",
+      "rationale": "quote found verbatim in source excerpt"
+    },
+    {
+      "claim_id": "g1",
+      "cited_chunk_id": "11:1A:child:0003:0000",
+      "prior_chunk_ids": [
+        "1:1A:child:0002:0002",
+        "1:1A:child:0002:0003",
+        "1:1A:child:0003:0000"
+      ],
+      "current_chunk_ids": [
+        "11:1A:child:0003:0000"
+      ],
+      "label": "quote_anchored",
+      "passed": true,
+      "category": "mixed",
+      "evidence_quote": "Competition law regulatory actions and court decisions may result in fines or hinder our ability to provide",
+      "rationale": "quote found verbatim in source excerpt"
+    },
+    {
+      "claim_id": "g2",
+      "cited_chunk_id": "11:1A:child:0003:0002",
+      "prior_chunk_ids": [
+        "1:1A:child:0003:0001",
+        "1:1A:child:0003:0002"
+      ],
+      "current_chunk_ids": [
+        "11:1A:child:0003:0002"
+      ],
+      "label": "quote_anchored",
+      "passed": true,
+      "category": "mixed",
+      "evidence_quote": "The highest fines assessed under GDPR have recently been increasing, especially against large technology companies.",
+      "rationale": "quote found verbatim in source excerpt"
+    },
+    {
+      "claim_id": "g3",
+      "cited_chunk_id": "11:1A:child:0004:0003",
+      "prior_chunk_ids": [
+        "1:1A:child:0004:0000",
+        "1:1A:child:0004:0001",
+        "1:1A:child:0004:0002",
+        "1:1A:child:0003:0003",
+        "1:1A:child:0003:0004"
+      ],
+      "current_chunk_ids": [
+        "11:1A:child:0004:0003"
+      ],
+      "label": "quote_anchored",
+      "passed": true,
+      "category": "mixed",
+      "evidence_quote": "The extent to which global pandemics impact our business going forward will depend on factors such as the duration and",
+      "rationale": "quote found verbatim in source excerpt"
+    },
+    {
+      "claim_id": "g4",
+      "cited_chunk_id": "11:1A:child:0002:0003",
+      "prior_chunk_ids": [
+        "1:1A:child:0002:0000",
+        "1:1A:child:0002:0003",
+        "1:1A:child:0003:0000",
+        "1:1A:child:0003:0001",
+        "1:1A:child:0002:0002",
+        "1:1A:child:0002:0001"
+      ],
+      "current_chunk_ids": [
+        "11:1A:child:0002:0003"
+      ],
+      "label": "quote_anchored",
+      "passed": true,
+      "category": "mixed",
+      "evidence_quote": "Many of our products and services are interdependent with one another.",
+      "rationale": "quote found verbatim in source excerpt"
+    },
+    {
+      "claim_id": "g5",
+      "cited_chunk_id": "11:1A:child:0003:0000",
+      "prior_chunk_ids": [
+        "1:1A:child:0003:0001",
+        "1:1A:child:0003:0003",
+        "1:1A:child:0002:0002",
+        "1:1A:child:0004:0001",
+        "1:1A:child:0004:0002"
+      ],
+      "current_chunk_ids": [
+        "11:1A:child:0003:0000",
+        "11:1A:child:0003:0002",
+        "11:1A:child:0003:0003",
+        "11:1A:child:0004:0000",
+        "11:1A:child:0004:0001"
+      ],
+      "label": "unverified",
+      "passed": false,
+      "category": "mixed",
+      "evidence_quote": "",
+      "rationale": "summary contains a figure absent from the excerpts"
+    },
+    {
+      "claim_id": "g6",
+      "cited_chunk_id": "11:1A:child:0002:0002",
+      "prior_chunk_ids": [
+        "1:1A:child:0002:0000"
+      ],
+      "current_chunk_ids": [
+        "11:1A:child:0002:0002"
+      ],
+      "label": "quote_anchored",
+      "passed": true,
+      "category": "changed",
+      "evidence_quote": "These demands continue to increase as we introduce new products and services and support the growth and the augmentation of existing services such as Bing",
+      "rationale": "quote found verbatim in source excerpt"
+    },
+    {
+      "claim_id": "g7",
+      "cited_chunk_id": "11:1A:child:0000:0002",
+      "prior_chunk_ids": [
+        "1:1A:child:0000:0004",
+        "1:1A:child:0001:0000"
+      ],
+      "current_chunk_ids": [
+        "11:1A:child:0000:0002",
+        "11:1A:child:0000:0003",
+        "11:1A:child:0001:0000",
+        "11:1A:child:0001:0001"
+      ],
+      "label": "unverified",
+      "passed": false,
+      "category": "mixed",
+      "evidence_quote": "",
+      "rationale": "quote not found verbatim in source excerpt"
+    },
+    {
+      "claim_id": "g8",
+      "cited_chunk_id": "11:1A:child:0002:0001",
+      "prior_chunk_ids": [
+        "1:1A:child:0002:0000",
+        "1:1A:child:0001:0003",
+        "1:1A:child:0002:0001",
+        "1:1A:child:0001:0004"
+      ],
+      "current_chunk_ids": [
+        "11:1A:child:0002:0001"
+      ],
+      "label": "quote_anchored",
+      "passed": true,
+      "category": "mixed",
+      "evidence_quote": "Issues in the development and use of AI may result in reputational or competitive harm or liability.",
+      "rationale": "quote found verbatim in source excerpt"
+    },
+    {
+      "claim_id": "g9",
+      "cited_chunk_id": "11:1A:child:0002:0000",
+      "prior_chunk_ids": [
+        "1:1A:child:0001:0001",
+        "1:1A:child:0001:0002",
+        "1:1A:child:0001:0003"
+      ],
+      "current_chunk_ids": [
+        "11:1A:child:0002:0000"
+      ],
+      "label": "quote_anchored",
+      "passed": true,
+      "category": "mixed",
+      "evidence_quote": "Advertising, professional, marketplace, and gaming platform abuses For platform products and services that provide …",
+      "rationale": "quote found verbatim in source excerpt"
+    },
+    {
+      "claim_id": "g10",
+      "cited_chunk_id": "11:1A:child:0000:0003",
+      "prior_chunk_ids": [],
+      "current_chunk_ids": [
+        "11:1A:child:0000:0003"
+      ],
+      "label": "quote_anchored",
+      "passed": true,
+      "category": "new",
+      "evidence_quote": "For example, in March 2021 we completed our acquisition of ZeniMax Media Inc. for $8.1 billion",
+      "rationale": "quote found verbatim in source excerpt"
+    },
+    {
+      "claim_id": "g11",
+      "cited_chunk_id": "11:1A:child:0002:0003",
+      "prior_chunk_ids": [
+        "1:1A:child:0002:0001"
+      ],
+      "current_chunk_ids": [
+        "11:1A:child:0002:0003"
+      ],
+      "label": "quote_anchored",
+      "passed": true,
+      "category": "mixed",
+      "evidence_quote": "There are limited suppliers for certain device and datacenter components.",
+      "rationale": "quote found verbatim in source excerpt"
+    },
+    {
+      "claim_id": "g12",
+      "cited_chunk_id": "11:1A:child:0001:0003",
+      "prior_chunk_ids": [
+        "1:1A:child:0001:0001"
+      ],
+      "current_chunk_ids": [
+        "11:1A:child:0001:0003"
+      ],
+      "label": "quote_anchored",
+      "passed": true,
+      "category": "changed",
+      "evidence_quote": "The cost of measures to protect products and customer‑facing services could reduce our operating margins.",
+      "rationale": "quote found verbatim in source excerpt"
+    },
+    {
+      "claim_id": "g13",
+      "cited_chunk_id": "1:1A:child:0002:0001",
+      "prior_chunk_ids": [
+        "1:1A:child:0002:0001"
+      ],
+      "current_chunk_ids": [],
+      "label": "quote_anchored",
+      "passed": true,
+      "category": "moved",
+      "evidence_quote": "We expend significant resources to patent the intellectual property we create with the expectation that we will generate revenues",
+      "rationale": "quote found verbatim in source excerpt"
+    },
+    {
+      "claim_id": "g14",
+      "cited_chunk_id": "11:1A:child:0000:0004",
+      "prior_chunk_ids": [
+        "1:1A:child:0000:0003"
+      ],
+      "current_chunk_ids": [
+        "11:1A:child:0000:0004",
+        "11:1A:child:0001:0000"
+      ],
+      "label": "unverified",
+      "passed": false,
+      "category": "changed",
+      "evidence_quote": "",
+      "rationale": "quote does not touch the changed wording"
+    },
+    {
+      "claim_id": "g15",
+      "cited_chunk_id": "1:1A:child:0000:0003",
+      "prior_chunk_ids": [
+        "1:1A:child:0000:0003"
+      ],
+      "current_chunk_ids": [],
+      "label": "quote_anchored",
+      "passed": true,
+      "category": "removed",
+      "evidence_quote": "For example, in October 2018, we completed our acquisition of GitHub, Inc. (“GitHub”) for $7.5 billion.",
+      "rationale": "quote found verbatim in source excerpt"
+    },
+    {
+      "claim_id": "g16",
+      "cited_chunk_id": "1:1A:child:0002:0001",
+      "prior_chunk_ids": [
+        "1:1A:child:0002:0001"
+      ],
+      "current_chunk_ids": [],
+      "label": "quote_anchored",
+      "passed": true,
+      "category": "moved",
+      "evidence_quote": "These same risks would apply to any other hardware and software products we may offer.",
+      "rationale": "quote found verbatim in source excerpt"
+    },
+    {
+      "claim_id": "g17",
+      "cited_chunk_id": "1:1A:child:0002:0002",
+      "prior_chunk_ids": [
+        "1:1A:child:0002:0002"
+      ],
+      "current_chunk_ids": [],
+      "label": "quote_anchored",
+      "passed": true,
+      "category": "moved",
+      "evidence_quote": "The number of these claims may grow because of constant technological change in the markets in which we compete",
+      "rationale": "quote found verbatim in source excerpt"
+    },
+    {
+      "claim_id": "g18",
+      "cited_chunk_id": "11:1A:child:0002:0001",
+      "prior_chunk_ids": [
+        "1:1A:child:0001:0003"
+      ],
+      "current_chunk_ids": [
+        "11:1A:child:0002:0001"
+      ],
+      "label": "quote_anchored",
+      "passed": true,
+      "category": "changed",
+      "evidence_quote": "a network of distributed and interconnected devices employing sensors, data, and computing capabilities including AI",
+      "rationale": "quote found verbatim in source excerpt"
+    },
+    {
+      "claim_id": "g19",
+      "cited_chunk_id": "11:1A:child:0003:0000",
+      "prior_chunk_ids": [
+        "1:1A:child:0003:0000"
+      ],
+      "current_chunk_ids": [
+        "11:1A:child:0003:0000"
+      ],
+      "label": "quote_anchored",
+      "passed": true,
+      "category": "changed",
+      "evidence_quote": "and also cooperate with investigations by U.S. and foreign law enforcement authorities",
+      "rationale": "quote found verbatim in source excerpt"
+    },
+    {
+      "claim_id": "g20",
+      "cited_chunk_id": "11:1A:child:0005:0000",
+      "prior_chunk_ids": [],
+      "current_chunk_ids": [
+        "11:1A:child:0005:0000"
+      ],
+      "label": "quote_anchored",
+      "passed": true,
+      "category": "new",
+      "evidence_quote": "Our global workforce is predominantly non-unionized, although we do have some employees",
+      "rationale": "quote found verbatim in source excerpt"
+    },
+    {
+      "claim_id": "g21",
+      "cited_chunk_id": "11:1A:child:0001:0000",
+      "prior_chunk_ids": [],
+      "current_chunk_ids": [
+        "11:1A:child:0001:0000"
+      ],
+      "label": "quote_anchored",
+      "passed": true,
+      "category": "new",
+      "evidence_quote": "Nation-state attacks against us, our customers, or our partners may intensify during periods of intense diplomatic or armed conflict",
+      "rationale": "quote found verbatim in source excerpt"
+    },
+    {
+      "claim_id": "g22",
+      "cited_chunk_id": "1:1A:child:0002:0002",
+      "prior_chunk_ids": [
+        "1:1A:child:0002:0002"
+      ],
+      "current_chunk_ids": [],
+      "label": "quote_anchored",
+      "passed": true,
+      "category": "removed",
+      "evidence_quote": "In some countries, such as Germany, an injunction can be issued before the parties have fully litigated the validity of the underlying patents",
+      "rationale": "quote found verbatim in source excerpt"
+    }
+  ],
+  "numeric_verifications": [],
+  "conflicts": [],
+  "secs": 82.6
+}
+
+==========================================================================================
+
+{
+  "question_id": "g2_137",
+  "category": "semantic_paraphrase",
+  "company": "F",
+  "split": "dev",
+  "gradable": true,
+  "query": "What could happen to Ford's results if government incentives for its business units are reduced or withdrawn?",
+  "answered": true,
+  "verified": true,
+  "gold_in_evid": true,
+  "gold_evid_coverage": 1.0,
+  "cite_hit": true,
+  "cite_coverage": 1.0,
+  "answer_ok": true,
+  "strict_pass": false,
+  "failure_stage": "pass",
+  "gold_chunk_ids": [
+    "65:1A:child:0003:0002"
+  ],
+  "evidence_chunk_ids": [
+    "69:6:child:0008:0000",
+    "65:7:child:0008:0003",
+    "69:1:child:0004:0001",
+    "65:16:child:0004:0002",
+    "65:1A:child:0003:0002",
+    "69:16:child:0004:0001",
+    "65:1A:child:0002:0003",
+    "69:1:child:0003:0001"
+  ],
+  "citations": [
+    "65:1A:child:0003:0002",
+    "69:6:child:0008:0000",
+    "69:1:child:0004:0001"
+  ],
+  "unverified_markers": 1,
+  "partial_result": false,
+  "partial_result_reason": null,
+  "error": null,
+  "error_type": null,
+  "gold_answer_summary": "Its financial condition or results of operations could be substantially adversely affected",
+  "answer": "A decrease, expiration without renewal, or other cessation or clawback of government incentives for any of Ford’s business units could have a substantial adverse impact on its financial condition or results of operations [chunk_id: 65:1A:child:0003:0002].\nThe impact of government incentives on Ford’s business could be significant, and Ford’s receipt of such incentives could be subject to reduction, termination, or clawback, which would affect its results [chunk_id: 69:6:child:0008:0000] [unverified: neutral].\nA reduction or withdrawal of government incentives could therefore adversely affect Ford’s financial condition or results of operations [chunk_id: 69:1:child:0004:0001].",
+  "judge": null,
+  "verification_report": [
+    {
+      "claim_id": "synth-0",
+      "cited_chunk_id": "65:1A:child:0003:0002",
+      "label": "entail",
+      "passed": true,
+      "rationale": "The premise explicitly states that a decrease, expiration without renewal, or cessation/clawback of government incentives for any business unit could have a substantial adverse impact on financial condition or results of operations.",
+      "evidence_quote": "A decrease in, expiration without renewal of, or other cessation or clawback of government incentives for any of our business units, as a result of administrative decision or otherwise, could have a substantial adverse impact on our financial condition or results of operations.",
+      "parent_chunk_id": "65:1A:parent:0003"
+    },
+    {
+      "claim_id": "synth-1",
+      "cited_chunk_id": "69:6:child:0008:0000",
+      "label": "neutral",
+      "passed": false,
+      "rationale": "Premise states the potential significance and risk of reduction/termination/clawback of incentives, but does not explicitly state that such changes would affect Ford's results.",
+      "evidence_quote": "",
+      "parent_chunk_id": "69:6:parent:0008"
+    },
+    {
+      "claim_id": "synth-2",
+      "cited_chunk_id": "69:1:child:0004:0001",
+      "label": "entail",
+      "passed": true,
+      "rationale": "The premise states that a decrease or cessation of government incentives could have a substantial adverse impact on financial condition or results of operations.",
+      "evidence_quote": "A decrease in, expiration without renewal of, or other cessation or clawback of government incentives for any of our operations, as a result of administrative decision or otherwise, could have a substantial adverse impact on our financial condition or results of operations.",
+      "parent_chunk_id": "69:1:parent:0004"
+    }
+  ],
+  "numeric_verifications": [],
+  "conflicts": [],
+  "secs": 88.2
+}
+
+==========================================================================================
+
+{
+  "question_id": "g2_137",
+  "category": "semantic_paraphrase",
+  "company": "F",
+  "split": "dev",
+  "gradable": true,
+  "query": "What could happen to Ford's results if government incentives for its business units are reduced or withdrawn?",
+  "answered": true,
+  "verified": true,
+  "gold_in_evid": true,
+  "gold_evid_coverage": 1.0,
+  "cite_hit": true,
+  "cite_coverage": 1.0,
+  "answer_ok": true,
+  "strict_pass": false,
+  "failure_stage": "pass",
+  "gold_chunk_ids": [
+    "65:1A:child:0003:0002"
+  ],
+  "evidence_chunk_ids": [
+    "69:6:child:0008:0000",
+    "65:7:child:0008:0003",
+    "69:1:child:0004:0001",
+    "65:16:child:0004:0002",
+    "65:1A:child:0003:0002",
+    "69:16:child:0004:0001",
+    "65:1A:child:0002:0003",
+    "69:1:child:0003:0001"
+  ],
+  "citations": [
+    "65:1A:child:0003:0002",
+    "69:6:child:0008:0000",
+    "69:1:child:0004:0001"
+  ],
+  "unverified_markers": 1,
+  "partial_result": false,
+  "partial_result_reason": null,
+  "error": null,
+  "error_type": null,
+  "gold_answer_summary": "Its financial condition or results of operations could be substantially adversely affected",
+  "answer": "A decrease, expiration without renewal, or other cessation or clawback of government incentives for any of Ford’s business units could have a substantial adverse impact on its financial condition or results of operations [chunk_id: 65:1A:child:0003:0002].\nThe impact of government incentives on Ford’s business could be significant, and Ford’s receipt of such incentives could be subject to reduction, termination, or clawback, which would affect its results [chunk_id: 69:6:child:0008:0000] [unverified: neutral].\nA reduction or withdrawal of government incentives could therefore adversely affect Ford’s financial condition or results of operations [chunk_id: 69:1:child:0004:0001].",
+  "judge": {
+    "n_claims": 3,
+    "faithfulness": 1.0,
+    "hallucination": false,
+    "citation_precision": 1.0,
+    "citation_coverage": 1.0,
+    "unsupported_claims": [],
+    "ref_kind": "hand-labeled",
+    "reason": "The answer accurately and completely addresses the question, aligns with the reference summary, and is fully supported by the provided text chunks.",
+    "correctness": 5,
+    "completeness": 5,
+    "relevance": 5
+  },
+  "verification_report": [
+    {
+      "claim_id": "synth-0",
+      "cited_chunk_id": "65:1A:child:0003:0002",
+      "label": "entail",
+      "passed": true,
+      "rationale": "The premise explicitly states that a decrease, expiration without renewal, or cessation/clawback of government incentives for any business unit could have a substantial adverse impact on financial condition or results of operations.",
+      "evidence_quote": "A decrease in, expiration without renewal of, or other cessation or clawback of government incentives for any of our business units, as a result of administrative decision or otherwise, could have a substantial adverse impact on our financial condition or results of operations.",
+      "parent_chunk_id": "65:1A:parent:0003"
+    },
+    {
+      "claim_id": "synth-1",
+      "cited_chunk_id": "69:6:child:0008:0000",
+      "label": "neutral",
+      "passed": false,
+      "rationale": "Premise states the potential significance and risk of reduction/termination/clawback of incentives, but does not explicitly state that such changes would affect Ford's results.",
+      "evidence_quote": "",
+      "parent_chunk_id": "69:6:parent:0008"
+    },
+    {
+      "claim_id": "synth-2",
+      "cited_chunk_id": "69:1:child:0004:0001",
+      "label": "entail",
+      "passed": true,
+      "rationale": "The premise states that a decrease or cessation of government incentives could have a substantial adverse impact on financial condition or results of operations.",
+      "evidence_quote": "A decrease in, expiration without renewal of, or other cessation or clawback of government incentives for any of our operations, as a result of administrative decision or otherwise, could have a substantial adverse impact on our financial condition or results of operations.",
+      "parent_chunk_id": "69:1:parent:0004"
+    }
+  ],
+  "numeric_verifications": [],
+  "conflicts": [],
+  "secs": 88.2
+}
+
+==========================================================================================
+
+{
+  "question_id": "g4_030",
+  "category": "cross_year",
+  "company": "AMZN",
+  "split": "test",
+  "gradable": true,
+  "query": "What did Amazon report about its physical-store footprint at the end of 2022 and employee count at the end of 2023?",
+  "answered": false,
+  "verified": false,
+  "gold_in_evid": true,
+  "gold_evid_coverage": 0.5,
+  "cite_hit": false,
+  "cite_coverage": 0.0,
+  "answer_ok": false,
+  "strict_pass": false,
+  "failure_stage": "synthesis_refusal",
+  "gold_chunk_ids": [
+    "27:2:child:0000:0000",
+    "31:1:child:0000:0002"
+  ],
+  "evidence_chunk_ids": [
+    "31:1:child:0000:0002",
+    "27:1:child:0000:0000",
+    "31:15:child:0000:0001",
+    "27:8:child:0009:0001",
+    "31:9A:child:0000:0001",
+    "27:8:child:0001:0004",
+    "31:8:child:0006:0003",
+    "27:15:child:0000:0002",
+    "31:8:child:0000:0000",
+    "27:8:child:0002:0001"
+  ],
+  "citations": [],
+  "unverified_markers": 0,
+  "partial_result": true,
+  "partial_result_reason": "evidence did not support an answer",
+  "error": null,
+  "error_type": null,
+  "gold_answer_summary": "As of Dec 31, 2022 Amazon operated 611 physical stores in North America and 32 internationally (about 22.9 million leased and 0.7 million owned square feet of store space in North America). As of Dec 31, 2023 it employed approximately 1,525,000 full-time and part-time employees.",
+  "answer": "Physical-store footprint at the end of 2022: Not found in the provided filings.\nEmployee count at the end of 2023: Not found in the provided filings.",
+  "judge": null,
+  "verification_report": [],
+  "numeric_verifications": [],
+  "conflicts": [
+    {
+      "type": "polarity",
+      "overlap": 0.8,
+      "a": {
+        "chunk_id": "31:15:child:0000:0001",
+        "item": "15",
+        "sentence": "All schedules have been omitted because the required information is included in the consolidated financial statements or the notes thereto, or because it is not required."
+      },
+      "b": {
+        "chunk_id": "31:8:child:0000:0000",
+        "item": "8",
+        "sentence": "See accompanying notes to consolidated financial statements."
+      },
+      "prefer": "31:8:child:0000:0000"
+    },
+    {
+      "type": "polarity",
+      "overlap": 0.8,
+      "a": {
+        "chunk_id": "27:8:child:0009:0001",
+        "item": "8",
+        "sentence": "U.S. property and equipment, net and operating leases were $109.5 billion, $155.0 billion, and $180.0 billion, as of December 31, 2020, 2021, and 2022, and non-U.S. property and equipment, net and operating leases were $41.2 billion, $61.3 billion, and $72.9 billion as of December 31, 2020, 2021, an"
+      },
+      "b": {
+        "chunk_id": "27:8:child:0001:0004",
+        "item": "8",
+        "sentence": "Estimates are used for, but not limited to, income taxes, useful lives of equipment, commitments and contingencies, valuation of acquired intangibles and goodwill, stock-based compensation forfeiture rates, vendor funding, inventory valuation, collectability of receivables, impairment of property an"
+      },
+      "prefer": null
+    },
+    {
+      "type": "polarity",
+      "overlap": 0.8,
+      "a": {
+        "chunk_id": "27:8:child:0001:0004",
+        "item": "8",
+        "sentence": "See accompanying notes to consolidated financial statements."
+      },
+      "b": {
+        "chunk_id": "27:15:child:0000:0002",
+        "item": "15",
+        "sentence": "All schedules have been omitted because the required information is included in the consolidated financial statements or the notes thereto, or because it is not required."
+      },
+      "prefer": "27:8:child:0001:0004"
+    }
+  ],
+  "secs": 36.1
+}
+
+==========================================================================================
+
+{
+  "question_id": "g4_030",
+  "category": "cross_year",
+  "company": "AMZN",
+  "split": "test",
+  "gradable": true,
+  "query": "What did Amazon report about its physical-store footprint at the end of 2022 and employee count at the end of 2023?",
+  "answered": false,
+  "verified": false,
+  "gold_in_evid": true,
+  "gold_evid_coverage": 0.5,
+  "cite_hit": false,
+  "cite_coverage": 0.0,
+  "answer_ok": false,
+  "strict_pass": false,
+  "failure_stage": "synthesis_refusal",
+  "gold_chunk_ids": [
+    "27:2:child:0000:0000",
+    "31:1:child:0000:0002"
+  ],
+  "evidence_chunk_ids": [
+    "31:1:child:0000:0002",
+    "27:1:child:0000:0000",
+    "31:15:child:0000:0001",
+    "27:8:child:0009:0001",
+    "31:9A:child:0000:0001",
+    "27:8:child:0001:0004",
+    "31:8:child:0006:0003",
+    "27:15:child:0000:0002",
+    "31:8:child:0000:0000",
+    "27:8:child:0002:0001"
+  ],
+  "citations": [],
+  "unverified_markers": 0,
+  "partial_result": true,
+  "partial_result_reason": "evidence did not support an answer",
+  "error": null,
+  "error_type": null,
+  "gold_answer_summary": "As of Dec 31, 2022 Amazon operated 611 physical stores in North America and 32 internationally (about 22.9 million leased and 0.7 million owned square feet of store space in North America). As of Dec 31, 2023 it employed approximately 1,525,000 full-time and part-time employees.",
+  "answer": "Physical-store footprint at the end of 2022: Not found in the provided filings.\nEmployee count at the end of 2023: Not found in the provided filings.",
+  "judge": {
+    "skipped": "not answered"
+  },
+  "verification_report": [],
+  "numeric_verifications": [],
+  "conflicts": [
+    {
+      "type": "polarity",
+      "overlap": 0.8,
+      "a": {
+        "chunk_id": "31:15:child:0000:0001",
+        "item": "15",
+        "sentence": "All schedules have been omitted because the required information is included in the consolidated financial statements or the notes thereto, or because it is not required."
+      },
+      "b": {
+        "chunk_id": "31:8:child:0000:0000",
+        "item": "8",
+        "sentence": "See accompanying notes to consolidated financial statements."
+      },
+      "prefer": "31:8:child:0000:0000"
+    },
+    {
+      "type": "polarity",
+      "overlap": 0.8,
+      "a": {
+        "chunk_id": "27:8:child:0009:0001",
+        "item": "8",
+        "sentence": "U.S. property and equipment, net and operating leases were $109.5 billion, $155.0 billion, and $180.0 billion, as of December 31, 2020, 2021, and 2022, and non-U.S. property and equipment, net and operating leases were $41.2 billion, $61.3 billion, and $72.9 billion as of December 31, 2020, 2021, an"
+      },
+      "b": {
+        "chunk_id": "27:8:child:0001:0004",
+        "item": "8",
+        "sentence": "Estimates are used for, but not limited to, income taxes, useful lives of equipment, commitments and contingencies, valuation of acquired intangibles and goodwill, stock-based compensation forfeiture rates, vendor funding, inventory valuation, collectability of receivables, impairment of property an"
+      },
+      "prefer": null
+    },
+    {
+      "type": "polarity",
+      "overlap": 0.8,
+      "a": {
+        "chunk_id": "27:8:child:0001:0004",
+        "item": "8",
+        "sentence": "See accompanying notes to consolidated financial statements."
+      },
+      "b": {
+        "chunk_id": "27:15:child:0000:0002",
+        "item": "15",
+        "sentence": "All schedules have been omitted because the required information is included in the consolidated financial statements or the notes thereto, or because it is not required."
+      },
+      "prefer": "27:8:child:0001:0004"
+    }
+  ],
+  "secs": 36.1
+}
+
+==========================================================================================
+
+{
+  "question_id": "g2_136",
+  "category": "exact_lexical",
+  "company": "F",
+  "split": "dev",
+  "gradable": true,
+  "query": "What factors make up Ford's Automotive EBIT causal analysis?",
+  "answered": true,
+  "verified": true,
+  "gold_in_evid": true,
+  "gold_evid_coverage": 1.0,
+  "cite_hit": true,
+  "cite_coverage": 1.0,
+  "answer_ok": true,
+  "strict_pass": false,
+  "failure_stage": "pass",
+  "gold_chunk_ids": [
+    "65:7:child:0002:0001"
+  ],
+  "evidence_chunk_ids": [
+    "65:7:child:0004:0000",
+    "69:6:child:0002:0000",
+    "65:7:child:0002:0001",
+    "69:6:child:0001:0002",
+    "65:7:child:0001:0002",
+    "69:6:child:0003:0004",
+    "65:7:child:0003:0004",
+    "69:6:child:0004:0000"
+  ],
+  "citations": [
+    "69:6:child:0002:0000",
+    "65:7:child:0002:0001"
+  ],
+  "unverified_markers": 1,
+  "partial_result": false,
+  "partial_result_reason": null,
+  "error": null,
+  "error_type": null,
+  "gold_answer_summary": "Volume and mix, net pricing, and cost factors",
+  "answer": "Ford’s Automotive EBIT causal analysis includes Volume and Mix, which measures EBIT variance from changes in wholesale unit volumes, market share, dealer stocks and product-mix effects [chunk_id: 69:6:child:0002:0000] [unverified: neutral].\nIt also includes Net Pricing, which measures EBIT variance from changes in wholesale unit prices, rebates, financing offers, lease incentives and dealer inventory adjustments [chunk_id: 69:6:child:0002:0000].\nCost variances, such as inflationary increases on commodity, material and freight costs, are another factor in the Automotive EBIT causal analysis [chunk_id: 65:7:child:0002:0001].\nWeaker currencies affecting EBIT are also listed as a causal factor for Automotive EBIT [chunk_id: 65:7:child:0002:0001].\nLower joint-venture profits and royalties are included as a causal factor in the Automotive EBIT analysis [chunk_id: 65:7:child:0002:0001].",
+  "judge": null,
+  "verification_report": [
+    {
+      "claim_id": "synth-0",
+      "cited_chunk_id": "69:6:child:0002:0000",
+      "label": "neutral",
+      "passed": false,
+      "rationale": "The premise defines Volume and Mix and Net Pricing causal factors for specific segments, but does not explicitly state that these are part of Ford’s overall Automotive EBIT causal analysis.",
+      "evidence_quote": "",
+      "parent_chunk_id": "69:6:parent:0002"
+    },
+    {
+      "claim_id": "synth-2",
+      "cited_chunk_id": "65:7:child:0002:0001",
+      "label": "entail",
+      "passed": true,
+      "rationale": "The premise explicitly lists inflationary cost increases, weaker currencies, and lower joint‑venture profits and royalties as factors offsetting EBIT, confirming they are causal factors in the Automotive EBIT analysis.",
+      "evidence_quote": "The EBIT increase was driven by higher net pricing and higher wholesales, offset partially by inflationary increases on commodity, material, and freight costs, weaker currencies, and lower joint venture profits and royalties.",
+      "parent_chunk_id": "65:7:parent:0002"
+    }
+  ],
+  "numeric_verifications": [],
+  "conflicts": [
+    {
+      "type": "number",
+      "overlap": 1.0,
+      "a": {
+        "chunk_id": "65:7:child:0004:0000",
+        "item": "7",
+        "sentence": "36-month auction values for off-lease vehicles were up 26% from 2020, reflecting strong demand for used vehicles, including the impact of lower new vehicle production due to the semiconductor shortage."
+      },
+      "b": {
+        "chunk_id": "65:7:child:0002:0001",
+        "item": "7",
+        "sentence": "36-month auction values for off-lease vehicles were up 8% from a year ago, reflecting strong demand for used vehicles, including the impact of lower new vehicle production due to the semiconductor shortage."
+      },
+      "prefer": null
+    },
+    {
+      "type": "polarity",
+      "overlap": 1.0,
+      "a": {
+        "chunk_id": "65:7:child:0004:0000",
+        "item": "7",
+        "sentence": "(a)Includes Ford brand vehicles produced and sold by our unconsolidated affiliate in Türkiye (about 72,000 units in 2020 and 61,000 units in 2021); revenue does not include these sales."
+      },
+      "b": {
+        "chunk_id": "65:7:child:0001:0002",
+        "item": "7",
+        "sentence": "(a)Includes Ford brand vehicles produced and sold by our unconsolidated affiliate in Türkiye (about 61,000 units in 2021 and 76,000 units in 2022)."
+      },
+      "prefer": null
+    },
+    {
+      "type": "number",
+      "overlap": 1.0,
+      "a": {
+        "chunk_id": "65:7:child:0002:0001",
+        "item": "7",
+        "sentence": "Full year 2022 revenue increased 10%, driven by market mix and higher net pricing, offset partially by weaker currencies."
+      },
+      "b": {
+        "chunk_id": "65:7:child:0001:0002",
+        "item": "7",
+        "sentence": "Full year 2022 revenue increased 29%, driven by higher net pricing, offset partially by weaker currencies."
+      },
+      "prefer": null
+    },
+    {
+      "type": "number",
+      "overlap": 1.0,
+      "a": {
+        "chunk_id": "69:6:child:0003:0004",
+        "item": "6",
+        "sentence": "Ford Blue’s full year 2022 EBIT was $6.8 billion, an increase of $3.6 billion from 2021, with an EBIT margin of 7.2%."
+      },
+      "b": {
+        "chunk_id": "69:6:child:0004:0000",
+        "item": "6",
+        "sentence": "Ford Pro’s full year 2022 EBIT was $3.2 billion, an increase of $557 million from 2021, with an EBIT margin of 6.6%."
+      },
+      "prefer": null
+    }
+  ],
+  "secs": 92.1
+}
+
+==========================================================================================
+
+{
+  "question_id": "g2_136",
+  "category": "exact_lexical",
+  "company": "F",
+  "split": "dev",
+  "gradable": true,
+  "query": "What factors make up Ford's Automotive EBIT causal analysis?",
+  "answered": true,
+  "verified": true,
+  "gold_in_evid": true,
+  "gold_evid_coverage": 1.0,
+  "cite_hit": true,
+  "cite_coverage": 1.0,
+  "answer_ok": true,
+  "strict_pass": false,
+  "failure_stage": "pass",
+  "gold_chunk_ids": [
+    "65:7:child:0002:0001"
+  ],
+  "evidence_chunk_ids": [
+    "65:7:child:0004:0000",
+    "69:6:child:0002:0000",
+    "65:7:child:0002:0001",
+    "69:6:child:0001:0002",
+    "65:7:child:0001:0002",
+    "69:6:child:0003:0004",
+    "65:7:child:0003:0004",
+    "69:6:child:0004:0000"
+  ],
+  "citations": [
+    "69:6:child:0002:0000",
+    "65:7:child:0002:0001"
+  ],
+  "unverified_markers": 1,
+  "partial_result": false,
+  "partial_result_reason": null,
+  "error": null,
+  "error_type": null,
+  "gold_answer_summary": "Volume and mix, net pricing, and cost factors",
+  "answer": "Ford’s Automotive EBIT causal analysis includes Volume and Mix, which measures EBIT variance from changes in wholesale unit volumes, market share, dealer stocks and product-mix effects [chunk_id: 69:6:child:0002:0000] [unverified: neutral].\nIt also includes Net Pricing, which measures EBIT variance from changes in wholesale unit prices, rebates, financing offers, lease incentives and dealer inventory adjustments [chunk_id: 69:6:child:0002:0000].\nCost variances, such as inflationary increases on commodity, material and freight costs, are another factor in the Automotive EBIT causal analysis [chunk_id: 65:7:child:0002:0001].\nWeaker currencies affecting EBIT are also listed as a causal factor for Automotive EBIT [chunk_id: 65:7:child:0002:0001].\nLower joint-venture profits and royalties are included as a causal factor in the Automotive EBIT analysis [chunk_id: 65:7:child:0002:0001].",
+  "judge": {
+    "n_claims": 5,
+    "faithfulness": 1.0,
+    "hallucination": false,
+    "citation_precision": 1.0,
+    "citation_coverage": 1.0,
+    "unsupported_claims": [],
+    "ref_kind": "hand-labeled",
+    "reason": "The answer accurately lists the causal factors for Ford's Automotive EBIT based on the text and fully addresses the question.",
+    "correctness": null,
+    "completeness": null,
+    "relevance": 5
+  },
+  "verification_report": [
+    {
+      "claim_id": "synth-0",
+      "cited_chunk_id": "69:6:child:0002:0000",
+      "label": "neutral",
+      "passed": false,
+      "rationale": "The premise defines Volume and Mix and Net Pricing causal factors for specific segments, but does not explicitly state that these are part of Ford’s overall Automotive EBIT causal analysis.",
+      "evidence_quote": "",
+      "parent_chunk_id": "69:6:parent:0002"
+    },
+    {
+      "claim_id": "synth-2",
+      "cited_chunk_id": "65:7:child:0002:0001",
+      "label": "entail",
+      "passed": true,
+      "rationale": "The premise explicitly lists inflationary cost increases, weaker currencies, and lower joint‑venture profits and royalties as factors offsetting EBIT, confirming they are causal factors in the Automotive EBIT analysis.",
+      "evidence_quote": "The EBIT increase was driven by higher net pricing and higher wholesales, offset partially by inflationary increases on commodity, material, and freight costs, weaker currencies, and lower joint venture profits and royalties.",
+      "parent_chunk_id": "65:7:parent:0002"
+    }
+  ],
+  "numeric_verifications": [],
+  "conflicts": [
+    {
+      "type": "number",
+      "overlap": 1.0,
+      "a": {
+        "chunk_id": "65:7:child:0004:0000",
+        "item": "7",
+        "sentence": "36-month auction values for off-lease vehicles were up 26% from 2020, reflecting strong demand for used vehicles, including the impact of lower new vehicle production due to the semiconductor shortage."
+      },
+      "b": {
+        "chunk_id": "65:7:child:0002:0001",
+        "item": "7",
+        "sentence": "36-month auction values for off-lease vehicles were up 8% from a year ago, reflecting strong demand for used vehicles, including the impact of lower new vehicle production due to the semiconductor shortage."
+      },
+      "prefer": null
+    },
+    {
+      "type": "polarity",
+      "overlap": 1.0,
+      "a": {
+        "chunk_id": "65:7:child:0004:0000",
+        "item": "7",
+        "sentence": "(a)Includes Ford brand vehicles produced and sold by our unconsolidated affiliate in Türkiye (about 72,000 units in 2020 and 61,000 units in 2021); revenue does not include these sales."
+      },
+      "b": {
+        "chunk_id": "65:7:child:0001:0002",
+        "item": "7",
+        "sentence": "(a)Includes Ford brand vehicles produced and sold by our unconsolidated affiliate in Türkiye (about 61,000 units in 2021 and 76,000 units in 2022)."
+      },
+      "prefer": null
+    },
+    {
+      "type": "number",
+      "overlap": 1.0,
+      "a": {
+        "chunk_id": "65:7:child:0002:0001",
+        "item": "7",
+        "sentence": "Full year 2022 revenue increased 10%, driven by market mix and higher net pricing, offset partially by weaker currencies."
+      },
+      "b": {
+        "chunk_id": "65:7:child:0001:0002",
+        "item": "7",
+        "sentence": "Full year 2022 revenue increased 29%, driven by higher net pricing, offset partially by weaker currencies."
+      },
+      "prefer": null
+    },
+    {
+      "type": "number",
+      "overlap": 1.0,
+      "a": {
+        "chunk_id": "69:6:child:0003:0004",
+        "item": "6",
+        "sentence": "Ford Blue’s full year 2022 EBIT was $6.8 billion, an increase of $3.6 billion from 2021, with an EBIT margin of 7.2%."
+      },
+      "b": {
+        "chunk_id": "69:6:child:0004:0000",
+        "item": "6",
+        "sentence": "Ford Pro’s full year 2022 EBIT was $3.2 billion, an increase of $557 million from 2021, with an EBIT margin of 6.6%."
+      },
+      "prefer": null
+    }
+  ],
+  "secs": 92.1
+}
+
+==========================================================================================
+
+{
+  "question_id": "g4_002",
+  "category": "cross_year",
+  "company": "AAPL",
+  "split": "test",
+  "gradable": true,
+  "query": "How did Apple's common stock repurchases change from fiscal 2022 to fiscal 2023?",
+  "answered": true,
+  "verified": true,
+  "gold_in_evid": true,
+  "gold_evid_coverage": 1.0,
+  "cite_hit": false,
+  "cite_coverage": 0.0,
+  "answer_ok": false,
+  "strict_pass": false,
+  "failure_stage": "citation",
+  "gold_chunk_ids": [
+    "17:8:child:0004:0001",
+    "15:8:child:0003:0003",
+    "15:7:child:0000:0000"
+  ],
+  "evidence_chunk_ids": [
+    "15:8:child:0003:0003",
+    "17:8:child:0004:0001",
+    "15:4:child:0000:0000",
+    "17:4:child:0000:0000",
+    "17:8:child:0000:0002",
+    "15:8:child:0000:0002",
+    "17:7:child:0000:0000",
+    "15:7:child:0000:0000",
+    "17:8:child:0003:0004",
+    "15:7:child:0001:0000",
+    "17:1A:child:0005:0000",
+    "15:1A:child:0004:0003",
+    "17:8:child:0001:0001",
+    "15:1A:child:0002:0000",
+    "15:1A:child:0003:0003",
+    "17:7A:child:0000:0002"
+  ],
+  "citations": [
+    "15:8:child:0000:0002"
+  ],
+  "unverified_markers": 0,
+  "partial_result": false,
+  "partial_result_reason": null,
+  "error": null,
+  "error_type": null,
+  "gold_answer_summary": "Apple repurchased 569 million shares for $90.2 billion in fiscal 2022 and 471 million shares for $76.6 billion in fiscal 2023 (excluding excise tax), so repurchases decreased.",
+  "answer": "In fiscal 2023 Apple repurchased $77.55 billion of common stock, compared with $89.40 billion repurchased in fiscal 2022, indicating a decrease in repurchase amount year-over-year [chunk_id: 15:8:child:0000:0002].",
+  "judge": null,
+  "verification_report": [
+    {
+      "claim_id": "synth-0",
+      "cited_chunk_id": "15:8:child:0000:0002",
+      "label": "entail",
+      "passed": true,
+      "rationale": "The cash flow statement shows repurchases of common stock of $77,550 million in 2023 and $89,402 million in 2022, matching the hypothesis figures and indicating a decrease.",
+      "evidence_quote": "(In millions) Repurchases of common stock | ( 77,550 ) | ( 89,402 ) | ( 85,971 )",
+      "parent_chunk_id": "15:8:parent:0000"
+    }
+  ],
+  "numeric_verifications": [],
+  "conflicts": [
+    {
+      "type": "number",
+      "overlap": 0.86,
+      "a": {
+        "chunk_id": "15:7:child:0000:0000",
+        "item": "7",
+        "sentence": "As of September 30, 2023, the Company had manufacturing purchase obligations of $53.1 billion, with $52.9 billion payable within 12 months."
+      },
+      "b": {
+        "chunk_id": "15:7:child:0001:0000",
+        "item": "7",
+        "sentence": "As of September 30, 2023, the Company had other purchase obligations of $21.9 billion, with $5.6 billion payable within 12 months."
+      },
+      "prefer": null
+    },
+    {
+      "type": "polarity",
+      "overlap": 0.83,
+      "a": {
+        "chunk_id": "17:8:child:0000:0002",
+        "item": "8",
+        "sentence": "Change in unrealized gains/losses on derivative instruments, net of tax:"
+      },
+      "b": {
+        "chunk_id": "17:8:child:0001:0001",
+        "item": "8",
+        "sentence": "Gains and losses arising from changes in the fair values of derivative instruments that are not designated as accounting hedges are recognized in the Consolidated Statements of Operations line items to which the derivative instruments relate."
+      },
+      "prefer": null
+    }
+  ],
+  "secs": 61.9
+}
+
+==========================================================================================
+
+{
+  "question_id": "g4_002",
+  "category": "cross_year",
+  "company": "AAPL",
+  "split": "test",
+  "gradable": true,
+  "query": "How did Apple's common stock repurchases change from fiscal 2022 to fiscal 2023?",
+  "answered": true,
+  "verified": true,
+  "gold_in_evid": true,
+  "gold_evid_coverage": 1.0,
+  "cite_hit": false,
+  "cite_coverage": 0.0,
+  "answer_ok": false,
+  "strict_pass": false,
+  "failure_stage": "citation",
+  "gold_chunk_ids": [
+    "17:8:child:0004:0001",
+    "15:8:child:0003:0003",
+    "15:7:child:0000:0000"
+  ],
+  "evidence_chunk_ids": [
+    "15:8:child:0003:0003",
+    "17:8:child:0004:0001",
+    "15:4:child:0000:0000",
+    "17:4:child:0000:0000",
+    "17:8:child:0000:0002",
+    "15:8:child:0000:0002",
+    "17:7:child:0000:0000",
+    "15:7:child:0000:0000",
+    "17:8:child:0003:0004",
+    "15:7:child:0001:0000",
+    "17:1A:child:0005:0000",
+    "15:1A:child:0004:0003",
+    "17:8:child:0001:0001",
+    "15:1A:child:0002:0000",
+    "15:1A:child:0003:0003",
+    "17:7A:child:0000:0002"
+  ],
+  "citations": [
+    "15:8:child:0000:0002"
+  ],
+  "unverified_markers": 0,
+  "partial_result": false,
+  "partial_result_reason": null,
+  "error": null,
+  "error_type": null,
+  "gold_answer_summary": "Apple repurchased 569 million shares for $90.2 billion in fiscal 2022 and 471 million shares for $76.6 billion in fiscal 2023 (excluding excise tax), so repurchases decreased.",
+  "answer": "In fiscal 2023 Apple repurchased $77.55 billion of common stock, compared with $89.40 billion repurchased in fiscal 2022, indicating a decrease in repurchase amount year-over-year [chunk_id: 15:8:child:0000:0002].",
+  "judge": {
+    "n_claims": 2,
+    "faithfulness": 1.0,
+    "hallucination": false,
+    "citation_precision": 1.0,
+    "citation_coverage": 1.0,
+    "unsupported_claims": [],
+    "ref_kind": "hand-labeled",
+    "reason": "The answer accurately states the cash outflow for common stock repurchases in fiscal 2022 and 2023 based on the Statement of Cash Flows, correctly identifying the year-over-year decrease as supported by the reference and evidence.",
+    "correctness": 5,
+    "completeness": 5,
+    "relevance": 5
+  },
+  "verification_report": [
+    {
+      "claim_id": "synth-0",
+      "cited_chunk_id": "15:8:child:0000:0002",
+      "label": "entail",
+      "passed": true,
+      "rationale": "The cash flow statement shows repurchases of common stock of $77,550 million in 2023 and $89,402 million in 2022, matching the hypothesis figures and indicating a decrease.",
+      "evidence_quote": "(In millions) Repurchases of common stock | ( 77,550 ) | ( 89,402 ) | ( 85,971 )",
+      "parent_chunk_id": "15:8:parent:0000"
+    }
+  ],
+  "numeric_verifications": [],
+  "conflicts": [
+    {
+      "type": "number",
+      "overlap": 0.86,
+      "a": {
+        "chunk_id": "15:7:child:0000:0000",
+        "item": "7",
+        "sentence": "As of September 30, 2023, the Company had manufacturing purchase obligations of $53.1 billion, with $52.9 billion payable within 12 months."
+      },
+      "b": {
+        "chunk_id": "15:7:child:0001:0000",
+        "item": "7",
+        "sentence": "As of September 30, 2023, the Company had other purchase obligations of $21.9 billion, with $5.6 billion payable within 12 months."
+      },
+      "prefer": null
+    },
+    {
+      "type": "polarity",
+      "overlap": 0.83,
+      "a": {
+        "chunk_id": "17:8:child:0000:0002",
+        "item": "8",
+        "sentence": "Change in unrealized gains/losses on derivative instruments, net of tax:"
+      },
+      "b": {
+        "chunk_id": "17:8:child:0001:0001",
+        "item": "8",
+        "sentence": "Gains and losses arising from changes in the fair values of derivative instruments that are not designated as accounting hedges are recognized in the Consolidated Statements of Operations line items to which the derivative instruments relate."
+      },
+      "prefer": null
+    }
+  ],
+  "secs": 61.9
+}
+
+==========================================================================================
+
+{
+  "question_id": "g2_091",
+  "category": "semantic_paraphrase",
+  "company": "JPM",
+  "split": "dev",
+  "gradable": true,
+  "query": "What are examples of economic outcomes JPMorgan Chase says could arise from major geopolitical or economic disruptions?",
+  "answered": false,
+  "verified": false,
+  "gold_in_evid": null,
+  "gold_evid_coverage": null,
+  "cite_hit": null,
+  "cite_coverage": null,
+  "answer_ok": null,
+  "strict_pass": false,
+  "failure_stage": "error",
+  "gold_chunk_ids": [
+    "45:1A:child:0001:0004"
+  ],
+  "evidence_chunk_ids": [],
+  "citations": [],
+  "unverified_markers": 0,
+  "partial_result": null,
+  "partial_result_reason": null,
+  "error": "GroqClientError: Groq API call failed: Request timed out.",
+  "error_type": "GroqClientError",
+  "gold_answer_summary": "Examples include slower growth, higher inflation or recession, greater market volatility, and tighter credit",
+  "answer": null,
+  "judge": null,
+  "secs": 116.8
+}
+
+==========================================================================================
+
+{
+  "question_id": "g2_070",
+  "category": "semantic_paraphrase",
+  "company": "AMZN",
+  "split": "dev",
+  "gradable": true,
+  "query": "What is Amazon's A-to-z Guarantee intended to do when buyers do not receive products or receive materially different products?",
+  "answered": true,
+  "verified": false,
+  "gold_in_evid": true,
+  "gold_evid_coverage": 1.0,
+  "cite_hit": false,
+  "cite_coverage": 0.0,
+  "answer_ok": false,
+  "strict_pass": false,
+  "failure_stage": "citation",
+  "gold_chunk_ids": [
+    "27:1A:child:0000:0004"
+  ],
+  "evidence_chunk_ids": [
+    "27:1A:child:0000:0004",
+    "31:1A:child:0003:0003",
+    "27:1A:child:0003:0003",
+    "31:1A:child:0001:0000",
+    "27:8:child:0003:0000",
+    "31:8:child:0003:0001",
+    "27:8:child:0006:0003",
+    "31:8:child:0007:0001"
+  ],
+  "citations": [
+    "27:1A:child:0003:0003"
+  ],
+  "unverified_markers": 1,
+  "partial_result": true,
+  "partial_result_reason": "all claims failed citation verification",
+  "error": null,
+  "error_type": null,
+  "gold_answer_summary": "Reimburse customers for payments up to specified limits",
+  "answer": "Under Amazon’s A-to-z Guarantee, the company may reimburse customers when buyers never receive the products they ordered or receive products that are materially different from the sellers’ descriptions[chunk_id: 27:1A:child:0003:0003] [unverified: neutral]",
+  "judge": null,
+  "verification_report": [
+    {
+      "claim_id": "synth-0",
+      "cited_chunk_id": "27:1A:child:0003:0003",
+      "label": "neutral",
+      "passed": false,
+      "rationale": "The premise only says the A-to-z Guarantee may reimburse customers for certain product liability claims, without specifying non‑delivery or materially different products.",
+      "evidence_quote": "",
+      "parent_chunk_id": "27:1A:parent:0003"
+    }
+  ],
+  "numeric_verifications": [],
+  "conflicts": [],
+  "secs": 69.1
+}
+
+==========================================================================================
+
+{
+  "question_id": "g2_070",
+  "category": "semantic_paraphrase",
+  "company": "AMZN",
+  "split": "dev",
+  "gradable": true,
+  "query": "What is Amazon's A-to-z Guarantee intended to do when buyers do not receive products or receive materially different products?",
+  "answered": true,
+  "verified": false,
+  "gold_in_evid": true,
+  "gold_evid_coverage": 1.0,
+  "cite_hit": false,
+  "cite_coverage": 0.0,
+  "answer_ok": false,
+  "strict_pass": false,
+  "failure_stage": "citation",
+  "gold_chunk_ids": [
+    "27:1A:child:0000:0004"
+  ],
+  "evidence_chunk_ids": [
+    "27:1A:child:0000:0004",
+    "31:1A:child:0003:0003",
+    "27:1A:child:0003:0003",
+    "31:1A:child:0001:0000",
+    "27:8:child:0003:0000",
+    "31:8:child:0003:0001",
+    "27:8:child:0006:0003",
+    "31:8:child:0007:0001"
+  ],
+  "citations": [
+    "27:1A:child:0003:0003"
+  ],
+  "unverified_markers": 1,
+  "partial_result": true,
+  "partial_result_reason": "all claims failed citation verification",
+  "error": null,
+  "error_type": null,
+  "gold_answer_summary": "Reimburse customers for payments up to specified limits",
+  "answer": "Under Amazon’s A-to-z Guarantee, the company may reimburse customers when buyers never receive the products they ordered or receive products that are materially different from the sellers’ descriptions[chunk_id: 27:1A:child:0003:0003] [unverified: neutral]",
+  "judge": {
+    "n_claims": 1,
+    "faithfulness": 1.0,
+    "hallucination": false,
+    "citation_precision": 0.0,
+    "citation_coverage": 1.0,
+    "unsupported_claims": [],
+    "ref_kind": "hand-labeled",
+    "reason": "The answer accurately states that under the A-to-z Guarantee Amazon may reimburse customers when products are not received or are materially different, perfectly matching the reference summary. Note that the citation chunk given points to product liability text, but the claim itself is verified elsewhere in the evidence (chunk 27:1A:child:0000:0004).",
+    "correctness": 5,
+    "completeness": 5,
+    "relevance": 5
+  },
+  "verification_report": [
+    {
+      "claim_id": "synth-0",
+      "cited_chunk_id": "27:1A:child:0003:0003",
+      "label": "neutral",
+      "passed": false,
+      "rationale": "The premise only says the A-to-z Guarantee may reimburse customers for certain product liability claims, without specifying non‑delivery or materially different products.",
+      "evidence_quote": "",
+      "parent_chunk_id": "27:1A:parent:0003"
+    }
+  ],
+  "numeric_verifications": [],
+  "conflicts": [],
+  "secs": 69.1
+}
+
+==========================================================================================
+
+{
+  "question_id": "g3_142",
+  "category": "semantic_paraphrase",
+  "company": "TSLA",
+  "split": "test",
+  "gradable": true,
+  "query": "What does Tesla say about risks from the 2018 CEO Performance Award?",
+  "answered": false,
+  "verified": false,
+  "gold_in_evid": true,
+  "gold_evid_coverage": 1.0,
+  "cite_hit": false,
+  "cite_coverage": 0.0,
+  "answer_ok": false,
+  "strict_pass": false,
+  "failure_stage": "synthesis_refusal",
+  "gold_chunk_ids": [
+    "82:7A:child:0018:0003"
+  ],
+  "evidence_chunk_ids": [
+    "82:7A:child:0016:0001",
+    "82:2:child:0001:0004",
+    "82:7A:child:0018:0003",
+    "82:7A:child:0005:0004",
+    "82:1A:child:0007:0003"
+  ],
+  "citations": [],
+  "unverified_markers": 0,
+  "partial_result": true,
+  "partial_result_reason": "evidence did not support an answer",
+  "error": null,
+  "error_type": null,
+  "gold_answer_summary": "The premise explicitly lists litigation relating to the 2018 CEO Performance Award, confirming that such legal actions have been filed.",
+  "answer": "Risks from the 2018 CEO Performance Award: Not found in the provided filings.",
+  "judge": null,
+  "verification_report": [],
+  "numeric_verifications": [],
+  "conflicts": [],
+  "secs": 48.5
+}
+
+==========================================================================================
+
+{
+  "question_id": "g3_142",
+  "category": "semantic_paraphrase",
+  "company": "TSLA",
+  "split": "test",
+  "gradable": true,
+  "query": "What does Tesla say about risks from the 2018 CEO Performance Award?",
+  "answered": false,
+  "verified": false,
+  "gold_in_evid": true,
+  "gold_evid_coverage": 1.0,
+  "cite_hit": false,
+  "cite_coverage": 0.0,
+  "answer_ok": false,
+  "strict_pass": false,
+  "failure_stage": "synthesis_refusal",
+  "gold_chunk_ids": [
+    "82:7A:child:0018:0003"
+  ],
+  "evidence_chunk_ids": [
+    "82:7A:child:0016:0001",
+    "82:2:child:0001:0004",
+    "82:7A:child:0018:0003",
+    "82:7A:child:0005:0004",
+    "82:1A:child:0007:0003"
+  ],
+  "citations": [],
+  "unverified_markers": 0,
+  "partial_result": true,
+  "partial_result_reason": "evidence did not support an answer",
+  "error": null,
+  "error_type": null,
+  "gold_answer_summary": "The premise explicitly lists litigation relating to the 2018 CEO Performance Award, confirming that such legal actions have been filed.",
+  "answer": "Risks from the 2018 CEO Performance Award: Not found in the provided filings.",
+  "judge": {
+    "skipped": "not answered"
+  },
+  "verification_report": [],
+  "numeric_verifications": [],
+  "conflicts": [],
+  "secs": 48.5
+}

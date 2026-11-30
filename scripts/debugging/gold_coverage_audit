@@ -1,0 +1,53 @@
+# scripts/debugging/gold_coverage_audit.py
+import csv, json, collections as C
+from pathlib import Path
+
+G = [json.loads(l) for l in open("data/eval_sets/golden_qa.v4.jsonl", encoding="utf-8") if l.strip()]
+out = []
+def p(*a): out.append(" ".join(str(x) for x in a))
+
+# 1. head of label sheet
+p("=== label_sheet_numeric.csv head ===")
+with open("docs/label_sheet_numeric.csv", encoding="utf-8", newline="") as f:
+    rows = list(csv.reader(f))
+p("cols:", rows[0]); p("n_rows:", len(rows) - 1)
+for r in rows[1:6]: p([c[:60] for c in r])
+
+# 2. scorable-by-category
+def scorable(r):
+    if r.get("gold_numeric_value") is not None or r.get("gold_numeric_values"): return "numeric"
+    if (r.get("gold_answer_summary") or "").strip(): return "summary"
+    return "NONE"
+p("\n=== scorable path per category ===")
+t = C.defaultdict(C.Counter)
+for r in G: t[r["category"]][scorable(r)] += 1
+for k, v in t.items(): p(k, dict(v))
+
+# 3. split distribution
+p("\n=== split by category ===")
+s = C.defaultdict(C.Counter)
+for r in G: s[r["category"]][r.get("split", "MISSING")] += 1
+for k, v in s.items(): p(k, dict(v))
+
+# 4. leakage: derived question in different split than its parents
+by = {r["question_id"]: r for r in G}
+leak = []
+for r in G:
+    for pid in r.get("derived_from_question_ids") or []:
+        if pid in by and by[pid].get("split") != r.get("split"):
+            leak.append((r["question_id"], r.get("split"), pid, by[pid].get("split")))
+p("\n=== derived/parent split mismatch ===", len(leak)); p(leak[:10])
+
+# 5. same company in both splits
+cs = C.defaultdict(set)
+for r in G:
+    if r.get("split"): cs[r["company"]].add(r["split"])
+p("\n=== companies in BOTH splits ===", sum(len(v) > 1 for v in cs.values()), "/", len(cs))
+
+# 6. provenance
+p("\n=== labeled_by ===", dict(C.Counter(r.get("labeled_by") for r in G)))
+p("needs_review True:", sum(bool(r.get("needs_review")) for r in G))
+p("expect_answerable False:", sum(r.get("expect_answerable") is False for r in G))
+
+Path("docs/gold_coverage_audit.txt").write_text("\n".join(out), encoding="utf-8")
+print("wrote docs/gold_coverage_audit.txt")

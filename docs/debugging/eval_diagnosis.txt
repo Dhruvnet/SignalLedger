@@ -1,0 +1,136 @@
+ALL-N strict pass: 11/20 = 55.0%
+Records with error: 1
+Failure stage counts: Counter({'pass': 11, 'citation': 3, 'synthesis_refusal': 2, 'citation_alt_ok': 2, 'retrieval': 1, 'error': 1})
+
+By category (all-N):
+  cross_year: 1/5
+  exact_lexical: 4/5
+  numeric_clean: 5/5
+  semantic_paraphrase: 1/5
+
+==========================================================================================
+FAILED RECORDS: 9
+==========================================================================================
+
+--- g4_031 | cross_year | stage=citation
+Q: How did Amazon describe AWS segment performance in 2022 and operating cash flow in 2023?
+answered=True verified=False gold_in_evid=True evid_cov=0.75 cite_hit=False cite_cov=0.0
+gold=4 evid=10 cites=1
+  gold NOT in evidence : ['27:7:child:0001:0004', '27:7:child:0002:0000', '27:8:child:0009:0000']
+  gold NOT cited       : ['27:7:child:0001:0004', '27:7:child:0002:0000', '27:8:child:0009:0000', '31:8:child:0000:0003']
+  cited but not gold   : ['31:7:child:0001:0000']
+  >> gold_in_evid=True but not ALL gold chunks retrieved: metric only checks ANY gold, not ALL
+  partial_result: part of the question was not found in the evidence
+
+--- g4_009 | cross_year | stage=retrieval
+Q: How did Microsoft's fiscal 2020 and fiscal 2023 filings describe stand-alone selling price judgments for revenue recognition?
+answered=True verified=True gold_in_evid=False evid_cov=0.0 cite_hit=False cite_cov=0.0
+gold=2 evid=48 cites=35
+  gold NOT in evidence : ['11:8:child:0008:0003', '1:8:child:0001:0001']
+  gold NOT cited       : ['11:8:child:0008:0003', '1:8:child:0001:0001']
+  cited but not gold   : ['11:1A:child:0000:0000', '11:1A:child:0000:0001', '11:1A:child:0000:0002', '11:1A:child:0000:0003', '11:1A:child:0000:0004', '11:1A:child:0001:0000', '11:1A:child:0001:0001', '11:1A:child:0001:0002', '11:1A:child:0001:0003', '11:1A:child:0002:0000', '11:1A:child:0002:0001', '11:1A:child:0002:0002', '11:1A:child:0002:0003', '11:1A:child:0003:0000', '11:1A:child:0003:0001', '11:1A:child:0003:0002', '11:1A:child:0004:0002', '11:1A:child:0004:0003', '11:1A:child:0005:0000', '1:1A:child:0000:0000', '1:1A:child:0000:0001', '1:1A:child:0000:0003', '1:1A:child:0000:0004', '1:1A:child:0001:0000', '1:1A:child:0001:0001', '1:1A:child:0001:0003', '1:1A:child:0002:0000', '1:1A:child:0002:0001', '1:1A:child:0002:0002', '1:1A:child:0002:0003', '1:1A:child:0003:0000', '1:1A:child:0003:0001', '1:1A:child:0004:0000', '1:1A:child:0004:0001', '1:1A:child:0004:0002']
+  >> Cited chunks are in evidence but not in gold. Check answer_ok; if correct, add as alt gold.
+     answer_ok=False
+
+--- g2_137 | semantic_paraphrase | stage=pass
+Q: What could happen to Ford's results if government incentives for its business units are reduced or withdrawn?
+answered=True verified=True gold_in_evid=True evid_cov=1.0 cite_hit=True cite_cov=1.0
+gold=1 evid=8 cites=3
+  gold NOT in evidence : []
+  gold NOT cited       : []
+  cited but not gold   : ['69:1:child:0004:0001', '69:6:child:0008:0000']
+  >> Gold retrieved AND cited, yet strict_pass false. Scorer/judge issue.
+     answer_ok=True verified=True
+     judge: {'n_claims': 3, 'faithfulness': 1.0, 'hallucination': False, 'citation_precision': 1.0, 'citation_coverage': 1.0, 'unsupported_claims': [], 'ref_kind': 'hand-labeled', 'reason': 'The answer accurately and completely addresses the question, aligns with the reference summary, and is fully supported by the provided text chunks.', 'correctness': 5, 'completeness': 5, 'relevance': 5}
+     gold_answer_summary: Its financial condition or results of operations could be substantially adversely affected
+     answer: A decrease, expiration without renewal, or other cessation or clawback of government incentives for any of Ford’s business units could have a substantial adverse impact on its financial condition or results of operations [chunk_id: 65:1A:child:0003:0002].
+The impact of government incentives on Ford’s business could be significant, and Ford’s receipt of such incentives could be subject to reduction, termination, or clawback, which would affect its results [chunk_id: 69:6:child:0008:0000] [unverified: neutral].
+A reduction or withdrawal of government incentives could therefore adversely affect F...
+
+--- g4_030 | cross_year | stage=synthesis_refusal
+Q: What did Amazon report about its physical-store footprint at the end of 2022 and employee count at the end of 2023?
+answered=False verified=False gold_in_evid=True evid_cov=0.5 cite_hit=False cite_cov=0.0
+gold=2 evid=10 cites=0
+  gold NOT in evidence : ['27:2:child:0000:0000']
+  gold NOT cited       : ['27:2:child:0000:0000', '31:1:child:0000:0002']
+  cited but not gold   : []
+  >> REFUSAL. gold_in_evid=True (True = evidence present, model/prompt/verifier refused)
+     answer: Physical-store footprint at the end of 2022: Not found in the provided filings.
+Employee count at the end of 2023: Not found in the provided filings.
+     verification_report: []
+     unverified_markers: 0
+  partial_result: evidence did not support an answer
+
+--- g2_136 | exact_lexical | stage=pass
+Q: What factors make up Ford's Automotive EBIT causal analysis?
+answered=True verified=True gold_in_evid=True evid_cov=1.0 cite_hit=True cite_cov=1.0
+gold=1 evid=8 cites=2
+  gold NOT in evidence : []
+  gold NOT cited       : []
+  cited but not gold   : ['69:6:child:0002:0000']
+  >> Gold retrieved AND cited, yet strict_pass false. Scorer/judge issue.
+     answer_ok=True verified=True
+     judge: {'n_claims': 5, 'faithfulness': 1.0, 'hallucination': False, 'citation_precision': 1.0, 'citation_coverage': 1.0, 'unsupported_claims': [], 'ref_kind': 'hand-labeled', 'reason': "The answer accurately lists the causal factors for Ford's Automotive EBIT based on the text and fully addresses the question.", 'correctness': None, 'completeness': None, 'relevance': 5}
+     gold_answer_summary: Volume and mix, net pricing, and cost factors
+     answer: Ford’s Automotive EBIT causal analysis includes Volume and Mix, which measures EBIT variance from changes in wholesale unit volumes, market share, dealer stocks and product-mix effects [chunk_id: 69:6:child:0002:0000] [unverified: neutral].
+It also includes Net Pricing, which measures EBIT variance from changes in wholesale unit prices, rebates, financing offers, lease incentives and dealer inventory adjustments [chunk_id: 69:6:child:0002:0000].
+Cost variances, such as inflationary increases on commodity, material and freight costs, are another factor in the Automotive EBIT causal analysis [ch...
+
+--- g4_002 | cross_year | stage=citation
+Q: How did Apple's common stock repurchases change from fiscal 2022 to fiscal 2023?
+answered=True verified=True gold_in_evid=True evid_cov=1.0 cite_hit=False cite_cov=0.0
+gold=3 evid=16 cites=1
+  gold NOT in evidence : []
+  gold NOT cited       : ['15:7:child:0000:0000', '15:8:child:0003:0003', '17:8:child:0004:0001']
+  cited but not gold   : ['15:8:child:0000:0002']
+  >> Cited chunks are in evidence but not in gold. Check answer_ok; if correct, add as alt gold.
+     answer_ok=False
+
+--- g2_091 | semantic_paraphrase | stage=error
+Q: What are examples of economic outcomes JPMorgan Chase says could arise from major geopolitical or economic disruptions?
+answered=False verified=False gold_in_evid=None evid_cov=None cite_hit=None cite_cov=None
+gold=1 evid=0 cites=0
+  gold NOT in evidence : ['45:1A:child:0001:0004']
+  gold NOT cited       : ['45:1A:child:0001:0004']
+  cited but not gold   : []
+  >> ERROR [GroqClientError]: GroqClientError: Groq API call failed: Request timed out.
+
+--- g2_070 | semantic_paraphrase | stage=citation
+Q: What is Amazon's A-to-z Guarantee intended to do when buyers do not receive products or receive materially different products?
+answered=True verified=False gold_in_evid=True evid_cov=1.0 cite_hit=False cite_cov=0.0
+gold=1 evid=8 cites=1
+  gold NOT in evidence : []
+  gold NOT cited       : ['27:1A:child:0000:0004']
+  cited but not gold   : ['27:1A:child:0003:0003']
+  >> Cited chunks are in evidence but not in gold. Check answer_ok; if correct, add as alt gold.
+     answer_ok=False
+  partial_result: all claims failed citation verification
+
+--- g3_142 | semantic_paraphrase | stage=synthesis_refusal
+Q: What does Tesla say about risks from the 2018 CEO Performance Award?
+answered=False verified=False gold_in_evid=True evid_cov=1.0 cite_hit=False cite_cov=0.0
+gold=1 evid=5 cites=0
+  gold NOT in evidence : []
+  gold NOT cited       : ['82:7A:child:0018:0003']
+  cited but not gold   : []
+  >> REFUSAL. gold_in_evid=True (True = evidence present, model/prompt/verifier refused)
+     answer: Risks from the 2018 CEO Performance Award: Not found in the provided filings.
+     verification_report: []
+     unverified_markers: 0
+  partial_result: evidence did not support an answer
+
+==========================================================================================
+DIAGNOSIS SUMMARY
+==========================================================================================
+  alt_source_candidate: 3
+  gold_cited_but_still_failed: 2
+  refusal: 2
+  multi_gold_partial_retrieval: 1
+  pipeline_error: 1
+
+Cross-year gold_in_evid vs coverage (all records):
+  g4_031: gold_in_evid=True evid_cov=0.75 cite_cov=0.0 n_gold=4 strict=False
+  g4_009: gold_in_evid=False evid_cov=0.0 cite_cov=0.0 n_gold=2 strict=False
+  g4_025: gold_in_evid=True evid_cov=1.0 cite_cov=1.0 n_gold=2 strict=True
+  g4_030: gold_in_evid=True evid_cov=0.5 cite_cov=0.0 n_gold=2 strict=False
+  g4_002: gold_in_evid=True evid_cov=1.0 cite_cov=0.0 n_gold=3 strict=False

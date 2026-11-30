@@ -1,0 +1,29 @@
+=== label_sheet_numeric.csv head ===
+cols: ['\ufeffquestion_id', 'category', 'company', 'fiscal_years', 'query', 'gold_chunk_ids', 'gold_chunk_text', 'gold_values', 'unit', 'gold_answer_summary']
+n_rows: 36
+['g3_001', 'numeric_clean', 'AAPL', '2022', "What were Apple's total net sales in fiscal 2022?", '17:8:child:0002:0000', '[17:8:child:0002:0000]\nNote 2 – Revenue\nNet sales disaggrega', '', '', '']
+['g3_003', 'numeric_clean', 'AAPL', '2022', 'How many full-time equivalent employees did Apple have as of', '17:1:child:0000:0003', '[17:1:child:0000:0003]\nApple Inc. | 2022 Form 10-K | 3\nBusin', '', '', '']
+['g3_004', 'numeric_clean', 'AAPL', '2022', 'How much common stock did Apple repurchase during fiscal 202', '17:8:child:0004:0001', '[17:8:child:0004:0001]\nThe effective interest rates for the ', '', '', '']
+['g3_013', 'numeric_clean', 'AAPL', '2022', 'What were Greater China net sales for fiscal 2022?', '17:8:child:0005:0001;17:7:child:0000:0002', '[17:8:child:0005:0001]\nApple Inc. | 2022 Form 10-K | 48\nNote', '', '', '']
+['g3_025', 'numeric_clean', 'AAPL', '2023', "What were Apple's total net sales in fiscal 2023?", '15:7:child:0000:0002;15:7:child:0000:0001;15:8:child:0004:00', '[15:7:child:0000:0002]\nApple Inc. | 2023 Form 10-K | 21\nProd', '', '', '']
+
+=== scorable path per category ===
+exact_lexical {'summary': 40, 'NONE': 8}
+semantic_paraphrase {'summary': 35, 'NONE': 68}
+numeric_clean {'numeric': 75, 'NONE': 36}
+cross_year {'numeric': 32, 'summary': 6}
+
+=== split by category ===
+exact_lexical {'MISSING': 40, 'test': 8}
+semantic_paraphrase {'MISSING': 35, 'test': 68}
+numeric_clean {'MISSING': 75, 'test': 36}
+cross_year {'test': 37, 'MISSING': 1}
+
+=== derived/parent split mismatch === 17
+[('g4_005', 'test', 'g2_038', None), ('g4_007', 'test', 'g2_024', None), ('g4_009', 'test', 'g2_001', None), ('g4_009', 'test', 'g2_022', None), ('g4_013', 'test', 'g2_028', None), ('g4_015', 'test', 'g2_084', None), ('g4_019', 'test', 'g2_139', None), ('g4_020', 'test', 'g2_137', None), ('g4_020', 'test', 'g2_138', None), ('g4_021', 'test', 'g2_145', None)]
+
+=== companies in BOTH splits === 0 / 15
+
+=== labeled_by === {'manually_verified': 150, 'human_v5': 37, 'claude_reviewed': 112, None: 1}
+needs_review True: 33
+expect_answerable False: 0
