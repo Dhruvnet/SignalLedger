@@ -3,8 +3,8 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from findocgpt.eval.e2e_scoring import wilson_interval
 
-src = Path(sys.argv[1] if len(sys.argv) > 1 else "docs/e2e_v5.jsonl")
-out = Path(sys.argv[2] if len(sys.argv) > 2 else "docs/e2e_summary.json")
+src = Path(sys.argv[1] if len(sys.argv) > 1 else "docs/e2e_results_v6.jsonl")
+out = Path(sys.argv[2] if len(sys.argv) > 2 else "docs/e2e_results_v6_summary.json")
 
 latest = {}
 for line in src.open(encoding="utf-8"):

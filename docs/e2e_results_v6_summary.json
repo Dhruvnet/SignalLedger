@@ -1,0 +1,156 @@
+{
+  "n_total": 50,
+  "n_pipeline_errors": 0,
+  "n_judged": 45,
+  "pipeline": {
+    "answered": {
+      "k": 46,
+      "n": 50,
+      "rate": 0.92,
+      "ci95": [
+        0.812,
+        0.968
+      ]
+    },
+    "verified": {
+      "k": 40,
+      "n": 50,
+      "rate": 0.8,
+      "ci95": [
+        0.67,
+        0.888
+      ]
+    },
+    "gold_in_evidence": {
+      "k": 45,
+      "n": 50,
+      "rate": 0.9,
+      "ci95": [
+        0.786,
+        0.957
+      ]
+    },
+    "cite_hit": {
+      "k": 31,
+      "n": 50,
+      "rate": 0.62,
+      "ci95": [
+        0.482,
+        0.741
+      ]
+    },
+    "strict_pass": {
+      "k": 29,
+      "n": 50,
+      "rate": 0.58,
+      "ci95": [
+        0.442,
+        0.706
+      ]
+    }
+  },
+  "judge": {
+    "faithfulness": {
+      "n": 44,
+      "mean": 1.0
+    },
+    "hallucination_rate": {
+      "k": 0,
+      "n": 44,
+      "rate": 0.0,
+      "ci95": [
+        0.0,
+        0.08
+      ]
+    },
+    "citation_precision": {
+      "n": 44,
+      "mean": 0.964
+    },
+    "citation_coverage": {
+      "n": 44,
+      "mean": 0.994
+    },
+    "relevance": {
+      "n": 45,
+      "mean": 4.556
+    },
+    "relevance_ge4": {
+      "k": 40,
+      "n": 45,
+      "rate": 0.889,
+      "ci95": [
+        0.765,
+        0.952
+      ]
+    }
+  },
+  "failure_stage": {
+    "citation": 4,
+    "pass": 25,
+    "retrieval": 5,
+    "synthesis_refusal": 3,
+    "citation_alt_ok": 7,
+    "wrong_answer": 5,
+    "unverified": 1
+  },
+  "judge_by_ref_kind": {
+    "hand-labeled": {
+      "correctness": {
+        "n": 44,
+        "mean": 4.386
+      },
+      "correctness_ge4": {
+        "k": 35,
+        "n": 44,
+        "rate": 0.795,
+        "ci95": [
+          0.655,
+          0.888
+        ]
+      },
+      "completeness": {
+        "n": 44,
+        "mean": 4.318
+      }
+    }
+  },
+  "strict_pass_by_category": {
+    "cross_year": {
+      "k": 2,
+      "n": 13,
+      "rate": 0.154,
+      "ci95": [
+        0.043,
+        0.422
+      ]
+    },
+    "exact_lexical": {
+      "k": 10,
+      "n": 13,
+      "rate": 0.769,
+      "ci95": [
+        0.497,
+        0.918
+      ]
+    },
+    "numeric_clean": {
+      "k": 10,
+      "n": 12,
+      "rate": 0.833,
+      "ci95": [
+        0.552,
+        0.953
+      ]
+    },
+    "semantic_paraphrase": {
+      "k": 7,
+      "n": 12,
+      "rate": 0.583,
+      "ci95": [
+        0.32,
+        0.807
+      ]
+    }
+  }
+}

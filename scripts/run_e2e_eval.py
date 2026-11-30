@@ -108,7 +108,7 @@ def build_dependencies():
     from findocgpt.storage.postgres_store import PostgresStore
     from findocgpt.verification.citation_checker import LLMJudgeEntailmentChecker
 
-    call_llm = build_groq_call_llm()
+    call_llm = build_groq_call_llm(fallback_models=())  # eval: no silent model downgrade
     return build_graph(
         call_llm=call_llm,
         embedder=SentenceTransformerEmbedder(),
@@ -315,6 +315,11 @@ def rescore(rec: dict, row: dict) -> None:
         and rec["answer_ok"] is True
         and rec["failure_stage"] in ("pass", "citation_alt_ok")
     )
+    rec["lenient_pass"] = bool(
+        rec["answered"] and rec["verified"]
+        and rec["answer_ok"] is True
+        and rec["failure_stage"] in ("pass", "citation_alt_ok")
+    )
     
 # ---------- one question ----------
 
@@ -339,6 +344,7 @@ def check_one(row: dict, run_query, graph, use_company: bool) -> dict:
         "cite_coverage": None,
         "answer_ok": None,
         "strict_pass": False,
+        "lenient_pass": False,
         "failure_stage": None,
         "gold_chunk_ids": gold_ids,
         "evidence_chunk_ids": [],
@@ -422,6 +428,11 @@ def check_one(row: dict, run_query, graph, use_company: bool) -> dict:
         and r["answer_ok"] is True
         and r["failure_stage"] in ("pass", "citation_alt_ok")
     )
+    r["lenient_pass"] = bool(
+        r["answered"] and r["verified"]
+        and r["answer_ok"] is True
+        and r["failure_stage"] in ("pass", "citation_alt_ok")
+    )
     return r
 
 
@@ -432,8 +443,8 @@ def print_summary(results: list[dict]) -> None:
     if not n:
         return
     print(f"\n=== E2E summary (n={n}) ===")
-    for k in ("answered", "verified", "cite_hit", "strict_pass"):
-        c = sum(bool(r[k]) for r in results)
+    for k in ("answered", "verified", "cite_hit", "strict_pass", "lenient_pass"):
+        c = sum(bool(r.get(k)) for r in results)
         print(f"  {k:12s} {c:2d}/{n}")
     checkable = [r for r in results if r["answer_ok"] is not None]
     ok = sum(r["answer_ok"] is True for r in checkable)
