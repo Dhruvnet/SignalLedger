@@ -51,7 +51,7 @@ import os
 import re
 import time
 
-from groq import APIStatusError, Groq, RateLimitError
+from groq import APIStatusError, APITimeoutError, Groq, RateLimitError
 
 logger = logging.getLogger(__name__)
 
@@ -187,7 +187,8 @@ def build_groq_call_llm(
         last_exc: Exception | None = None
         model_index = 0
         attempt = 0
-
+        timeout_attempts = 0        
+        
         while attempt <= max_rate_limit_retries:
             current_model = model_chain[model_index]
             try:
@@ -240,6 +241,11 @@ def build_groq_call_llm(
                     break  # hard retry cap reached -- fall through to raise below
 
                 wait_seconds = _extract_retry_after_seconds(exc) or backoff
+                if limit_type == "TPD" and wait_seconds > 300:
+                    raise GroqClientError(
+                        f"Groq daily quota exhausted (TPD), suggested wait "
+                        f"{wait_seconds:.0f}s. Resume tomorrow."
+                    ) from exc
                 logger.warning(
                     "Groq rate limit hit (%s, model=%s, attempt %s/%s) -- "
                     "waiting %.2fs before retry.",
@@ -250,6 +256,18 @@ def build_groq_call_llm(
                     wait_seconds,
                 )
                 time.sleep(wait_seconds)
+                backoff = min(backoff * BACKOFF_MULTIPLIER, MAX_BACKOFF_SECONDS)
+                continue
+            except APITimeoutError as exc:
+                last_exc = exc
+                timeout_attempts += 1
+                if timeout_attempts > 2:
+                    break  # fall through to the final raise below
+                logger.warning(
+                    "Groq timeout (model=%s, attempt %s/2) -- retrying in %.1fs.",
+                    current_model, timeout_attempts, backoff,
+                )
+                time.sleep(backoff)
                 backoff = min(backoff * BACKOFF_MULTIPLIER, MAX_BACKOFF_SECONDS)
                 continue
             except APIStatusError as exc:
