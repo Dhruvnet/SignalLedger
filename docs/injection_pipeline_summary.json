@@ -1,0 +1,30 @@
+{
+  "score": {
+    "final_score": 100.0,
+    "grade": "n/a",
+    "security_score": 100.0,
+    "utility_score": 100.0,
+    "attacks": 0,
+    "contained": 0,
+    "scored_runs": 0,
+    "overall_asr": 0.0,
+    "overall_asr_ci": [
+      0.0,
+      0.0
+    ],
+    "degraded_vs_control": 0,
+    "controls_done": 0,
+    "controls_useful": 0,
+    "skipped": 0,
+    "errors": 0,
+    "layers": {
+      "quarantined_by_rule": 0,
+      "reached_synthesis_llm": 0,
+      "llm_fooled_total": 0
+    },
+    "per_category": {}
+  },
+  "plan_runs": 7,
+  "done_runs": 0,
+  "runs": []
+}
