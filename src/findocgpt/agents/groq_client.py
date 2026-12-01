@@ -50,9 +50,32 @@ import logging
 import os
 import re
 import time
+import threading
 
 from groq import APIStatusError, APITimeoutError, Groq, RateLimitError
 
+_usage_lock = threading.Lock()
+_usage: dict[str, list[int]] = {}
+_usage_enabled = False
+
+
+def enable_usage() -> None:
+    global _usage_enabled
+    _usage_enabled = True
+
+
+def reset_usage() -> None:
+    with _usage_lock:
+        _usage.clear()
+
+
+def get_usage() -> dict:
+    with _usage_lock:
+        return {
+            m: {"prompt": v[0], "completion": v[1], "calls": v[2]}
+            for m, v in _usage.items()
+        }
+        
 logger = logging.getLogger(__name__)
 
 
@@ -281,6 +304,14 @@ def build_groq_call_llm(
                 # real outage, not retried, not hidden.
                 raise GroqClientError(f"Groq API call failed: {exc}") from exc
 
+            u = getattr(response, "usage", None)
+            if _usage_enabled and u is not None:
+                with _usage_lock:
+                    rec = _usage.setdefault(current_model, [0, 0, 0])
+                    rec[0] += getattr(u, "prompt_tokens", 0) or 0
+                    rec[1] += getattr(u, "completion_tokens", 0) or 0
+                    rec[2] += 1
+                    
             content = response.choices[0].message.content
             if not content:  # catches both None and "" -- both are "nothing
                 # usable came back", and the first live run of this fix hit
