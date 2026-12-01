@@ -23,6 +23,7 @@ import logging
 
 logger = logging.getLogger(__name__)
 _YEAR_RE = re.compile(r"(?<!\d)(?:19|20)\d{2}(?!\d)")
+_RISK_TOPIC_RE = re.compile(r"\brisks?\b|cyber|going concern", re.IGNORECASE)
 _MONTH_DATE_RE = re.compile(
     r"\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|"
     r"jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|"
@@ -307,10 +308,14 @@ def make_query_decomposer_node(call_llm: Callable[[str, str], str]):
 
             # Guard FIRST: drift needs a named comparison. Structural check,
             # no keywords. Empty comparison = LLM found nothing to compare.
-            if query_type == "drift" and len(comparison) < 2:
+            if query_type == "drift" and not _RISK_TOPIC_RE.search(query):
                 query_type = "general"
-                section_hint = section_hint or "1A"
+                section_hint = None  # topic is not risk factors; don't force 1A
                 search_hint = str(_sh).strip()[:200] or None
+                # LLM sub_queries for drift are "retrieve prior/current/compare" stubs
+                data["sub_queries"] = [query]
+                data["sub_query_hints"] = []
+                data["sub_query_years"] = []
 
             if query_type == "drift":
                 sub_queries = _decompose_drift(query, years)

@@ -395,7 +395,7 @@ import time
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Optional
-
+import functools
 import psycopg2
 import psycopg2.extras
 
@@ -405,6 +405,28 @@ from findocgpt.storage.chunk_record import ChunkRecord
 class PostgresStoreError(Exception):
     pass
 
+def _retry_read(fn):
+    """Reconnect + retry idempotent reads if server dropped (restart/OOM)."""
+    @functools.wraps(fn)
+    def wrapper(self, *args, **kwargs):
+        last = None
+        for attempt in range(10):
+            try:
+                return fn(self, *args, **kwargs)
+            except (psycopg2.OperationalError, psycopg2.InterfaceError) as exc:
+                last = exc
+                try:
+                    if self._conn is not None:
+                        self._conn.close()
+                except Exception:
+                    pass
+                time.sleep(3)
+                try:
+                    self._connect()
+                except psycopg2.OperationalError as exc2:
+                    last = exc2
+        raise last
+    return wrapper
 
 @dataclass(frozen=True)
 class PostgresConfig:
@@ -458,18 +480,22 @@ class PostgresStore:
                 self._connect()
         self._last_used = time.monotonic()
 
-    def close(self) -> None:
-        self._conn.close()
-
     def __enter__(self) -> "PostgresStore":
         return self
 
+    def close(self) -> None:
+        if self._conn is not None and not self._conn.closed:
+            self._conn.close()
+
     def __exit__(self, exc_type, exc, tb) -> None:
-        if exc_type is None:
-            self._conn.commit()
-        else:
-            self._conn.rollback()
-        self.close()
+        try:
+            if self._conn is not None and not self._conn.closed:
+                if exc_type is None:
+                    self._conn.commit()
+                else:
+                    self._conn.rollback()
+        finally:
+            self.close()
 
     @contextmanager
     def _cursor(self):
@@ -551,6 +577,7 @@ class PostgresStore:
             row = cur.fetchone()
         return dict(row) if row else None
 
+    @_retry_read
     def list_filings(self, status: Optional[str] = None) -> list[dict]:
         with self._cursor() as cur:
             if status:
@@ -598,6 +625,7 @@ class PostgresStore:
             )
         self._conn.commit()
 
+    @_retry_read
     def get_chunk_ids_for_filing(
         self, filing_id: int, chunk_type: Optional[str] = None
     ) -> set[str]:
@@ -673,6 +701,7 @@ class PostgresStore:
             for r in rows
         ]
 
+    @_retry_read
     def get_chunks_by_ids(self, chunk_ids: list[str]) -> dict[str, ChunkRecord]:
         """Batch lookup by chunk_id. Needed for parent expansion in
         retriever.py and citation_checker.py's cited-chunk lookup.
@@ -711,6 +740,7 @@ class PostgresStore:
         self._conn.commit()
         return deleted
 
+    @_retry_read
     def get_fiscal_years_for_filing_ids(self, filing_ids: set[int]) -> dict[int, int]:
         if not filing_ids:
             return {}
@@ -752,6 +782,7 @@ class PostgresStore:
             )
         self._conn.commit()
 
+    @_retry_read
     def get_filing_ids(self, cik: str, fiscal_year: int) -> list[int]:
         with self._cursor() as cur:
             cur.execute(
@@ -760,7 +791,8 @@ class PostgresStore:
             )
             rows = cur.fetchall()
         return [r["id"] for r in rows]
-
+    
+    @_retry_read
     def get_cik_for_filing_ids(self, filing_ids: set[int]) -> dict[int, str]:
         if not filing_ids:
             return {}
@@ -772,6 +804,7 @@ class PostgresStore:
             rows = cur.fetchall()
         return {r["id"]: r["cik"] for r in rows}
 
+    @_retry_read
     def get_chunk_ids_by_item_key(
         self, filing_ids: set[int], item_keys: list[str]
     ) -> set[str]:
@@ -785,6 +818,7 @@ class PostgresStore:
             rows = cur.fetchall()
         return {r["chunk_id"] for r in rows}
 
+    @_retry_read
     def get_ingested_years(self, cik: str) -> list[int]:
         """Local-corpus fiscal years for cik. Replaces live SEC EDGAR
         call in year_resolution.py's no-year-stated default paths

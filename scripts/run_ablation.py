@@ -73,6 +73,32 @@ def _known_chunk_ids(pg: PostgresStore) -> set[str]:
         known_chunk_ids.update(pg.get_chunk_ids_for_filing(filing["id"]))
     return known_chunk_ids
 
+def _save_stage_checkpoint(
+    results: list[AblationResult],
+    path: Path,
+) -> None:
+    """Atomically save all completed ablation stages."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    payload = {
+        r.name: [
+            {
+                "qid": e.question_id,
+                "ids": list(e.retrieved_chunk_ids),
+                "mrr": e.metrics.mrr,
+                "recall": e.metrics.recall_at_5,
+            }
+            for e in r.evaluations
+        ]
+        for r in results
+    }
+
+    temp_path = path.with_suffix(path.suffix + ".tmp")
+
+    with temp_path.open("w", encoding="utf-8") as f:
+        json.dump(payload, f, indent=1)
+
+    temp_path.replace(path)
 
 def main(
     golden_qa_path: str,
@@ -94,6 +120,13 @@ def main(
     embedder = SentenceTransformerEmbedder()
     reranker = CrossEncoderReranker()
     config = load_retrieval_config()
+    from findocgpt.eval import ablation_runner
+
+    ablation_runner.RESUME_PATH = Path(
+        "data/eval_sets/ablation_resume_v2"
+        + ("" if filtered else ".nofilter")
+        + ".json"
+    )
     print(config)
     print(
         f"Scope mode: "
@@ -112,16 +145,47 @@ def main(
 
         print(f"Running ablation over {len(questions)} questions...")
 
-        results: list[AblationResult] = [
-            run_naive_baseline_ablation(questions, embedder, pc, pg, config, filtered),
-            run_sparse_ablation(questions, bm25, pg, config, filtered),
-            run_hybrid_rrf_ablation(
-                questions, embedder, pc, bm25, pg, config, filtered
+        results: list[AblationResult] = []
+
+        checkpoint_path = Path(
+            "data/eval_sets/ablation_per_question_v2"
+            + ("" if filtered else ".nofilter")
+            + ".json"
+        )
+
+        stages = [
+            (
+                "naive_baseline",
+                lambda: run_naive_baseline_ablation(
+                    questions, embedder, pc, pg, config, filtered
+                ),
             ),
-            run_full_ablation(
-                questions, embedder, pc, bm25, pg, reranker, config, filtered
+            (
+                "sparse",
+                lambda: run_sparse_ablation(
+                    questions, bm25, pg, config, filtered
+                ),
+            ),
+            (
+                "hybrid_rrf",
+                lambda: run_hybrid_rrf_ablation(
+                    questions, embedder, pc, bm25, pg, config, filtered
+                ),
+            ),
+            (
+                "full_pipeline",
+                lambda: run_full_ablation(
+                    questions, embedder, pc, bm25, pg, reranker, config, filtered
+                ),
             ),
         ]
+
+        for stage_name, run_stage in stages:
+            result = run_stage()
+            results.append(result)
+
+            _save_stage_checkpoint(results, checkpoint_path)
+            print(f"  [checkpoint] Saved through {stage_name}")
 
         for r in results:
             print(
@@ -153,29 +217,29 @@ def main(
                 f"{t.confidence_interval.upper:+.3f}]"
             )
 
-    per_q_path = Path(
-        "data/eval_sets/ablation_per_question_v2"
-        + ("" if filtered else ".nofilter")
-        + ".json"
-    )
-    per_q_path.parent.mkdir(parents=True, exist_ok=True)
-    with per_q_path.open("w") as f:
-        json.dump(
-            {
-                r.name: [
-                    {
-                        "qid": e.question_id,
-                        "ids": list(e.retrieved_chunk_ids),
-                        "mrr": e.metrics.mrr,
-                        "recall": e.metrics.recall_at_5,
-                    }
-                    for e in r.evaluations
-                ]
-                for r in results
-            },
-            f,
-            indent=1,
-        )
+    # per_q_path = Path(
+    #     "data/eval_sets/ablation_per_question_v2"
+    #     + ("" if filtered else ".nofilter")
+    #     + ".json"
+    # )
+    # per_q_path.parent.mkdir(parents=True, exist_ok=True)
+    # with per_q_path.open("w") as f:
+    #     json.dump(
+    #         {
+    #             r.name: [
+    #                 {
+    #                     "qid": e.question_id,
+    #                     "ids": list(e.retrieved_chunk_ids),
+    #                     "mrr": e.metrics.mrr,
+    #                     "recall": e.metrics.recall_at_5,
+    #                 }
+    #                 for e in r.evaluations
+    #             ]
+    #             for r in results
+    #         },
+    #         f,
+    #         indent=1,
+    #     )
 
     report_path = generate_ablation_report(results, cis, comparisons, out_path)
     print(f"\nReport written: {report_path}")
@@ -184,7 +248,7 @@ def main(
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--golden-qa", default="data/eval_sets/golden_qa.v4.jsonl")
+    parser.add_argument("--golden-qa", default="data/eval_sets/golden_qa.v6.jsonl")
     parser.add_argument("--out", default="docs/ablation_report_v2.md")
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--seed", type=int, default=42)

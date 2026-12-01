@@ -3,64 +3,58 @@
 ## TL;DR
 
 - n = 300 questions.
-- Best row by MRR: `full_pipeline` MRR **0.795** vs naive **0.656** (+0.139); R@5 0.899 vs 0.782.
+- Best row by MRR: `full_pipeline` MRR **0.808** vs naive **0.663** (+0.145); R@5 0.922 vs 0.789.
 
 ## 1. Ablation
 
 | stage | P@5 | R@5 | MRR | ΔMRR vs naive | ΔR@5 vs naive |
 |---|---:|---:|---:|---:|---:|
-| `naive_baseline` | 0.207 | 0.782 | 0.656 | - | - |
-| `sparse` | 0.223 | 0.857 | 0.728 | +0.072 | +0.075 |
-| `hybrid_rrf` | 0.233 | 0.886 | 0.762 | +0.106 | +0.104 |
-| `full_pipeline` | **0.235** | **0.899** | **0.795** | +0.139 | +0.117 |
+| `naive_baseline` | 0.210 | 0.789 | 0.663 | - | - |
+| `sparse` | 0.216 | 0.825 | 0.684 | +0.021 | +0.036 |
+| `hybrid_rrf` | 0.233 | 0.880 | 0.736 | +0.073 | +0.092 |
+| `full_pipeline` | **0.243** | **0.922** | **0.808** | +0.145 | +0.133 |
 
 ## 2. 95% bootstrap CIs
 
 | stage | P@5 | R@5 | MRR |
 |---|---:|---:|---:|
-| `naive_baseline` | 0.207 [0.192, 0.223] | 0.782 [0.738, 0.826] | 0.656 [0.610, 0.701] |
-| `sparse` | 0.223 [0.210, 0.237] | 0.857 [0.821, 0.892] | 0.728 [0.688, 0.768] |
-| `hybrid_rrf` | 0.233 [0.219, 0.248] | 0.886 [0.853, 0.917] | 0.762 [0.724, 0.798] |
-| `full_pipeline` | 0.235 [0.221, 0.249] | 0.899 [0.869, 0.928] | 0.795 [0.757, 0.833] |
+| `naive_baseline` | 0.210 [0.195, 0.226] | 0.789 [0.745, 0.832] | 0.663 [0.618, 0.708] |
+| `sparse` | 0.216 [0.201, 0.230] | 0.825 [0.784, 0.864] | 0.684 [0.640, 0.727] |
+| `hybrid_rrf` | 0.233 [0.219, 0.248] | 0.880 [0.846, 0.912] | 0.736 [0.697, 0.774] |
+| `full_pipeline` | 0.243 [0.229, 0.257] | 0.922 [0.894, 0.947] | 0.808 [0.773, 0.844] |
 
 ## 3. Paired significance (Holm-corrected per metric)
 
 | metric | baseline → treatment | mean Δ | p | p (Holm) | verdict |
 |---|---:|---:|---:|---:|---:|
-| P@5 | `naive_baseline` → `sparse` | +0.016 | 0.0140 | 0.0420 | better |
-| P@5 | `sparse` → `hybrid_rrf` | +0.010 | 0.0643 | 0.1286 | no evidence of difference |
-| P@5 | `hybrid_rrf` → `full_pipeline` | +0.001 | 0.8007 | 0.8007 | no evidence of difference |
-| P@5 | `naive_baseline` → `full_pipeline` | +0.027 | 0.0001 | 0.0004 | better |
-| R@5 | `naive_baseline` → `sparse` | +0.075 | 0.0015 | 0.0045 | better |
-| R@5 | `sparse` → `hybrid_rrf` | +0.029 | 0.0964 | 0.1928 | no evidence of difference |
-| R@5 | `hybrid_rrf` → `full_pipeline` | +0.013 | 0.3056 | 0.3056 | no evidence of difference |
-| R@5 | `naive_baseline` → `full_pipeline` | +0.117 | 0.0001 | 0.0004 | better |
-| MRR | `naive_baseline` → `sparse` | +0.072 | 0.0052 | 0.0156 | better |
-| MRR | `sparse` → `hybrid_rrf` | +0.034 | 0.0876 | 0.1448 | no evidence of difference |
-| MRR | `hybrid_rrf` → `full_pipeline` | +0.033 | 0.0724 | 0.1448 | no evidence of difference |
-| MRR | `naive_baseline` → `full_pipeline` | +0.139 | 0.0001 | 0.0004 | better |
+| P@5 | `naive_baseline` → `sparse` | +0.006 | 0.3935 | 0.3935 | no evidence of difference |
+| P@5 | `sparse` → `hybrid_rrf` | +0.017 | 0.0012 | 0.0036 | better |
+| P@5 | `hybrid_rrf` → `full_pipeline` | +0.010 | 0.0426 | 0.0852 | no evidence of difference |
+| P@5 | `naive_baseline` → `full_pipeline` | +0.033 | 0.0001 | 0.0004 | better |
+| R@5 | `naive_baseline` → `sparse` | +0.036 | 0.1463 | 0.1463 | no evidence of difference |
+| R@5 | `sparse` → `hybrid_rrf` | +0.056 | 0.0020 | 0.0060 | better |
+| R@5 | `hybrid_rrf` → `full_pipeline` | +0.041 | 0.0120 | 0.0240 | better |
+| R@5 | `naive_baseline` → `full_pipeline` | +0.133 | 0.0001 | 0.0004 | better |
+| MRR | `naive_baseline` → `sparse` | +0.021 | 0.4073 | 0.4073 | no evidence of difference |
+| MRR | `sparse` → `hybrid_rrf` | +0.052 | 0.0056 | 0.0112 | better |
+| MRR | `hybrid_rrf` → `full_pipeline` | +0.072 | 0.0009 | 0.0027 | better |
+| MRR | `naive_baseline` → `full_pipeline` | +0.145 | 0.0001 | 0.0004 | better |
 
-## 4. Retrieval misses (`full_pipeline`, R@5 = 0): 18 of 300
+## 4. Retrieval misses (`full_pipeline`, R@5 = 0): 12 of 300
 
 | question |
 |---|
-| g2_023 |
-| g2_028 |
+| g2_025 |
 | g2_096 |
-| g2_107 |
-| g2_114 |
+| g2_116 |
 | g2_142 |
 | g2_143 |
-| g3_051 |
-| g3_087 |
 | g3_153 |
-| g3_170 |
 | g3_244 |
+| g3_299 |
 | g4_013 |
 | g4_014 |
-| g4_026 |
 | g4_030 |
-| g4_032 |
 | g4_033 |
 
 ## Caveats
