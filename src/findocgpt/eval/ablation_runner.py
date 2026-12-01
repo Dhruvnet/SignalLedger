@@ -14,8 +14,11 @@ tests compare stages on the same questions.
 
 from __future__ import annotations
 
+import json
+import time
 from dataclasses import dataclass
 from itertools import zip_longest
+from pathlib import Path
 from typing import Callable
 
 from findocgpt.eval.golden_qa import GoldenQuestion
@@ -66,6 +69,35 @@ def _mean(values: list[float]) -> float:
     return sum(values) / len(values) if values else 0.0
 
 
+RESUME_PATH: Path | None = None  # set by run_ablation.py
+
+
+def _load_resume() -> dict:
+    if RESUME_PATH and RESUME_PATH.exists():
+        return json.loads(RESUME_PATH.read_text(encoding="utf-8"))
+    return {}
+
+
+def _save_resume(data: dict) -> None:
+    if RESUME_PATH is None:
+        return
+    RESUME_PATH.parent.mkdir(parents=True, exist_ok=True)
+    payload = json.dumps(data)
+    tmp = RESUME_PATH.with_suffix(".tmp")
+    tmp.write_text(payload, encoding="utf-8")
+    for _ in range(10):
+        try:
+            tmp.replace(RESUME_PATH)
+            return
+        except PermissionError:
+            time.sleep(0.5)
+    # file stayed locked: write in place, never crash the run over a cache
+    try:
+        RESUME_PATH.write_text(payload, encoding="utf-8")
+    except PermissionError:
+        print("    [warn] resume cache locked, skipped one save", flush=True)
+
+
 def _evaluate(
     name: str,
     questions: list[GoldenQuestion],
@@ -73,13 +105,21 @@ def _evaluate(
     k: int,
 ) -> AblationResult:
     evaluations: list[QuestionEvaluation] = []
-    print(f"  [{name}] starting, {len(questions)} questions")
+    resume = _load_resume()
+    stage_cache = resume.setdefault(name, {})
+    print(f"  [{name}] starting, {len(questions)} questions ({len(stage_cache)} cached)")
 
     for question in questions:
         if not question.gold_chunk_ids:  # unanswerable: scored by abstention
             continue
-        print(f"    [{name}] q={question.question_id}", flush=True)
-        retrieved_ids = retrieve_ids(question)
+        qid = question.question_id
+        if qid in stage_cache:
+            retrieved_ids = stage_cache[qid]
+        else:
+            print(f"    [{name}] q={qid}", flush=True)
+            retrieved_ids = retrieve_ids(question)
+            stage_cache[qid] = list(retrieved_ids)
+            _save_resume(resume)
         metrics = retrieval_metrics_parent(retrieved_ids, question.gold_chunk_ids, k=k)
         evaluations.append(
             QuestionEvaluation(

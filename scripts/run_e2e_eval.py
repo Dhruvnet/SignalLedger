@@ -22,6 +22,8 @@ Usage:
   python scripts/run_e2e_eval.py --ids <same ids> --judge-only --out docs/e2e_judged.jsonl
   python scripts/run_e2e_eval.py --ids <ids> --no-judge                      # deterministic only
   python scripts/run_e2e_eval.py --no-ticker                                 # tests entity resolution
+  
+python scripts/run_e2e_eval.py --golden data/eval_sets/golden_qa.v6.jsonl --n 30 --max-questions 30 --sleep 10 --max-new 15 --resume --out docs/e2e_result_FINAL.jsonl
 """
 
 from __future__ import annotations
@@ -42,6 +44,7 @@ from pathlib import Path
 import hashlib
 import platform
 import subprocess
+from findocgpt.eval.e2e_scoring import slice_rates, run_stamp, stamps_match
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
@@ -49,11 +52,12 @@ if hasattr(sys.stdout, "reconfigure"):
 from findocgpt.eval.gold_matching import parent_key
 from findocgpt.eval.e2e_scoring import slice_rates
 from judge import judge_one, print_judge_summary, METRICS
+from findocgpt.agents.groq_client import reset_usage, get_usage, enable_usage
 
 MAX_QUESTIONS = 30
 DEFAULT_N = 12
-DEFAULT_GOLDEN = "data/eval_sets/golden_qa.v4.jsonl"
-DEFAULT_OUT = "docs/e2e_results.v4.jsonl"
+DEFAULT_GOLDEN = "data/eval_sets/golden_qa.v6.jsonl"
+DEFAULT_OUT = "docs/e2e_results.v6.jsonl"
 JUDGE_SLEEP = 7  # seconds between judge calls in --judge-only (Gemini free tier)
 
 NUM = re.compile(r"\d[\d,]*\.?\d*")
@@ -93,6 +97,7 @@ def run_meta(args) -> dict:
         "python": platform.python_version(),
         "rerank_model": os.getenv("RERANK_MODEL", "default"),
         "args": vars(args),
+        "stamp": run_stamp(args.golden),
     }
     
 # ---------- dependencies / data ----------
@@ -163,6 +168,17 @@ def latest_records(out_path: Path) -> dict[str, dict]:
                 latest[rec["question_id"]] = rec
     return latest
 
+def last_meta(out_path: Path) -> dict | None:
+    meta = None
+    if not out_path.exists():
+        return None
+    with open(out_path, encoding="utf-8") as f:
+        for line in f:
+            if line.strip():
+                rec = json.loads(line)
+                if rec.get("_meta"):
+                    meta = rec
+    return meta
 
 def already_done(out_path: Path) -> set[str]:
     return {
@@ -273,14 +289,19 @@ def failure_stage(r: dict) -> str:
         return "verifier_error"
     if not r["answered"]:
         return "synthesis_refusal"      # gold was in evidence, still no cited answer
+    gold_pk = parents_of(r.get("gold_chunk_ids") or [])
+    ev_pk = parents_of(r.get("evidence_chunk_ids") or [])
+    views_pk = parents_of(list((r.get("synthesis_views") or {}).keys()))
+    if views_pk and r["answer_ok"] is not True and (gold_pk & ev_pk) - views_pk:
+        return "view_drop"
     if "zero citations" in why:
         return "citation_format"
+    if r["answer_ok"] is False:
+        return "wrong_answer"
     if r["cite_hit"] is False and r["answer_ok"] is True:
         return "citation_alt_ok"   # answer right, cited non-gold chunk: verify by hand
     if r["cite_hit"] is False:
         return "citation"
-    if r["answer_ok"] is False:
-        return "wrong_answer"
     if not r["verified"]:
         return "unverified"
     cov = r.get("gold_evid_coverage")
@@ -295,6 +316,7 @@ def rescore(rec: dict, row: dict) -> None:
     gold_pk = parents_of(gold_ids)
     alt_pk = parents_of(row.get("gold_alt_chunk_ids") or [])
     rec["gold_chunk_ids"] = gold_ids
+    rec["expect_query_type"] = row.get("expect_query_type")
     if gold_pk:
         ev_ids = rec.get("evidence_chunk_ids") or []
         ev_pk = parents_of(ev_ids)
@@ -366,6 +388,7 @@ def check_one(row: dict, run_query, graph, use_company: bool) -> dict:
     }
 
     company = (row.get("ticker") or row.get("company")) if use_company else None
+    reset_usage()
     t0 = time.monotonic()
     try:
         state = run_query(
@@ -380,8 +403,10 @@ def check_one(row: dict, run_query, graph, use_company: bool) -> dict:
         r["traceback"] = _redact(traceback.format_exc())
         r["secs"] = round(time.monotonic() - t0, 1)
         r["failure_stage"] = "error"
+        r["usage"] = get_usage()
         return r
-
+    
+    r["usage"] = get_usage()
     answer = state.get("answer") or ""
     citations = state.get("citations") or []
     report = state.get("verification_report")
@@ -635,12 +660,17 @@ def main() -> None:
         return
 
     if args.resume:
+        prev = last_meta(out_path)
+        if prev is None or not stamps_match(prev.get("stamp", {}), run_stamp(args.golden)):
+            print("STOP: --resume but code/config/golden changed since last run (or no stamp). Use a fresh --out.")
+            sys.exit(2)
         done = already_done(out_path)
         rows = [r for r in rows if r["question_id"] not in done]
-        print(f"Resume: {len(done)} already done in file, {len(rows)} left of this selection")
+        print(f"Resuming: {len(done)} done, {len(rows)} left")
 
     if rows:
         from findocgpt.agents.supervisor import run_query
+        enable_usage()
 
         try:
             graph = build_dependencies()
@@ -650,6 +680,8 @@ def main() -> None:
             sys.exit(1)
 
         out_path.parent.mkdir(parents=True, exist_ok=True)
+        if not args.resume:
+            append_record(out_path, run_meta(args))
         groq_fail_streak = 0
         for i, row in enumerate(rows, 1):
             if args.max_new and i > args.max_new:
