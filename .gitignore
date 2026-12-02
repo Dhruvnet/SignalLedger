@@ -42,3 +42,6 @@ DECISIONS.md
 
 
 data/cache/
+
+*.bak.json
+*.bak.jsonl
