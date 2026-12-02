@@ -1,0 +1,13 @@
+qid,category,cause,fused_pos,query
+g2_025,numeric_clean,candidate_gen,,What was Microsoft's stock-based compensation expense in fiscal year 2023?
+g2_096,numeric_clean,unexpected_hit,8,What was NVIDIA's overall employee turnover rate in fiscal 2022?
+g2_116,semantic_paraphrase,reranker_drop,1,What AI-related initiative is Cisco pursuing according to its fiscal 2023 business discussion?
+g2_142,numeric_clean,candidate_gen,,"What were GM's cash, cash equivalents, and restricted cash as of December 31, 2022?"
+g2_143,numeric_clean,candidate_gen,,"What were GM Financial's total receivables as of December 31, 2022?"
+g3_153,semantic_paraphrase,unexpected_hit,10,What does Tesla say about Inflation Reduction Act credits in its 2022 filing?
+g3_244,numeric_clean,unexpected_hit,12,What were Cisco's remaining performance obligations at the end of fiscal 2023?
+g3_299,numeric_clean,reranker_drop,2,What was Meta's total revenue in 2022?
+g4_013,cross_year,reranker_drop,20,How did Tesla describe product quality and reliability matters in its fiscal 2021 and fiscal 2023 filings?
+g4_014,cross_year,candidate_gen,,How did Alphabet's fiscal 2022 Google Cloud discussion compare with its fiscal 2023 generative AI and Bard discussion?
+g4_030,cross_year,reranker_drop,1,What did Amazon report about its physical-store footprint at the end of 2022 and employee count at the end of 2023?
+g4_033,cross_year,reranker_drop,2,How did Johnson & Johnson's employee count change from fiscal 2022 to fiscal 2023?

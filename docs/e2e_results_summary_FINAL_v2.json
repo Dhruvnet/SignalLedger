@@ -1,0 +1,247 @@
+{
+  "source_file": "docs\\e2e_results_FINAL_v2.jsonl",
+  "n_total": 38,
+  "n_pipeline_errors": 0,
+  "n_judged": 34,
+  "pipeline": {
+    "answered": {
+      "k": 35,
+      "n": 38,
+      "rate": 0.921,
+      "ci95": [
+        0.792,
+        0.973
+      ]
+    },
+    "verified": {
+      "k": 34,
+      "n": 38,
+      "rate": 0.895,
+      "ci95": [
+        0.759,
+        0.958
+      ]
+    },
+    "gold_in_evidence": {
+      "k": 36,
+      "n": 38,
+      "rate": 0.947,
+      "ci95": [
+        0.827,
+        0.985
+      ]
+    },
+    "cite_hit": {
+      "k": 27,
+      "n": 38,
+      "rate": 0.711,
+      "ci95": [
+        0.552,
+        0.83
+      ]
+    },
+    "gold_all_in_evidence": {
+      "k": 35,
+      "n": 38,
+      "rate": 0.921,
+      "ci95": [
+        0.792,
+        0.973
+      ]
+    },
+    "cite_all_gold": {
+      "k": 26,
+      "n": 38,
+      "rate": 0.684,
+      "ci95": [
+        0.525,
+        0.809
+      ]
+    },
+    "strict_pass": {
+      "k": 27,
+      "n": 38,
+      "rate": 0.711,
+      "ci95": [
+        0.552,
+        0.83
+      ]
+    }
+  },
+  "judge": {
+    "faithfulness": {
+      "n": 34,
+      "mean": 1.0
+    },
+    "hallucination_rate": {
+      "k": 0,
+      "n": 34,
+      "rate": 0.0,
+      "ci95": [
+        0.0,
+        0.102
+      ]
+    },
+    "citation_precision": {
+      "n": 34,
+      "mean": 0.99
+    },
+    "citation_coverage": {
+      "n": 34,
+      "mean": 1.0
+    },
+    "relevance": {
+      "n": 34,
+      "mean": 4.971
+    },
+    "relevance_ge4": {
+      "k": 34,
+      "n": 34,
+      "rate": 1.0,
+      "ci95": [
+        0.898,
+        1.0
+      ]
+    }
+  },
+  "failure_stage": {
+    "citation_alt_ok": 6,
+    "pass": 23,
+    "unverified": 1,
+    "wrong_answer": 3,
+    "retrieval": 2,
+    "synthesis_refusal": 2,
+    "view_drop": 1
+  },
+  "latency_s": {
+    "n": 38,
+    "p50_s": 40.9,
+    "p95_s": 64.42,
+    "max_s": 79.3
+  },
+  "latency_mean_s": {
+    "n": 38,
+    "mean": 43.937
+  },
+  "tokens_per_query": {
+    "prompt": {
+      "n": 38,
+      "mean": 7797.947
+    },
+    "completion": {
+      "n": 38,
+      "mean": 702.316
+    },
+    "llm_calls": {
+      "n": 38,
+      "mean": 4.053
+    }
+  },
+  "cost_usd_per_query": {
+    "n": 38,
+    "mean": 0.00159,
+    "per_1000_queries": 1.59
+  },
+  "judge_by_ref_kind": {
+    "hand-labeled": {
+      "correctness": {
+        "n": 33,
+        "mean": 4.788
+      },
+      "correctness_ge4": {
+        "k": 30,
+        "n": 33,
+        "rate": 0.909,
+        "ci95": [
+          0.764,
+          0.969
+        ]
+      },
+      "completeness": {
+        "n": 33,
+        "mean": 4.727
+      }
+    }
+  },
+  "strict_pass_by_category": {
+    "cross_year": {
+      "k": 0,
+      "n": 1,
+      "rate": 0.0,
+      "ci95": [
+        0.0,
+        0.793
+      ]
+    },
+    "exact_lexical": {
+      "k": 10,
+      "n": 13,
+      "rate": 0.769,
+      "ci95": [
+        0.497,
+        0.918
+      ]
+    },
+    "numeric_clean": {
+      "k": 10,
+      "n": 12,
+      "rate": 0.833,
+      "ci95": [
+        0.552,
+        0.953
+      ]
+    },
+    "semantic_paraphrase": {
+      "k": 7,
+      "n": 12,
+      "rate": 0.583,
+      "ci95": [
+        0.32,
+        0.807
+      ]
+    }
+  },
+  "by_query_type": {
+    "general": {
+      "latency_s": {
+        "n": 31,
+        "p50_s": 42.1,
+        "p95_s": 66.1,
+        "max_s": 79.3
+      },
+      "tokens_prompt": {
+        "n": 31,
+        "mean": 7811.452
+      },
+      "tokens_completion": {
+        "n": 31,
+        "mean": 714.516
+      },
+      "cost_usd": {
+        "n": 31,
+        "mean": 0.002
+      }
+    },
+    "numeric": {
+      "latency_s": {
+        "n": 7,
+        "p50_s": 36.5,
+        "p95_s": 49.06,
+        "max_s": 50.8
+      },
+      "tokens_prompt": {
+        "n": 7,
+        "mean": 7738.143
+      },
+      "tokens_completion": {
+        "n": 7,
+        "mean": 648.286
+      },
+      "cost_usd": {
+        "n": 7,
+        "mean": 0.002
+      }
+    }
+  },
+  "cost_formula": "7,798 x $0.15/1M + 702 x $0.6/1M = $0.0016 per query (~$1.59 per 1,000 queries)"
+}
