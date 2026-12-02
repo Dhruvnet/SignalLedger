@@ -23,15 +23,50 @@ EVIDENCE result actually changes what the user sees) is a separate,
 not-yet-done step -- flag if that's wanted next."""
 
 from __future__ import annotations
-
+import logging
 from findocgpt.agents.state import FinDocState, log_trace
+from findocgpt.agents.synthesis import _question_is_consolidated_only
 from findocgpt.verification.numeric_verifier import (
     NumericVerifierError,
     verify_numeric_claim,
 )
+logger = logging.getLogger(__name__)
 
-def numeric_verification_node(state: FinDocState) -> FinDocState:
+def _norm(s: str | None) -> str:
+    return " ".join((s or "").lower().split())
+
+
+def _resolve_proof_child(pg, parent_id, context, fallback_id):
+    if pg is None or not parent_id or not context:
+        logger.warning("proof resolve skipped: pg=%s parent=%s ctx=%s",
+                       pg is not None, parent_id, bool(context))
+        return fallback_id
+    stem = parent_id.replace(":parent:", ":child:") + ":"
+    try:
+        found = pg.get_chunks_by_ids([f"{stem}{n:04d}" for n in range(40)])
+    except Exception as e:  # noqa: BLE001
+        logger.warning("proof resolve DB error: %r", e)
+        return fallback_id
+    import re
+    nums = re.findall(r"\d{1,3}(?:,\d{3})+|\d+\.\d+", context)
+    label = context.split("|")[0].strip().lower()
+    for cid in sorted(found):
+        txt = found[cid].content
+        low = txt.lower()
+        if label and label in low and nums and all(n in txt for n in nums):
+            return cid
+    logger.warning("proof resolve: no child of %s holds label=%r nums=%r", parent_id, label, nums)
+    return fallback_id
+
+def numeric_verification_node(state: FinDocState, pg=None) -> FinDocState:
     if state.get("query_type") != "numeric":
+        return state
+    if not _question_is_consolidated_only(state):
+        log_trace(
+            state, "numeric_verification", "numeric_verification",
+            state["query"],
+            "SKIPPED: scoped question, XBRL holds consolidated totals only",
+        )
         return state
 
     concepts = state.get("concepts") or (
@@ -76,6 +111,16 @@ def numeric_verification_node(state: FinDocState) -> FinDocState:
                     f"{concept}/{year}", f"ERROR: {exc}",
                 )
                 continue
+            _src = result.path_a.source_chunk_id if result.path_a else None
+            _parent = next(
+                (c.get("parent_chunk_id") for c in year_chunks if c["chunk_id"] == _src),
+                None,
+            )
+            _proof = _resolve_proof_child(
+                pg, _parent,
+                result.path_a.context_snippet if result.path_a else None,
+                _src,
+            )
             results.append(
                 {
                     "concept": result.concept,
@@ -84,6 +129,7 @@ def numeric_verification_node(state: FinDocState) -> FinDocState:
                     "path_a_value": result.path_a.value if result.path_a else None,
                     "path_b_value": result.path_b.value if result.path_b else None,
                     "source_chunk_id": result.path_a.source_chunk_id if result.path_a else None,
+                    "proof_chunk_id": _proof,
                     "path_a_context": result.path_a.context_snippet if result.path_a else None,
                     "path_b_tag": result.path_b.tag if result.path_b else None,
                     "path_b_accession": result.path_b.accession_number if result.path_b else None,

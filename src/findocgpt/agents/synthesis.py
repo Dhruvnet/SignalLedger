@@ -1927,7 +1927,9 @@ def _override_xbrl_citations_with_verified_chunks(
     verified_by_key: dict[tuple[str, int], str] = {}
     for v in numeric_verifications:
         if v.get("status") == "VERIFIED" and v.get("source_chunk_id"):
-            verified_by_key[(v["concept"], v["fiscal_year"])] = v["source_chunk_id"]
+            verified_by_key[(v["concept"], v["fiscal_year"])] = (
+                v.get("proof_chunk_id") or v["source_chunk_id"]
+            )
 
     if not verified_by_key:
         return claims, answer
@@ -2249,6 +2251,39 @@ def _has_multi_cite_sentence(answer: str) -> bool:
 def _fmt_usd(v: float) -> str:
     return f"${v / 1e6:,.0f} million" if v % 1e6 == 0 else f"${v:,.0f}"
 
+_GENERIC_Q_WORDS = {
+    "change", "changed", "changes", "fiscal", "year", "years", "annual",
+    "reported", "report", "what", "when", "does", "did", "from", "with",
+    "compared", "versus", "between", "total", "amount", "increase",
+    "increased", "decrease", "decreased", "grew", "grow", "growth", "much",
+    "over", "across", "their", "company", "filing", "filings", "were", "have",
+    "consolidated", "ended", "ending", "period", "january", "february", "march",
+    "april", "june", "july", "august", "september", "october", "november",
+    "december",
+}
+
+
+def _question_is_consolidated_only(state: FinDocState) -> bool:
+    """XBRL holds consolidated totals only. True when every content word in
+    the question is explained by company, concept, years or generic wording;
+    any leftover word means the question is scoped (segment, region, product...)."""
+
+    def words(s: str) -> set[str]:
+        return {_stem(w) for w in re.findall(r"[a-z]{4,}", s.lower())}
+
+    allowed = words(" ".join(_GENERIC_Q_WORDS))
+    for c in state.get("concepts") or [state.get("concept")]:
+        if not c:
+            continue
+        allowed |= words(c.replace("_", " "))
+        for kw in NUMERIC_CONCEPT_KEYWORDS.get(c, ()):
+            allowed |= words(kw)
+    for k in ("company_query", "company_name", "resolved_company", "resolved_name", "ticker"):
+        v = state.get(k)
+        if isinstance(v, str):
+            allowed |= words(v)
+    return not (words(state.get("query") or "") - allowed)
+
 
 def _deterministic_numeric_answer(state: FinDocState) -> str | None:
     """Numeric query where every (concept, year) has an XBRL value: code
@@ -2256,6 +2291,8 @@ def _deterministic_numeric_answer(state: FinDocState) -> str | None:
     output_guard grounding check passes. None -> normal LLM path."""
     if state.get("query_type") != "numeric":
         return None
+    if not _question_is_consolidated_only(state):
+        return None  # scoped question: XBRL totals would answer the wrong thing
     concepts = state.get("concepts") or (
         [state["concept"]] if state.get("concept") else []
     )

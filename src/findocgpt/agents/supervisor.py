@@ -943,7 +943,10 @@ def build_graph(
     )
     graph.add_node(
         "numeric_verification",
-        _timed("numeric_verification", numeric_verification_node),
+        _timed(
+            "numeric_verification",
+            lambda s: numeric_verification_node(s, pg=pg),
+        ),
     )
 
     graph.add_node("evidence_guard", _timed("evidence_guard", evidence_guard_node))
