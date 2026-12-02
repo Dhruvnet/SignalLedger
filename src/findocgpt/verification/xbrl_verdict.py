@@ -125,7 +125,8 @@ def _find_record(
         matches = [
             v
             for v in records
-            if v.get("source_chunk_id") == chunk_id and v.get("status") == "VERIFIED"
+            if chunk_id in (v.get("proof_chunk_id"), v.get("source_chunk_id"))
+            and v.get("status") == "VERIFIED"
         ]
         low = _normalize(claim_text).lower()
         by_text = [

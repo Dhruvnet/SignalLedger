@@ -433,17 +433,18 @@ def canonical_answer(nvs: list[dict]) -> tuple[str, list[str]]:
         if (
             v.get("status") != "VERIFIED"
             or v.get("path_a_value") is None
-            or not v.get("source_chunk_id")
+            or not (v.get("proof_chunk_id") or v.get("source_chunk_id"))
         ):
             continue
+        cid = v.get("proof_chunk_id") or v["source_chunk_id"]
         val = v["path_a_value"]
         amt = f"${val / 1e6:,.0f} million" if abs(val) >= 1e6 else f"${val:,.2f}"
         name = v["concept"].replace("_", " ").capitalize()
         lines.append(
             f"{name} for fiscal {v['fiscal_year']} was {amt}. "
-            f"[chunk_id: {v['source_chunk_id']}]"
+            f"[chunk_id: {cid}]"
         )
-        cites.append(v["source_chunk_id"])
+        cites.append(cid)
     return "\n".join(lines), list(dict.fromkeys(cites))
 
 
@@ -486,9 +487,22 @@ def apply_output_guard(state: FinDocState) -> FinDocState:
             state["_debug_overridden_answer"] = answer  # type: ignore[typeddict-item]
             state["answer"] = canon  # type: ignore[typeddict-item]
             state["citations"] = cites  # type: ignore[typeddict-item]
+            _proof = {
+                (v.get("proof_chunk_id") or v.get("source_chunk_id")): v for v in nvs
+            }
             state["verification_report"] = [  # type: ignore[typeddict-item]
-                {"claim_id": "numeric-override", "cited_chunk_id": c,
-                 "label": "verified_override", "passed": True}
+                {
+                    "claim_id": "numeric-override",
+                    "cited_chunk_id": c,
+                    "label": "verified_override",
+                    "passed": True,
+                    "evidence_quote": (_proof.get(c) or {}).get("path_a_context") or "",
+                    "parent_chunk_id": (
+                        c.replace(":child:", ":parent:").rsplit(":", 1)[0]
+                        if ":child:" in c
+                        else None
+                    ),
+                }
                 for c in cites
             ]
             state["partial_result"] = True
