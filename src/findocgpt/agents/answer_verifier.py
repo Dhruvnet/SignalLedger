@@ -609,19 +609,47 @@ def answer_verifier_node(
 
         numeric_verifications = state.get("numeric_verifications") or []
 
+        chunk_by_id = {c["chunk_id"]: c for c in chunks}
+        proof_by_chunk: dict = {}
+        for v in numeric_verifications:
+            for k in (v.get("proof_chunk_id"), v.get("source_chunk_id")):
+                if k:
+                    proof_by_chunk.setdefault(k, v)
+
         xbrl_verification_entries = []
         for c in xbrl_claims:
             label, passed = xbrl_claim_verdict(
                 c.cited_chunk_id, c.claim_text, numeric_verifications
             )
+            real_id = c.cited_chunk_id.removeprefix("numeric_verified:")
+            proof = proof_by_chunk.get(real_id) or {}
+            src_chunk = chunk_by_id.get(real_id) or {}
+
+            rationale = None
+            if proof:
+                rationale = (
+                    f"Filing text {proof.get('path_a_value'):,.0f} vs "
+                    f"XBRL {proof.get('path_b_tag')} {proof.get('path_b_value'):,.0f} "
+                    f"(delta {proof.get('delta_pct')}%)"
+                    if proof.get("path_a_value") is not None
+                    and proof.get("path_b_value") is not None
+                    else proof.get("notes") or None
+                )
+
             xbrl_verification_entries.append(
                 {
                     "claim_id": c.claim_id,
-                    "cited_chunk_id": c.cited_chunk_id.removeprefix(
-                        "numeric_verified:"
-                    ),
+                    "cited_chunk_id": real_id,
                     "label": label,
                     "passed": passed,
+                    "rationale": rationale,
+                    "evidence_quote": proof.get("path_a_context") or "",
+                    "parent_chunk_id": src_chunk.get("parent_chunk_id")
+                    or (
+                        real_id.replace(":child:", ":parent:").rsplit(":", 1)[0]
+                        if ":child:" in real_id
+                        else None
+                    ),
                 }
             )
 
