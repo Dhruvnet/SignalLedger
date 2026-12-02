@@ -3,8 +3,8 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from findocgpt.eval.e2e_scoring import wilson_interval, latency_summary
 
-src = Path(sys.argv[1] if len(sys.argv) > 1 else "docs/e2e_result_FINAL.jsonl")
-out = Path(sys.argv[2] if len(sys.argv) > 2 else "docs/e2e_results_v6_summary_FINAL.json")
+src = Path(sys.argv[1] if len(sys.argv) > 1 else "docs/e2e_results_FINAL_v2.jsonl")
+out = Path(sys.argv[2] if len(sys.argv) > 2 else "docs/e2e_results_summary_FINAL_v2.json")
 
 latest = {}
 for line in src.open(encoding="utf-8"):
@@ -41,8 +41,8 @@ def mean(vals):
 
 # USD per 1M tokens. Fill from groq.com/pricing before trusting cost.
 PRICE = {
-    "openai/gpt-oss-120b": {"in": None, "out": None},
-    "openai/gpt-oss-20b": {"in": None, "out": None},
+    "openai/gpt-oss-120b": {"in": 0.15, "out": 0.60},
+    "openai/gpt-oss-20b": {"in": 0.075, "out": 0.30},
 }
 
 
@@ -144,9 +144,36 @@ summary["by_query_type"] = {
     }
     for q, rs in sorted(by_qt.items())
 }
+_costs = [c for c in (row_cost(r) for r in rows) if c is not None]
+cost_line = None
+if _costs:
+    _avg = sum(_costs) / len(_costs)
+    summary["cost_usd_per_query"] = {
+        "n": len(_costs),
+        "mean": round(_avg, 5),  # 5 decimals: 3 rounds $0.0016 up to 0.002
+        "per_1000_queries": round(_avg * 1000, 2),
+    }
+    _models = {m for r in rows if r.get("usage") for m in r["usage"]}
+    _p_in = summary["tokens_per_query"]["prompt"]["mean"]
+    _p_out = summary["tokens_per_query"]["completion"]["mean"]
+    if len(_models) == 1 and _p_in is not None and _p_out is not None:
+        _pr = PRICE[next(iter(_models))]
+        cost_line = (
+            f"{_p_in:,.0f} x ${_pr['in']}/1M + {_p_out:,.0f} x ${_pr['out']}/1M "
+            f"= ${_avg:.4f} per query (~${_avg * 1000:.2f} per 1,000 queries)"
+        )
+    else:  # several models: a single formula would be wrong
+        cost_line = (
+            f"${_avg:.4f} per query (~${_avg * 1000:.2f} per 1,000 queries), "
+            f"models: {sorted(_models)}"
+        )
+    summary["cost_formula"] = cost_line
+
 out.write_text(json.dumps(summary, indent=2), encoding="utf-8")
 print(json.dumps(summary, indent=2))
 print(f"\nsaved -> {out}")
+if cost_line:
+    print("COST:", cost_line)
 
 
 # python scripts/summarize_e2e.py docs/e2e_v5.jsonl docs/e2e_summary.json

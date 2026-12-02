@@ -24,6 +24,36 @@ Usage:
   python scripts/run_e2e_eval.py --no-ticker                                 # tests entity resolution
   
 python scripts/run_e2e_eval.py --golden data/eval_sets/golden_qa.v6.jsonl --n 30 --max-questions 30 --sleep 10 --max-new 15 --resume --out docs/e2e_result_FINAL.jsonl
+
+Simplified from your actual evaluator
+1. Did the pipeline throw an exception?
+   → error
+2. Was the query routed incorrectly?
+   → misroute
+3. Was gold evidence missing?
+   → retrieval
+4. Did the relevance gate reject the evidence?
+   → relevance_gate
+5. Did verification output fail to parse?
+   → verifier_error
+6. Was there no answer with citations?
+   → synthesis_refusal
+7. Was required evidence dropped from synthesis context?
+   → view_drop
+8. Were there zero citations?
+   → citation_format
+9. Did the answer fail correctness matching?
+   → wrong_answer
+10. Was the answer correct but the citation non-gold?
+    → citation_alt_ok
+11. Did the citation miss the gold source?
+    → citation
+12. Did verification fail?
+    → unverified
+13. Was gold evidence coverage incomplete?
+    → retrieval_partial
+14. Otherwise
+    → pass_unchecked or pass
 """
 
 from __future__ import annotations
@@ -57,7 +87,7 @@ from findocgpt.agents.groq_client import reset_usage, get_usage, enable_usage
 MAX_QUESTIONS = 30
 DEFAULT_N = 12
 DEFAULT_GOLDEN = "data/eval_sets/golden_qa.v6.jsonl"
-DEFAULT_OUT = "docs/e2e_results.v6.jsonl"
+DEFAULT_OUT = "docs/e2e_results_FINAL_v2.jsonl"
 JUDGE_SLEEP = 7  # seconds between judge calls in --judge-only (Gemini free tier)
 
 NUM = re.compile(r"\d[\d,]*\.?\d*")
@@ -154,30 +184,43 @@ def stratified_pick(rows: list[dict], n: int, seed: int = 42) -> list[dict]:
     return picked
 
 
+def _iter_json_objs(path: Path):
+    """Yield every JSON object in a JSONL file, even if several share one line."""
+    dec = json.JSONDecoder()
+    with open(path, encoding="utf-8") as f:
+        for ln, line in enumerate(f, 1):
+            s = line.strip()
+            i = 0
+            while i < len(s):
+                try:
+                    obj, end = dec.raw_decode(s, i)
+                except json.JSONDecodeError:
+                    print(f"WARN: corrupt JSONL fragment at line {ln}, skipped")
+                    break
+                yield obj
+                i = end
+                while i < len(s) and s[i].isspace():
+                    i += 1
+                    
+
 def latest_records(out_path: Path) -> dict[str, dict]:
     """Last record per question_id wins."""
     latest: dict[str, dict] = {}
     if not out_path.exists():
         return latest
-    with open(out_path, encoding="utf-8") as f:
-        for line in f:
-            if line.strip():
-                rec = json.loads(line)
-                if rec.get("_meta"):
-                    continue
-                latest[rec["question_id"]] = rec
+    for rec in _iter_json_objs(out_path):
+        if rec.get("_meta"):
+            continue
+        latest[rec["question_id"]] = rec
     return latest
 
 def last_meta(out_path: Path) -> dict | None:
     meta = None
     if not out_path.exists():
         return None
-    with open(out_path, encoding="utf-8") as f:
-        for line in f:
-            if line.strip():
-                rec = json.loads(line)
-                if rec.get("_meta"):
-                    meta = rec
+    for rec in _iter_json_objs(out_path):
+        if rec.get("_meta"):
+            meta = rec
     return meta
 
 def already_done(out_path: Path) -> set[str]:
@@ -186,10 +229,15 @@ def already_done(out_path: Path) -> set[str]:
         if rec.get("failure_stage") != "error"  # errored ones get retried
     }
 
-
 def append_record(out_path: Path, rec: dict) -> None:
+    prefix = ""
+    if out_path.exists() and out_path.stat().st_size > 0:
+        with open(out_path, "rb") as f:
+            f.seek(-1, 2)
+            if f.read(1) != b"\n":
+                prefix = "\n"
     with open(out_path, "a", encoding="utf-8") as f:
-        f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        f.write(prefix + json.dumps(rec, ensure_ascii=False) + "\n")
 
 
 # ---------- scoring ----------

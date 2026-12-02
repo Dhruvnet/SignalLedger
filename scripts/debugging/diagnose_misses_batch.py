@@ -50,8 +50,8 @@ from findocgpt.storage.bm25_store import BM25Store
 from findocgpt.storage.pinecone_store import PineconeStore
 from findocgpt.storage.postgres_store import PostgresStore
 
-PER_Q_JSON = "data/eval_sets/ablation_per_question.json"
-OUT_CSV = "data/eval_sets/miss_diagnosis.csv"
+PER_Q_JSON = "data/eval_sets/ablation_per_question_v2.json"
+OUT_CSV = "data/eval_sets/miss_diagnosis_v2.csv"
 POOL_SIZES = (20, 30, 40, 60)
 
 
@@ -186,7 +186,7 @@ def main(golden_qa: str, row: str, qids: list[str] | None, limit: int | None) ->
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--golden-qa", default="data/eval_sets/golden_qa.v4.jsonl")
+    ap.add_argument("--golden-qa", default="data/eval_sets/golden_qa.v6.jsonl")
     ap.add_argument("--row", default="full_pipeline")
     ap.add_argument("--qids", nargs="*", default=None)
     ap.add_argument("--limit", type=int, default=None)
