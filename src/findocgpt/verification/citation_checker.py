@@ -792,6 +792,7 @@ from enum import Enum
 from typing import Callable, Optional, Protocol
 from itertools import permutations
 from dotenv import load_dotenv
+import contextvars
 
 load_dotenv()
 
@@ -1424,7 +1425,11 @@ def check_citations_batch(
         return []
     with ThreadPoolExecutor(max_workers=min(len(claims), 4)) as pool:
         futures = [
-            pool.submit(check_citation, c, get_chunk_text, checker) for c in claims
+            pool.submit(
+                contextvars.copy_context().run,
+                check_citation, c, get_chunk_text, checker,
+            )
+            for c in claims
         ]
         return [f.result() for f in futures]
 

@@ -80,6 +80,15 @@ from findocgpt.security.provenance_wrapper import sanitize_query
 from findocgpt.agents.supervisor import build_graph
 import queue
 from fastapi.responses import StreamingResponse
+from findocgpt.tracing.observability import (
+    current_trace_id,
+    flush as flush_traces,
+    observe,
+    propagate,
+    record_result,
+    set_input,
+)
+
 
 logger = logging.getLogger(__name__)
 logging.basicConfig(
@@ -359,6 +368,7 @@ async def lifespan(app: FastAPI):
 
     logger.info("shutdown: closing Postgres connection")
     pg.close()
+    flush_traces()
 
 
 app = FastAPI(title="FinDocGPT API", lifespan=lifespan)
@@ -523,6 +533,27 @@ class _ProgressGraph:
         return getattr(self._graph, name)
 
 
+@observe(name="research", capture_input=False, capture_output=False)
+def _traced_run(query, company_query, trigger, source, on_progress=None):
+    set_input({"query": query, "company_query": company_query, "source": source})
+    graph = app.state.compiled_graph
+    if on_progress is not None:
+        graph = _ProgressGraph(graph, on_progress)
+    with propagate(
+        trace_name="research",
+        tags=[source],
+        metadata={"company_query": company_query or ""},
+    ):
+        state = run_query(
+            query=query,
+            compiled_graph=graph,
+            company_query=company_query,
+            trigger_ingest=trigger,
+        )
+    record_result(state, source=source)
+    state["_trace_id"] = current_trace_id()
+    return state
+
 # --------------------------------------------------------------------------
 # Routes
 # --------------------------------------------------------------------------
@@ -543,23 +574,11 @@ def research(
         logger.warning("query injection stripped: %r", removed)
 
     try:
-        # state = run_query(
-        #     query=body.query,
-        #     call_llm=app.state.call_llm,
-        #     embedder=app.state.embedder,
-        #     pg=app.state.pg,
-        #     pc=app.state.pc,
-        #     bm25=app.state.bm25,
-        #     reranker=app.state.reranker,
-        #     company_query=body.company_query,
-        #     entailment_checker=app.state.entailment_checker,
-        #     trigger_ingest=_make_trigger_ingest(background_tasks),
-        # )
-        state = run_query(
-            query=clean_query,
-            compiled_graph=app.state.compiled_graph,
-            company_query=body.company_query,
-            trigger_ingest=_make_trigger_ingest(background_tasks),
+        state = _traced_run(
+            clean_query,
+            body.company_query,
+            _make_trigger_ingest(background_tasks),
+            "sync",
         )
     except GroqClientError as exc:
         # Real LLM outage -> 502, not a fake partial_result.
@@ -589,6 +608,7 @@ def research(
                 "drift_findings": state.get("drift_findings"),
                 "drift_coverage": state.get("drift_coverage"),
                 "drift_report": state.get("report"),
+                "trace_id": state.get("_trace_id"),
             },
         }
 
@@ -616,14 +636,12 @@ def research_stream(
 
     def worker() -> None:
         try:
-            graph = _ProgressGraph(
-                app.state.compiled_graph, lambda n: q.put(("progress", n))
-            )
-            state = run_query(
-                query=clean_query,
-                compiled_graph=graph,
-                company_query=body.company_query,
-                trigger_ingest=trigger,
+            state = _traced_run(
+                clean_query,
+                body.company_query,
+                trigger,
+                "stream",
+                on_progress=lambda n: q.put(("progress", n)),
             )
             result = ResearchResponse(
                 answer=state.get("answer"),
@@ -642,7 +660,8 @@ def research_stream(
                     "ingest_triggers": state.get("ingest_triggers"),
                     "drift_findings": state.get("drift_findings"),
                     "drift_coverage": state.get("drift_coverage"),
-                    "drift_report": state.get("report"),           
+                    "drift_report": state.get("report"),
+                    "trace_id": state.get("_trace_id"),           
                 }
             q.put(("done", payload))
         except GroqClientError as exc:

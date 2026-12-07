@@ -27,6 +27,7 @@ dependencies = [
     "langgraph>=0.0.40",
     "langchain-core>=0.1",
     "groq>=0.4",
+    "langfuse>=4.7,<5",
 
 
 

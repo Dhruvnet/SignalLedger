@@ -53,6 +53,7 @@ import time
 import threading
 
 from groq import APIStatusError, APITimeoutError, Groq, RateLimitError
+from findocgpt.tracing.observability import observe, update_generation
 
 _usage_lock = threading.Lock()
 _usage: dict[str, list[int]] = {}
@@ -75,15 +76,18 @@ def get_usage() -> dict:
             m: {"prompt": v[0], "completion": v[1], "calls": v[2]}
             for m, v in _usage.items()
         }
-        
+
+
 logger = logging.getLogger(__name__)
 
 
 class GroqClientError(Exception):
     pass
 
+
 class PromptTooLargeError(GroqClientError):
     pass
+
 
 DEFAULT_MODEL = "openai/gpt-oss-120b"  # matches LLMJudgeEntailmentChecker's default
 
@@ -205,13 +209,14 @@ def build_groq_call_llm(
     client = Groq(api_key=key)
     model_chain = [model, *fallback_models]
 
+    @observe(name="groq_chat", as_type="generation")
     def call_llm(system_prompt: str, user_prompt: str) -> str:
         backoff = DEFAULT_BACKOFF_SECONDS
         last_exc: Exception | None = None
         model_index = 0
         attempt = 0
-        timeout_attempts = 0        
-        
+        timeout_attempts = 0
+
         while attempt <= max_rate_limit_retries:
             current_model = model_chain[model_index]
             try:
@@ -288,16 +293,20 @@ def build_groq_call_llm(
                     break  # fall through to the final raise below
                 logger.warning(
                     "Groq timeout (model=%s, attempt %s/2) -- retrying in %.1fs.",
-                    current_model, timeout_attempts, backoff,
+                    current_model,
+                    timeout_attempts,
+                    backoff,
                 )
                 time.sleep(backoff)
                 backoff = min(backoff * BACKOFF_MULTIPLIER, MAX_BACKOFF_SECONDS)
                 continue
             except APIStatusError as exc:
                 if getattr(exc, "status_code", None) == 413:
-                    raise PromptTooLargeError(f"Groq 413 prompt too large: {exc}") from exc
+                    raise PromptTooLargeError(
+                        f"Groq 413 prompt too large: {exc}"
+                    ) from exc
                 raise GroqClientError(f"Groq API call failed: {exc}") from exc
-            
+
             except Exception as exc:  # noqa: BLE001 -- deliberately broad, see
                 # module docstring: every non-rate-limit failure (auth, bad
                 # request, connection error) still surfaces immediately as a
@@ -311,7 +320,21 @@ def build_groq_call_llm(
                     rec[0] += getattr(u, "prompt_tokens", 0) or 0
                     rec[1] += getattr(u, "completion_tokens", 0) or 0
                     rec[2] += 1
-                    
+            update_generation(
+                model=current_model,
+                usage_details=(
+                    {
+                        "input": getattr(u, "prompt_tokens", 0) or 0,
+                        "output": getattr(u, "completion_tokens", 0) or 0,
+                    }
+                    if u is not None
+                    else None
+                ),
+                metadata={
+                    "fallback_used": model_index > 0,
+                    "reasoning_effort": reasoning_effort,
+                },
+            )
             content = response.choices[0].message.content
             if not content:  # catches both None and "" -- both are "nothing
                 # usable came back", and the first live run of this fix hit

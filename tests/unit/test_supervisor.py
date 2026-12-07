@@ -289,7 +289,7 @@ def _patch_env(monkeypatch):
         },
     )
     # run_query dumps a trace file after each run; keep tests off disk
-    monkeypatch.setattr("findocgpt.agents.supervisor.dump_trace", lambda r: "x")
+    # monkeypatch.setattr("findocgpt.agents.supervisor.dump_trace", lambda r: "x")
 
 
 class _FakePG:
