@@ -449,6 +449,7 @@ from __future__ import annotations
 import re
 from concurrent.futures import ThreadPoolExecutor
 from typing import Callable
+import contextvars
 
 from findocgpt.agents.state import FinDocState, log_trace
 from findocgpt.verification.answer_relevance import check_answer_relevance
@@ -750,9 +751,11 @@ def answer_verifier_node(
                 "company name."
             )
             relevance_future = pool.submit(
-                check_answer_relevance, state["query"], answer, call_llm, scope
+                contextvars.copy_context().run,
+                check_answer_relevance, state["query"], answer, call_llm, scope,
             )
             citations_future = pool.submit(
+                contextvars.copy_context().run,
                 check_citations_batch,
                 check_claims,
                 chunk_text_by_id.get,
