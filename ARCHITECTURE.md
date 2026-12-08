@@ -733,7 +733,7 @@ sequenceDiagram
 |---|---|---|
 | Postgres as source of truth; Pinecone and BM25 derived | Any derived store can be rebuilt without re-scraping SEC; reconciliation can detect drift | Three-store writes; ingest is slow and has a failure window |
 | Parent/child chunks: search children, answer from parents | Small chunks embed precisely; large chunks give the LLM context | Rerank and fusion must map children to parents; extra Postgres reads |
-| Hybrid (dense + BM25) with RRF, k=60 | Filings mix semantic and exact-term questions (names, figures, item numbers) | Measured gain beyond BM25 is not statistically separable at n=300 (section 16) |
+| Hybrid (dense + BM25) with RRF, k=60 | Filings mix semantic and exact-term questions (names, figures, item numbers) | Hybrid over BM25 alone is significant in the latest run, but BM25 over naive was not; conclusions flipped between runs (section 16) |
 | Cross-encoder scores child text | The model truncates at 512 tokens | A parent's context is not part of the relevance score |
 | Concept SQL lookup pinned ahead of fused hits | Numeric answers must not depend on embeddings finding the right sentence | LIKE scan, `chunk_id` ordering, not relevance-ranked |
 | Dual-path numeric verification | An independent source catches extraction errors | Path B exists for 5 concepts only |
@@ -798,42 +798,48 @@ Parameters that matter for quality or cost, and where to change them:
 
 ### 16.2 Retrieval results (Docs: `docs/ablation_report_filtered.md`)
 
-n = 300 questions; 18 miss at R@5 for the full pipeline.
+n = 300 questions; 12 miss at R@5 for the full pipeline.
 
 | Stage | P@5 | R@5 | MRR |
 |---|---|---|---|
-| naive_baseline | 0.207 | 0.782 | 0.656 |
-| sparse | 0.223 | 0.857 | 0.728 |
-| hybrid_rrf | 0.233 | 0.886 | 0.762 |
-| full_pipeline | 0.235 | 0.899 | 0.795 |
+| naive_baseline | 0.210 | 0.789 | 0.663 |
+| sparse | 0.216 | 0.825 | 0.684 |
+| hybrid_rrf | 0.233 | 0.880 | 0.736 |
+| full_pipeline | 0.243 | 0.922 | 0.808 |
 
-Full pipeline vs naive is significant (Holm-adjusted p = 0.0004 on all three metrics). naive to sparse is significant. sparse to hybrid and hybrid to full pipeline are not. The honest reading is that BM25 over a dense-only baseline is the proven win; fusion, filtering, decomposition and reranking show positive trends that this sample cannot separate from noise.
+Holm-corrected paired tests: full pipeline vs naive is significant on all three metrics (p = 0.0004). naive to sparse is not significant on any metric (p = 0.39, 0.15, 0.41). sparse to hybrid_rrf is significant on all three (p = 0.0036, 0.0060, 0.0112). hybrid_rrf to full_pipeline is significant on R@5 (0.024) and MRR (0.0027) but not P@5 (0.085).
 
-### 16.3 End-to-end results (Docs: `docs/e2e_v6.jsonl`; 49 questions, 48 completed)
+The honest reading: fusion and the rerank/filter stack carry the gain, and BM25 alone does not. The previous run showed the opposite (BM25 significant, later steps not), so step-level claims are not stable across runs. Only the full-pipeline vs naive gain has held in both.
+
+
+### 16.3 End-to-end results (Docs: `docs/e2e_results_FINAL_v2.jsonl`; 50 questions, 0 pipeline errors, 46 judged)
 
 | Metric | k / n | Rate (95% CI) |
 |---|---|---|
-| Answered | 46 / 48 | 95.8% (86.0 to 98.8) |
-| Verified (answered and not `partial_result`) | 40 / 48 | 83.3% (70.4 to 91.3) |
-| Gold chunk present in evidence | 47 / 48 | 97.9% (89.1 to 99.6) |
-| Cited a gold parent chunk | 36 / 48 | 75.0% (61.2 to 85.1) |
-| Strict pass (answered, verified, cited gold, correct answer) | 19 / 48 | 39.6% (27.0 to 53.7) |
+| Answered | 47 / 50 | 94.0% (83.8 to 97.9) |
+| Verified (answered and not `partial_result`) | 46 / 50 | 92.0% (81.2 to 96.8) |
+| Gold chunk present in evidence | 48 / 50 | 96.0% (86.5 to 98.9) |
+| All gold chunks in evidence | 47 / 50 | 94.0% (83.8 to 97.9) |
+| Cited a gold chunk | 39 / 50 | 78.0% (64.8 to 87.2) |
+| Cited all gold chunks | 34 / 50 | 68.0% (54.2 to 79.2) |
+| Strict pass | 39 / 50 | 78.0% (64.8 to 87.2) |
 
-Strict pass by category: cross_year 2 / 9, exact_lexical 4 / 10, numeric_clean 6 / 14, semantic_paraphrase 7 / 15.
+Strict pass by category: cross_year 7 / 8, exact_lexical 11 / 14, numeric_clean 13 / 15, semantic_paraphrase 8 / 13.
 
-Failure stages across the 48: pass 19, pass_unchecked 12, citation 9, wrong_answer 4, synthesis_refusal 2, retrieval 1, unverified 1.
+Failure stages across the 50: pass 35, citation_alt_ok 6, wrong_answer 3, retrieval 2, synthesis_refusal 2, unverified 1, view_drop 1.
 
-LLM judge (n = 41): faithfulness 0.994, hallucination 2 / 41 (4.9%, CI 1.3 to 16.1), citation precision 0.983, citation coverage 0.970, relevance 4.81 / 5 (38 / 41 scored 4 or higher). Judge correctness by reference kind: hand-labeled 4.52 (n = 23, 19 / 23 scored 4 or higher); gold-chunk reference 4.86 (n = 14, 13 / 14).
+LLM judge (n = 46): faithfulness 1.000, hallucination 0 / 46 (0.0%, CI 0.0 to 7.7), citation precision 0.981, citation coverage 1.000, relevance 4.96 / 5 (46 / 46 scored 4 or higher). Judge correctness, hand-labeled references: 4.80 (n = 45, 42 / 45 scored 4 or higher, CI 82.1 to 97.7), completeness 4.73.
 
 How to read this:
 
-- **Strict pass is a floor, not accuracy.** It requires `answer_ok is True`, and 12 answered rows still have no gold value to check (`pass_unchecked`). They passed the other gates. If every one of them is actually correct, the ceiling is (19 + 12) / 48 = 64.6%. That has not been verified by hand.
-- **Not comparable with the previous run (15 / 38).** This run has 10 more questions, and the 38 cross_year rows gained numeric gold labels, so those rows are now checked for real. `wrong_answer` rose from 1 to 4 for that reason.
-- **Where the points are lost:** citation (9 rows) and wrong_answer (4 rows). Retrieval is rarely the problem (gold in evidence 47 / 48).
-- **cross_year is now measured, 2 / 9.** The earlier 0 / 8 was mostly missing labels, not pipeline failure. The cause of the current failures has not been diagnosed.
+- **Not comparable with the previous run (19 / 48, 39.6%).** The grading changed: `pass_unchecked` no longer appears, `citation_alt_ok` is new, and every judged row now has a hand label. The jump from 40% to 78% mostly reflects scoring, not a pipeline change. No like-for-like rerun exists.
+- **Strict pass (39) does not equal pass (35) plus citation_alt_ok (6).** How the 4 extra rows are counted is not documented here. Check `e2e_scoring.py` before quoting it.
+- **Where the points are lost:** semantic_paraphrase (8 / 13) and citation misses (cited gold 39 / 50). Retrieval is rarely the problem (gold in evidence 48 / 50).
+- **Small n.** cross_year is 7 / 8 with a CI of 53% to 98%. Category rates are directional only.
+- **Judge scores near ceiling** (faithfulness 1.000, 0 hallucinations). With n = 46 the upper CI bound on hallucination is still 7.7%. The judge is the same model family as the generator (9.9).
 - "Verified" means the pipeline did not set `partial_result`. It is not an accuracy claim.
 
-Label provenance: the cross_year gold values were drafted by an AI assistant from the gold chunk text and have not been independently reviewed. Five rows carry review notes (missing figures in the visible chunk text). Overall golden-set provenance (who labeled the rest, and when it was frozen relative to pipeline tuning) is still undocumented. Tuning against the set you report on inflates results.
+Label provenance: the notes on drift in section 10 are unaffected. Confirm who produced the cross_year gold values and whether they were independently reviewed before calling them hand-labeled. Overall golden-set provenance, and whether it was frozen before tuning, is still undocumented. Tuning against the set you report on inflates results.
 
 ### 16.4 Judge calibration
 
@@ -841,7 +847,7 @@ Cohen's kappa 0.650, agreement 0.80, n = 25 (`scripts/run_judge_calibration.py`,
 
 ### 16.5 Not measured
 
-Latency of non-drift queries, cost per query, drift recall/precision, drift group counts and answer length at the current thresholds, numeric accuracy outside the sampled questions, and any validation of the output guard's behavior.
+Drift latency at 2.4, drift recall/precision, drift group counts and answer length at the current thresholds, numeric accuracy outside the sampled questions, and any validation of the output guard's behavior.
 
 ## 17. Error handling and degraded modes
 
@@ -874,7 +880,9 @@ Fail-open points (a failure here lets output through): the relevance gate return
 
 Measured (Docs): drift stage 22 to 53 s per request on five filing pairs with the 2.3 version, one run each, dominated by CPU sentence embedding (NVIDIA: detect 32.7 s, relevance 10.2 s, LLM 9.6 s in one trace). Every graph node logs `[TIMING]` at WARNING level.
 
-Not measured: anything for general and numeric queries, and anything for drift 2.4.
+Measured for general and numeric queries (Docs: `docs/e2e_results_FINAL_v2.jsonl`, n = 50): latency p50 42.95 s, p95 74.4 s, max 137.5 s, mean 47.1 s. General: p50 45.4 s, p95 64.9 s (n = 36). Numeric: p50 40.0 s, p95 102.5 s, max 137.5 s (n = 14). Mean 4.14 LLM calls, 7,957 prompt and 732 completion tokens per query, about $0.0016 per query (about $1.63 per 1,000) at assumed rates of $0.15 and $0.60 per 1M tokens. The rates are an assumption in the eval script, not a billing figure.
+
+Not measured: anything for drift 2.4.
 
 Bottlenecks (Inference from the code):
 
@@ -926,7 +934,7 @@ Limitations (carry these into any claim you make about the system):
 - XBRL cross-checking covers 5 concepts.
 - LLM judge and generator share a model family and, in practice, a model.
 - Drift is a candidate finder with no measured accuracy, no measured group quality, and a summary check that covers one quote per group.
-- End-to-end strict pass is 19 / 48 (39.6%, 95% CI 27 to 54), and 2 / 9 on cross-year questions.
+- End-to-end strict pass is 39 / 50 (78%, 95% CI 65 to 87) under the latest scoring, and 7 / 8 on cross-year questions. The earlier 19 / 48 used different grading, so the two are not comparable.
 - No auth, no rate limiting, no horizontal scaling.
 
 Prioritized next steps:
@@ -934,7 +942,7 @@ Prioritized next steps:
 1. Fix BM25 cache invalidation (A1). One-line change, real correctness impact.
 2. Fix the embedding cache placement in `embedder.py` and add a test that proves it hits (5.4).
 3. Check for encoding damage in `synthesis._short` and fix it.
-4. Diagnose the cross-year 0 / 8 (now 2 / 9) and the 9 citation-stage failures. That is where the end-to-end score is lost.
+4. Diagnose the remaining failures: semantic_paraphrase (8 / 13) and the citation misses (cited gold 39 / 50). Reconcile strict pass (39) with pass + citation_alt_ok (41).
 5. Run the five drift pairs on the 2.4 code, record groups per filing, answer length and timing, then tune `group_cosine`.
 6. Show current text for `changed` drift blocks and align the header with the 3-block print limit.
 7. Make chunk sizing token-based and re-ingest (B9); re-run the ablation to see whether it moves R@5.

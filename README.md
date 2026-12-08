@@ -231,28 +231,30 @@ Path gotcha: about 40 references in `scripts/` and `src/` expect eval data at `d
 
 ## Results so far
 
-Retrieval ablation, n = 300 questions, gold-chunk hit metrics, 95% bootstrap CIs (from `docs/ablation_report_filtered.md`):
+RRetrieval ablation, n = 300 questions, gold-chunk hit metrics, 95% bootstrap CIs (from `docs/ablation_report_filtered.md`):
 
-| Stage | R@5 | MRR |
-|---|---|---|
-| naive baseline | 0.782 | 0.656 |
-| sparse (BM25) | 0.857 | 0.728 |
-| hybrid RRF | 0.886 | 0.762 |
-| full pipeline | 0.899 | 0.795 |
+| Stage | P@5 | R@5 | MRR |
+|---|---|---|---|
+| naive baseline | 0.210 | 0.789 | 0.663 |
+| sparse (BM25) | 0.216 | 0.825 | 0.684 |
+| hybrid RRF | 0.233 | 0.880 | 0.736 |
+| full pipeline | 0.243 | 0.922 | 0.808 |
 
-The end-to-end gain over naive is statistically significant. The individual steps after BM25 are not separable from noise at this sample size.
+Full pipeline over naive is significant on all three metrics (Holm p = 0.0004). BM25 alone over naive is not separable from noise. Hybrid RRF over sparse is significant on all three. Full pipeline over hybrid is significant on R@5 and MRR but not on P@5 (Holm p = 0.085). An earlier run showed the opposite pattern for BM25, so treat step-level conclusions as unstable.
 
-End-to-end run, n = 49 (`docs/e2e_summary.json`, 48 completed):
+End-to-end run, n = 50 (`docs/e2e_results_FINAL_v2.jsonl`, 0 pipeline errors, 46 judged):
 
 | Metric | Result |
 |---|---|
-| Answered | 46 / 48 |
-| Gold chunk in evidence | 47 / 48 |
-| Cited a gold chunk | 36 / 48 (75%) |
-| Strict pass (a floor) | 19 / 48 (40%), 95% CI 27% to 54% |
-| Verified and cited gold, but no gold value to grade | 12 / 48 |
-| cross_year strict pass | 2 / 9 |
-| LLM-judged faithfulness (n = 41) | 0.994 |
+| Answered | 47 / 50 |
+| Gold chunk in evidence | 48 / 50 |
+| Cited a gold chunk | 39 / 50 (78%) |
+| Strict pass | 39 / 50 (78%), 95% CI 65% to 87% |
+| cross_year strict pass | 7 / 8 |
+| LLM-judged faithfulness (n = 46) | 1.000 |
+| Judged correctness, hand-labeled (n = 45) | 4.80 / 5, 42 / 45 scored 4 or higher |
+| Latency p50 / p95 | 43.0 s / 74.4 s |
+| Cost per query | about $0.0016 (about 4.1 LLM calls, about 7,960 prompt and 730 completion tokens) |
 
 No drift results exist beyond five filing pairs run on an older version (DRIFT_AGENT.md, Observed behaviour). The current grouped drift output has not been run on real filings for any recorded measurement.
 
