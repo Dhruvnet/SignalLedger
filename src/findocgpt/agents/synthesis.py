@@ -927,69 +927,6 @@ def _budget_chunks(
     ranked = sorted(chunks, key=lambda c: c.get("score", 0), reverse=True)[:max_chunks]
     return [{**c, "text": c["text"][:max_chars_per_chunk]} for c in ranked]
 
-
-# _MAX_DRIFT_LISTED = 10
-
-
-# def _drift_tags(f: dict) -> str:
-#     cat = f.get("category")
-#     tags = []
-#     if cat in ("removed", "changed"):
-#         tags += [f"prior [chunk_id: {i}]" for i in (f.get("prior_chunk_ids") or [])[:1]]
-#     if cat in ("new", "changed"):
-#         tags += [f"current [chunk_id: {i}]" for i in (f.get("current_chunk_ids") or [])[:1]]
-#     return "; ".join(tags)
-
-
-# def _build_answer_from_drift_report(report: dict) -> tuple[str, list[str]]:
-#     """Drift answer is built from code-detected blocks. Model summaries appear
-#     only when their quote was found verbatim in the source excerpt."""
-#     prior_year, current_year = report.get("years_compared", [None, None])
-#     findings = report.get("findings", [])
-#     cov = report.get("coverage") or {}
-#     lines = [
-#         f"Candidate disclosure changes, fiscal {prior_year} to fiscal {current_year} "
-#         "(auto-detected, top 10 by heuristic ranking, not exhaustive). "
-#         "A quoted source shows the text exists in the filing, not that the summary is accurate."
-#     ]
-#     citations: list[str] = []
-
-#     text_findings = [f for f in findings if not f.get("numeric_only")]
-#     num_only = len(findings) - len(text_findings)
-#     listed = text_findings[:_MAX_DRIFT_LISTED]
-
-#     if not findings:
-#         lines.append("No sentence-level differences were detected.")
-#     for f in listed:
-#         cat = f.get("category")
-#         label = f"{cat}, entire section, {f.get('section')}" if f.get("section_level") else f"{cat}, {f.get('section')}"
-#         status = f.get("summary_status")
-#         src = f.get("prior_excerpt") if cat == "removed" else f.get("current_excerpt")
-#         if status == "quote_anchored":
-#             body = f"{f['summary']} Source: \"{f['evidence_quote']}\""
-#         elif status == "withheld_injection":
-#             body = "Text withheld: it failed the injection screen."
-#         elif status == "unverified":
-#             body = f"Excerpt: \"{src}\" [unverified: {f.get('rationale') or 'summary failed quote check'}]"
-#         else:
-#             body = f"Excerpt (not summarized): \"{src}\""
-#         tags = _drift_tags(f) if status != "withheld_injection" else ""
-#         lines.append(f"- ({label}) {body} {tags}".rstrip())
-#         if status != "withheld_injection":
-#             citations += (f.get("prior_chunk_ids") or [])[:1] if cat in ("removed", "changed") else []
-#             citations += (f.get("current_chunk_ids") or [])[:1] if cat in ("new", "changed") else []
-#     hidden = len(text_findings) - len(listed)
-#     if hidden > 0:
-#         lines.append(f"({hidden} further lower-ranked blocks were detected but are not shown.)")
-#     if num_only:
-#         lines.append(f"({num_only} numeric-only updates, figures changed but wording did not, are not shown.)")
-#     if cov:
-#         lines.append(
-#             f"Compared {cov.get('prior_units', 0)} prior / {cov.get('current_units', 0)} current "
-#             f"sentences; {cov.get('blocks', 0)} candidate blocks, {len(listed)} shown."
-#         )
-#     return "\n".join(lines), list(dict.fromkeys(citations))
-
 _BLOCKS_EXPANDED_PER_GROUP = (
     3  # print-only default. Every block stays in report["groups"][i]["blocks"]
 )
